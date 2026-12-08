@@ -24,6 +24,7 @@ cargo run -p emberline-cli -- job example
 | `material` | `Material`, `MaterialFamily`, `BurnResult` | what is engraved, and whether a burn comes out light or dark |
 | `settings` | `LaserSettings`, `Setting<T>`, `SettingOrigin` | power, speed and passes, each optional and each with its origin |
 | `tone` | `ToneCurve` | a material's measured response, burn to mark |
+| `color` | `srgb_to_linear`, `linear_to_srgb`, `luminance` | between the values in an image file and linear light |
 | `object` | `ObjectShape` | flat, cylinder or tapered tumbler |
 | `job` | `Job`, `JobLayer`, `Operation`, `SourceKind` | what is being engraved, on what, with which module, on which grid |
 | `raster` | `Raster<P>`, `GrayImage`, `RgbImage`, `RgbaImage`, `BitImage`, `BurnRaster`, `BurnPixels` | pixel grids, and the raster that goes to the machine |
@@ -43,9 +44,11 @@ Also `APP_NAME` (the product's display name, written once) and
 - **JSON.** `snake_case`; the unit is in the key (`_mm`, `_mm_per_s`,
   `_percent`, `_w`, `_nm`); unknown keys are an error; enumerations are
   lower-case strings, and those with data are objects with a tag (`shape`,
-  `kind`).
+  `kind`). A number read back is bit for bit the number written.
 - **Validation** lists every problem at once, each addressed by field, such
   as `layers[0].settings.power_percent.value`.
+- **Layers are paired by name.** A layer of vector artwork and the job layer
+  that holds its settings have the same name, so a name is used once.
 
 ## Units and the grid
 
@@ -147,6 +150,19 @@ strictly increasing and mark never decreasing, stored as `[burn, mark]`
 pairs. `response(burn)` is the mark that results; `burn_for(mark)` is the
 smallest burn that reaches it; `dot_gain()` is `response(0.5) - 0.5`.
 
+Image files are not in linear light. `color` is the one crossing:
+
+```rust
+color::srgb_to_linear(128)        // 0.2158…: an 8-bit file value to linear light
+color::linear_to_srgb(0.2158)     // 128: and back, to the nearest code
+color::luminance([r, g, b])       // linear luminance of an sRGB pixel, BT.709 weights
+```
+
+Every code survives the round trip, a grey pixel has the luminance of its
+value exactly, and the results are the same on every platform (the curve's
+power is computed without the system's maths library). Anything that reads a
+picture or shows one goes through these.
+
 ## The job
 
 ```rust
@@ -171,8 +187,29 @@ pub struct JobLayer {
 
 A job is the context every crate shares. It holds no pixels, no paths and no
 algorithm parameters. A photo job has one raster layer; a multi-tone trace
-has one filled layer per grey level. `Job::validate(&profile)` checks that it
-is complete and consistent; whether it physically fits is ember-geom's check.
+has one filled layer per grey level.
+
+`Job::validate(&profile)` checks that the description is complete and
+consistent: the module is one the machine has and of a kind that marks the
+material (`Material::lasers`); the rotary mode agrees with the object and is
+one the machine has; every layer has what its operation needs; every setting
+is within range. Whether the object physically fits is ember-geom's check.
+
+## The object
+
+```rust
+pub enum ObjectShape {
+    Flat,
+    Cylinder { diameter_mm: Mm },
+    Tapered { top_diameter_mm: Mm, bottom_diameter_mm: Mm, height_mm: Mm },
+}
+```
+
+In JSON the tag is `shape`. `validate()` asks that every dimension be finite
+and greater than zero; a taper of zero (equal diameters) is allowed.
+`cylinder_from_circumference`, `is_flat`, `needs_rotary`, `max_diameter` and
+`label` are the helpers. The handle zone and the placement of the design on
+the object are ember-geom's.
 
 ## Rasters
 
@@ -203,28 +240,49 @@ pub enum Segment { Line { to }, Cubic { ctrl1, ctrl2, to } }
 Filled layers use the non-zero winding rule. What the types can do
 themselves: build (`line_to`, `cubic_to`, `quad_to`, `close`), `map_points`,
 exact `bounds`, exact `signed_area` (positive is clockwise as drawn),
-`reversed`, `flatten(tolerance)` to a polyline, `segment_count`, and
-`VectorArt::validate`. Layers line up by position with the job's layers.
+`reversed`, `flatten(tolerance)` to a polyline, and `segment_count`.
+
+A vector layer is paired with the job layer of the same name, which holds its
+settings; the job may also have raster layers that no artwork knows of.
+
+`VectorArt::validate` asks for a positive page size; layers with a name, each
+used once, and a vector operation; finite coordinates; no empty contours;
+closed contours in filled layers; and nothing drawn outside the page. The
+last is what catches artwork left in the wrong unit, such as a trace still in
+pixels.
 
 ## Errors
 
 ```rust
 pub enum Error {
-    Invalid { what, problems },     // the input; every problem listed
+    Invalid { what, problems },     // the input is wrong; the problems are listed
     Io { path, source },            // always with the path
-    Format { what, detail },        // the data that was read
+    Format { what, detail },        // a file that is not the kind expected
     Unsupported { what },           // this build cannot do it
     Other { context, source },      // a dependency's error, wrapped
 }
 ```
 
+Reading a document (`json::from_json` and `json::read_file`, which
+`MachineProfile::from_json`, `MachineProfile::read` and `Job::from_json` are
+built on) can fail three ways:
+
+| The text is | Error | Says |
+|---|---|---|
+| not JSON, another kind of document, or another version | `Format` | what it is instead |
+| the right document, but its contents do not read: a missing or unknown key, a value of the wrong type or out of range | `Invalid` | the first such problem, with line and column |
+| readable but inconsistent | `Invalid`, from the type's `validate` | every problem, by field |
+
+The command line turns `Invalid` into exit status 2 and the other failures
+into 1.
+
 ## What each workstream takes from here
 
 | Workstream | Reads | Produces |
 |---|---|---|
-| Trace | rasters, `LaserModule::effective_spot` | `VectorArt` |
-| Photo | rasters, `LineInterval`, `BurnResult`, `ToneCurve` | `BurnRaster` |
+| Trace | rasters, `color`, `LaserModule::effective_spot` | `VectorArt` |
+| Photo | rasters, `color`, `LineInterval`, `BurnResult`, `ToneCurve` | `BurnRaster` |
 | Geometry | `ObjectShape`, `MachineProfile`, `VectorArt`, rasters | warped artwork, reports |
 | Text | — | `VectorArt` |
-| Preview and calibration | `BurnRaster`, `VectorArt`, `Material` | `RgbImage`, `ToneCurve`, cards |
+| Preview and calibration | `BurnRaster`, `VectorArt`, `Material`, `color` | `RgbImage`, `ToneCurve`, cards |
 | App | `Job`, `MachineProfile`, `Material`, `Error` as JSON | — |

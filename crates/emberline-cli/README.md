@@ -29,7 +29,13 @@ emberline-cli [--profile <FILE>] [--json] <COMMAND>
   (`{ "kind", "message", "problems" }`).
 - `--profile <FILE>` uses a machine profile other than the built-in xTool S1.
   `profile show --json > my-machine.json` makes a file to start from.
-- Exit status: 0 success, 1 failure, 2 invalid input, 3 not implemented yet.
+- Exit status: 0 success; 1 failure (a file could not be opened, or is not
+  the kind of file expected); 2 invalid input (a bad argument, or a file of
+  the right kind with a missing or unknown key or a value out of range); 3
+  not implemented yet.
+- A stub takes everything after its first plain argument as its own, the
+  shared options included, so until a subcommand is built `--json` and
+  `--profile` go before it.
 
 ## Layout
 

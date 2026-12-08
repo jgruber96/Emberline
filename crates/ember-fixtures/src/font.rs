@@ -395,7 +395,7 @@ mod tests {
         assert_eq!(text_width("H", 6.0), 4.0);
         assert_eq!(text_width("HH", 6.0), 9.5);
         assert_eq!(text_width("HH", 12.0), 19.0);
-        for text in ["EMBERLINE", "H", "HELLO 2026"] {
+        for text in ["ENGRAVING", "H", "HELLO 2026"] {
             let strokes = text_strokes(text, Point::ZERO, 9.0).unwrap();
             let right = strokes
                 .iter()

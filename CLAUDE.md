@@ -59,7 +59,12 @@ next.
 - **Appearance: dark and light only.** The owner decided on 2026-12-08 that
   there are no accent presets or other theme options, which overrides the
   "accent presets" wording in brief section 6. Colours are Aurora's, copied
-  from Marklet (`docs/aurora-theme.md`); never invent one.
+  from Marklet (`docs/aurora-theme.md`); never invent one, and write none
+  outside `app/src/styles/theme.css`.
+- **The app cannot reach the network, and that is tested** (decision 17 in
+  `docs/decisions.md`). Do not loosen the content security policy, the
+  capabilities, the navigation guard or the web view's arguments to make
+  something work; if a feature seems to need the network, stop and ask.
 
 ## Commands
 
@@ -145,15 +150,22 @@ add dependencies; resolve it by taking `main`'s copy and running
   its layer's line interval. Snap sizes to the grid only through
   `LineInterval::pixel_count` / `grid_size`; never resample a `BurnRaster`.
 - **Tone.** Luminance (the picture), mark (the material) and burn (what the
-  laser is asked for) are three things; see `ember_core::tone`. Inversion for
-  light-burning materials happens only in `BurnResult::mark_for_luminance`.
-  In a `BurnRaster`, `true` or 255 means laser on.
+  laser is asked for) are three things, all in linear light; see
+  `ember_core::tone`. Inversion for light-burning materials happens only in
+  `BurnResult::mark_for_luminance`. In a `BurnRaster`, `true` or 255 means
+  laser on.
+- **Image values.** An image file's 8-bit values are sRGB, not linear light.
+  Cross between the two only through `ember_core::color`, so that every crate
+  crosses the same way.
 - **Vectors.** Lines and cubic Béziers only; filled layers use the non-zero
-  winding rule, with holes running the opposite way to their outline.
+  winding rule, with holes running the opposite way to their outline. A
+  vector layer and the job layer that holds its settings are paired by name.
 - **JSON.** `snake_case` keys; a key ending in `_mm` holds millimetres;
   unknown keys are an error. Files use the wrapper in `ember_core::json`.
 - **Errors.** Return `ember_core::Result`. Validation reports every problem
   at once, by field, through `Problems`. An I/O error always names its path.
+  A file that is not the kind expected is `Error::Format`; one of the right
+  kind with contents that do not read is `Error::Invalid`.
 - **Reproducible output.** The same input must give the same bytes on
   Windows, macOS and Linux, or golden files cannot be checked in CI. The
   standard library's `sin`, `cos`, `exp`, `ln`, `powf` and friends differ in

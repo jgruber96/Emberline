@@ -158,11 +158,11 @@
     {
       "id": "text/block-caps",
       "file": "text/block-caps.png",
-      "description": "EMBERLINE in 6.6 mm capitals drawn with a 1.2 mm pen.",
+      "description": "ENGRAVING in 6.6 mm capitals drawn with a 1.2 mm pen.",
       "width": 640,
       "height": 160,
       "format": "gray8",
-      "checksum": "fnv1a64:4de803da3df4ded0"
+      "checksum": "fnv1a64:3ae2307633a2a5a2"
     },
     {
       "id": "text/fine-print",

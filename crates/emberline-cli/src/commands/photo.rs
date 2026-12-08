@@ -4,6 +4,10 @@
 //! replaces [`Args`] and [`run`] here with the real thing and replaces
 //! `tests/photo.rs` with real tests. Until then the command exits with status 3.
 //! The stub is listed in PLAN.md.
+//!
+//! It takes whatever follows its first plain argument as more of the same,
+//! `--json`, `--profile` and `--help` included. Until the real command is
+//! here, those belong before `photo` or directly after it.
 
 use std::ffi::OsString;
 

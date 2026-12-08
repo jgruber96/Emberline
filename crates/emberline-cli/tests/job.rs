@@ -110,6 +110,60 @@ fn check_is_against_the_profile_in_use() {
     );
 }
 
+/// A file that is a job document but whose contents do not read is invalid
+/// input (status 2), not a file that could not be read (status 1): what is
+/// wrong is a value in it, and the message says where.
+#[test]
+fn check_of_a_job_whose_contents_do_not_read_is_invalid_input() {
+    let example = Job::example().to_json().unwrap();
+    let cases = [
+        // A value its own type refuses.
+        (
+            "zero-interval-job.json",
+            example.replace("\"line_interval_mm\": 0.08", "\"line_interval_mm\": 0"),
+            "invalid line interval: must be greater than zero at line 30 ",
+        ),
+        // A key that does not exist: `tone_curve`, misspelt.
+        (
+            "unknown-key-job.json",
+            example.replace("\"tone_curve\"", "\"tone_curv\""),
+            "unknown field `tone_curv`, expected one of ",
+        ),
+        // A key that is missing.
+        (
+            "missing-key-job.json",
+            example.replace("\"module\": \"blue-20w\",", ""),
+            "missing field `module` at line ",
+        ),
+    ];
+    for (name, text, expected) in cases {
+        assert_ne!(text, example, "{name} is the example unchanged");
+        let file = TempFile::new(name, &text);
+
+        let output = run(&["job", "check", file.arg()]);
+        assert_eq!(output.status.code(), Some(2), "{name}");
+        assert_eq!(stdout(&output), "", "{name}");
+        let message = stderr(&output);
+        assert!(
+            message.starts_with("error: invalid emberline.job in "),
+            "{message}"
+        );
+        assert!(message.contains(expected), "{message}");
+
+        let output = run(&["--json", "job", "check", file.arg()]);
+        assert_eq!(output.status.code(), Some(2), "{name}");
+        let error: serde_json::Value = serde_json::from_str(stderr(&output).trim()).unwrap();
+        assert_eq!(error["kind"], "invalid", "{name}");
+        assert!(
+            error["problems"][0]["message"]
+                .as_str()
+                .unwrap()
+                .contains(expected),
+            "{error}"
+        );
+    }
+}
+
 #[test]
 fn check_of_a_missing_or_malformed_file_is_a_failure() {
     let output = run(&["job", "check", "no-such-job.json"]);

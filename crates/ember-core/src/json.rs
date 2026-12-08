@@ -97,7 +97,7 @@ pub fn to_json<T: Document>(value: &T) -> Result<String> {
         data: value,
     };
     let mut text = serde_json::to_string_pretty(&envelope)
-        .map_err(|error| Error::other(format!("writing a {} document", T::FORMAT), error))?;
+        .map_err(|error| Error::other(format!("writing {}", T::FORMAT), error))?;
     text.push('\n');
     Ok(text)
 }
@@ -122,11 +122,9 @@ pub fn from_json<T: Document>(text: &str) -> Result<T> {
     if header.format != T::FORMAT {
         return Err(Error::format(
             what,
-            format!(
-                "this is a {} document, not a {} document",
-                header.format,
-                T::FORMAT
-            ),
+            // Worded without "a" or "an" before the name, which would be
+            // wrong for one or the other format.
+            format!("its format is {}, not {}", header.format, T::FORMAT),
         ));
     }
     if header.version > T::VERSION {
@@ -244,8 +242,7 @@ mod tests {
         assert_eq!(error.kind(), ErrorKind::Format);
         assert_eq!(
             error.to_string(),
-            "cannot read emberline.test-note: this is a emberline.job document, \
-             not a emberline.test-note document"
+            "cannot read emberline.test-note: its format is emberline.job, not emberline.test-note"
         );
     }
 

@@ -164,7 +164,7 @@ const ENTRIES: &[Entry] = &[
     },
     Entry {
         id: "text/block-caps",
-        description: "EMBERLINE in 6.6 mm capitals drawn with a 1.2 mm pen.",
+        description: "ENGRAVING in 6.6 mm capitals drawn with a 1.2 mm pen.",
         build: block_caps,
     },
     Entry {
@@ -498,6 +498,14 @@ fn photo() -> Built {
 /// The page the text fixtures are set on.
 const TEXT_PAGE_MM: Size = Size::new(64.0, 16.0);
 
+/// The word on `text/block-caps`. Any word would do; it is not the product's
+/// name, so that a change of name never touches the fixtures.
+const BLOCK_CAPS_TEXT: &str = "ENGRAVING";
+
+/// The lines of `text/fine-print`: between them, every glyph of the fixture
+/// font.
+const FINE_PRINT_LINES: [&str; 2] = ["ABCDEFGHIJKLMNOPQRS", "TUVWXYZ 0123456789-."];
+
 fn lettering(lines: &[(&str, Point, f64)]) -> Result<Vec<Contour>> {
     let mut contours = Vec::new();
     for &(text, origin, cap_height) in lines {
@@ -511,15 +519,15 @@ fn lettering(lines: &[(&str, Point, f64)]) -> Result<Vec<Contour>> {
 fn block_caps() -> Built {
     pen_fixture(
         TEXT_PAGE_MM,
-        lettering(&[("EMBERLINE", pt(5.6, 4.7), 6.6)])?,
+        lettering(&[(BLOCK_CAPS_TEXT, pt(5.6, 4.7), 6.6)])?,
         1.2,
     )
 }
 
 fn fine_print() -> Built {
     let lines = [
-        ("ABCDEFGHIJKLMNOPQRS", pt(4.5, 3.5), 3.0),
-        ("TUVWXYZ 0123456789-.", pt(4.5, 9.5), 3.0),
+        (FINE_PRINT_LINES[0], pt(4.5, 3.5), 3.0),
+        (FINE_PRINT_LINES[1], pt(4.5, 9.5), 3.0),
     ];
     pen_fixture(TEXT_PAGE_MM, lettering(&lines)?, 0.3)
 }
@@ -675,8 +683,8 @@ mod tests {
 
     #[test]
     fn ids_are_unique_and_well_formed() {
+        // No count is pinned here: a workstream may add a fixture.
         let ids = ids();
-        assert_eq!(ids.len(), 23);
         for (index, id) in ids.iter().enumerate() {
             assert!(!ids[..index].contains(id), "{id} is listed twice");
             let (family, name) = id
@@ -932,8 +940,14 @@ mod tests {
 
     #[test]
     fn text_strokes_have_the_width_of_the_pen() {
-        // The stem of the E in EMBERLINE: a vertical stroke 12 pixels wide
-        // whose centreline is at x = 5.6 mm.
+        // The stem of the first letter, an E: a vertical stroke 12 pixels
+        // wide whose centreline is at x = 5.6 mm.
+        assert!(BLOCK_CAPS_TEXT.starts_with('E'));
+        assert!(
+            description("text/block-caps")
+                .unwrap()
+                .starts_with(BLOCK_CAPS_TEXT)
+        );
         let image = gray("text/block-caps");
         let ink: f64 = (40..72)
             .map(|x| 1.0 - f64::from(image[(x, 100)]) / 255.0)
@@ -949,7 +963,7 @@ mod tests {
 
     #[test]
     fn fine_print_uses_every_glyph() {
-        let lines = "ABCDEFGHIJKLMNOPQRSTUVWXYZ 0123456789-.";
+        let lines = FINE_PRINT_LINES.concat();
         for character in crate::font::CHARACTERS.chars() {
             assert!(
                 lines.contains(character),

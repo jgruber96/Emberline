@@ -4,12 +4,14 @@ use ember_core::error::{Error, ErrorKind};
 
 /// The command did what was asked.
 pub const SUCCESS: u8 = 0;
-/// The command failed: a file could not be read or was not what was
-/// expected, or something went wrong inside.
+/// The command failed: a file could not be opened, or is not the kind of
+/// file that was expected (not JSON, another kind of document, another
+/// version of the format), or something went wrong inside.
 pub const FAILURE: u8 = 1;
-/// The input was invalid: an argument or a value in a file that is out of
-/// range or inconsistent. Also what the argument parser uses for a command
-/// line it cannot understand.
+/// The input was invalid: an argument, or the contents of a file of the
+/// right kind (a missing or unknown key, or a value of the wrong type, out of
+/// range, or at odds with the rest). Also what the argument parser uses for
+/// a command line it cannot understand.
 pub const INVALID_INPUT: u8 = 2;
 /// The command exists but is not implemented yet.
 pub const NOT_IMPLEMENTED: u8 = 3;
@@ -18,8 +20,9 @@ pub const NOT_IMPLEMENTED: u8 = 3;
 pub const HELP: &str = "\
 Exit status:
   0  success
-  1  failure (a file could not be read, or was not what was expected)
-  2  invalid input (a bad argument, or a value that is out of range)
+  1  failure (a file could not be opened, or is not the kind of file expected)
+  2  invalid input (a bad argument; or a file of the right kind with a missing
+     or unknown key, or a value that is out of range)
   3  the command is not implemented yet";
 
 /// The exit status for a failed command.

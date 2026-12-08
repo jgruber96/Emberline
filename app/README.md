@@ -39,9 +39,16 @@ src-tauri/                   the Rust side: window, commands, permissions
   `src/lib/engine.ts`. Values cross as JSON with the engine's own
   `snake_case` names.
 - **No network.** The content security policy in `src-tauri/tauri.conf.json`
-  names no remote origin, the window has window permissions only, fonts are
-  bundled, and tests hold all of that in place. Do not add a plugin or a
-  permission that reaches the network.
+  names no remote origin, the capabilities grant no plugin, a guard keeps the
+  window on the app's own pages, fonts are bundled, and on Windows the web
+  view is started with a proxy address where nothing listens, so that it can
+  reach nothing at all (decision 17 in `docs/decisions.md` has the reasons
+  and the measurements). Tests hold all of that in place, and the smoke test
+  checks it in the running app. Do not add a plugin or a permission that
+  reaches the network.
+- **`tauri dev` is the one exception**, and only for `localhost`, where the
+  interface is then served from. It also keeps its web view data in a folder
+  of its own, so it runs beside an installed copy.
 - **Dark and light only.** No accent presets, no other theme options, and no
   colour that is not a token from `theme.css`.
 - **The product name is never typed here.** The interface gets it as

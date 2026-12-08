@@ -119,7 +119,7 @@ fn check_of_a_job_file_says_it_is_the_wrong_kind_of_document() {
     let output = run(&["profile", "check", file.arg()]);
     assert_eq!(output.status.code(), Some(1));
     assert!(
-        stderr(&output).contains("this is a emberline.job document"),
+        stderr(&output).contains("its format is emberline.job, not emberline.machine-profile"),
         "{}",
         stderr(&output)
     );
