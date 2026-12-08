@@ -127,9 +127,9 @@ impl fmt::Display for Operation {
 /// one layer in the control software.
 ///
 /// A photo job has a single raster layer. A multi-tone trace has one filled
-/// layer per grey level, each with its own power. The layers of a job line up
-/// by position with the layers of its vector artwork
-/// ([`crate::vector::VectorArt::layers`]).
+/// layer per grey level, each with its own power. A layer of vector artwork
+/// ([`crate::vector::VectorLayer`]) belongs to the job layer of the same
+/// name, which is why names are unique within a job.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct JobLayer {
@@ -294,19 +294,39 @@ impl Job {
     /// Checks the job against the machine it is for, listing every problem
     /// found.
     ///
-    /// This is a check that the description is complete and consistent, not
-    /// that the job physically fits: margins, wrap, focus and clearance are
-    /// `ember-geom`'s checks.
+    /// This is a check that the description is complete and consistent: the
+    /// module exists and is of a kind that marks the material, the rotary
+    /// mode agrees with the object and is one the machine has, every layer
+    /// has what its operation needs, and every setting is within range.
+    ///
+    /// It is not a check that the job physically fits. Margins, wrap, focus,
+    /// clearance, and whether the object's diameter is within the range of
+    /// its rotary mode are `ember-geom`'s checks.
     pub fn validate(&self, profile: &MachineProfile) -> Result<()> {
         let mut problems = Problems::new();
 
         problems.require_text("name", &self.name);
         problems.scope("material", |p| self.material.collect(p));
-        problems.require(
-            profile.module(&self.module).is_some(),
-            "module",
-            format!("{} is not a module of {}", self.module, profile.name),
-        );
+        match profile.module(&self.module) {
+            None => problems.add(
+                "module",
+                format!("{} is not a module of {}", self.module, profile.name),
+            ),
+            Some(module) => {
+                let marks: Vec<&str> = self.material.lasers.iter().map(|k| k.label()).collect();
+                problems.require(
+                    self.material.lasers.contains(&module.kind),
+                    "module",
+                    format!(
+                        "the laser of {} is {}, but {} is marked by: {}",
+                        module.id,
+                        module.kind,
+                        self.material.name,
+                        marks.join(", ")
+                    ),
+                );
+            }
+        }
         problems.scope("object", |p| self.object.collect(p));
 
         match (self.object.needs_rotary(), self.rotary_mode) {
@@ -497,6 +517,39 @@ mod tests {
                 .contains("co2-55w is not a module of xTool S1"),
             "{error}"
         );
+    }
+
+    /// Wood is marked by the blue diode. A job that puts it under the
+    /// infrared module contradicts its own material.
+    #[test]
+    fn the_module_must_be_of_a_kind_that_marks_the_material() {
+        let mut job = Job::example();
+        job.module = ModuleId::new("ir-2w").unwrap();
+        let error = job.validate(&profile()).unwrap_err();
+        assert_eq!(error.problems().len(), 1);
+        assert_eq!(error.problems()[0].field, "module");
+        assert_eq!(
+            error.problems()[0].message,
+            "the laser of ir-2w is infrared, but Wood is marked by: blue diode"
+        );
+
+        // Black acrylic takes either, as the brief says.
+        job.material = Material::builtin()
+            .into_iter()
+            .find(|m| m.id.as_str() == "black-acrylic")
+            .unwrap();
+        assert!(problem_fields(&job, &profile()).is_empty());
+        job.module = ModuleId::new("blue-20w").unwrap();
+        assert!(problem_fields(&job, &profile()).is_empty());
+
+        // Once the owner has found that a material does take the other
+        // module, adding the kind to the material makes the job valid.
+        let mut job = Job::example();
+        job.module = ModuleId::new("ir-2w").unwrap();
+        job.material
+            .lasers
+            .push(crate::machine::LaserKind::Infrared);
+        assert!(problem_fields(&job, &profile()).is_empty());
     }
 
     #[test]

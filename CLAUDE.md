@@ -113,17 +113,24 @@ A Phase 1 workstream touches only:
   subcommand's tests, `crates/emberline-cli/tests/<name>.rs` (replace the
   stub and its stub tests);
 - its own section of `PLAN.md`;
-- golden files under `testdata/golden/<crate>/`, and documents the brief asks
-  it to write under `docs/`.
+- test data: golden files under `testdata/golden/<crate>/`, and fixtures it
+  adds (see below);
+- documents the brief asks it to write under `docs/`.
 
 **If you need a change to `ember-core`, stop and describe it** instead of
-making it: six sessions build on those types at once. The same goes for
-`ember-fixtures`' catalog and for `Cargo.toml` at the root. Build test images
-you need from the `ember-fixtures` library inside your own tests; it is
-already a dev-dependency of every engine crate, and `ember-core` a dependency.
+making it: six sessions build on those types at once.
 
-`Cargo.lock` will conflict when two branches add dependencies. Resolve it by
-taking `main`'s copy and running `cargo check`, never by hand.
+Test images: build what a test needs from the `ember-fixtures` library inside
+your own tests whenever you can; it is already a dev-dependency of every
+engine crate, and that way no shared file is touched. You may add a fixture
+to the committed set (`crates/ember-fixtures/README.md` says how). Another
+workstream may do the same, so expect a small conflict in `catalog.rs` and
+`manifest.json`: keep both entries, run `cargo fixtures`, and commit.
+
+Dependencies you have been allowed to add go in your own crate's
+`Cargo.toml`, not the root's. `Cargo.lock` will conflict when two branches
+add dependencies; resolve it by taking `main`'s copy and running
+`cargo check`, never by hand.
 
 ## Conventions set in Phase 0
 

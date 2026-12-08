@@ -20,7 +20,8 @@
 //!
 //! **All three are in linear light**, as brief section 4.2 requires of the
 //! tone pipeline. Luminance is the picture's light after the transfer curve
-//! of its file has been undone, not the 8-bit value divided by 255. Mark is
+//! of its file has been undone ([`crate::color::srgb_to_linear`]), not the
+//! 8-bit value divided by 255. Mark is
 //! how far the material's reflectance has moved from untouched towards fully
 //! marked. On that scale a field in which half the dots are burned, with no
 //! dot gain, reflects exactly half-way between the two, which is why an ideal

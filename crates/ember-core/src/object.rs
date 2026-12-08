@@ -14,9 +14,11 @@ use crate::units::Mm;
 /// What the design is engraved on.
 ///
 /// In JSON the variant is named by a `shape` key:
-/// `{ "shape": "cylinder", "diameter_mm": 88.0 }`.
+/// `{ "shape": "cylinder", "diameter_mm": 88.0 }`. Each shape takes exactly
+/// its own dimensions: a missing one, or one that belongs to another shape,
+/// is an error.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "shape", rename_all = "snake_case", deny_unknown_fields)]
+#[serde(tag = "shape", rename_all = "snake_case", try_from = "RawObjectShape")]
 pub enum ObjectShape {
     /// A flat piece lying on the bed.
     Flat,
@@ -34,6 +36,95 @@ pub enum ObjectShape {
         /// Distance along the axis between the two diameters.
         height_mm: Mm,
     },
+}
+
+/// The names of the shapes, as they are written in JSON.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum ShapeName {
+    Flat,
+    Cylinder,
+    Tapered,
+}
+
+/// An [`ObjectShape`] as it is read: every key any shape may have, each
+/// optional, so that the conversion below can say exactly which are missing
+/// and which do not belong.
+///
+/// serde's own handling of a tagged enumeration cannot do this: for a variant
+/// without fields, such as `Flat`, it accepts any other keys in silence.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawObjectShape {
+    shape: ShapeName,
+    diameter_mm: Option<Mm>,
+    top_diameter_mm: Option<Mm>,
+    bottom_diameter_mm: Option<Mm>,
+    height_mm: Option<Mm>,
+}
+
+impl TryFrom<RawObjectShape> for ObjectShape {
+    type Error = String;
+
+    fn try_from(raw: RawObjectShape) -> std::result::Result<Self, String> {
+        match raw {
+            RawObjectShape {
+                shape: ShapeName::Flat,
+                diameter_mm: None,
+                top_diameter_mm: None,
+                bottom_diameter_mm: None,
+                height_mm: None,
+            } => Ok(ObjectShape::Flat),
+            RawObjectShape {
+                shape: ShapeName::Cylinder,
+                diameter_mm: Some(diameter_mm),
+                top_diameter_mm: None,
+                bottom_diameter_mm: None,
+                height_mm: None,
+            } => Ok(ObjectShape::Cylinder { diameter_mm }),
+            RawObjectShape {
+                shape: ShapeName::Tapered,
+                diameter_mm: None,
+                top_diameter_mm: Some(top_diameter_mm),
+                bottom_diameter_mm: Some(bottom_diameter_mm),
+                height_mm: Some(height_mm),
+            } => Ok(ObjectShape::Tapered {
+                top_diameter_mm,
+                bottom_diameter_mm,
+                height_mm,
+            }),
+            wrong => Err(wrong.what_is_wrong()),
+        }
+    }
+}
+
+impl RawObjectShape {
+    /// Why the keys given do not make the shape named: the first key that is
+    /// missing or does not belong.
+    fn what_is_wrong(&self) -> String {
+        let (shape, wanted): (&str, &[&str]) = match self.shape {
+            ShapeName::Flat => ("flat", &[]),
+            ShapeName::Cylinder => ("cylinder", &["diameter_mm"]),
+            ShapeName::Tapered => (
+                "tapered",
+                &["top_diameter_mm", "bottom_diameter_mm", "height_mm"],
+            ),
+        };
+        let given = [
+            ("diameter_mm", self.diameter_mm.is_some()),
+            ("top_diameter_mm", self.top_diameter_mm.is_some()),
+            ("bottom_diameter_mm", self.bottom_diameter_mm.is_some()),
+            ("height_mm", self.height_mm.is_some()),
+        ];
+        for (key, present) in given {
+            match (wanted.contains(&key), present) {
+                (true, false) => return format!("a {shape} object needs `{key}`"),
+                (false, true) => return format!("a {shape} object has no `{key}`"),
+                (true, true) | (false, false) => {}
+            }
+        }
+        format!("the dimensions given do not describe a {shape} object")
+    }
 }
 
 impl ObjectShape {
@@ -231,6 +322,42 @@ mod tests {
         assert!(serde_json::from_str::<ObjectShape>(r#"{ "shape": "sphere" }"#).is_err());
         let extra = r#"{ "shape": "cylinder", "diameter_mm": 88.0, "radius_mm": 44.0 }"#;
         assert!(serde_json::from_str::<ObjectShape>(extra).is_err());
-        assert!(serde_json::from_str::<ObjectShape>(r#"{ "shape": "cylinder" }"#).is_err());
+        assert!(serde_json::from_str::<ObjectShape>(r#"{ "diameter_mm": 88.0 }"#).is_err());
+    }
+
+    /// Each shape takes exactly its own dimensions. In particular a flat
+    /// object given a diameter is refused, not quietly read as flat.
+    #[test]
+    fn a_shape_takes_exactly_its_own_dimensions() {
+        let cases = [
+            (
+                r#"{ "shape": "flat", "diameter_mm": 88.0 }"#,
+                "a flat object has no `diameter_mm`",
+            ),
+            (
+                r#"{ "shape": "flat", "height_mm": 10.0 }"#,
+                "a flat object has no `height_mm`",
+            ),
+            (
+                r#"{ "shape": "cylinder" }"#,
+                "a cylinder object needs `diameter_mm`",
+            ),
+            (
+                r#"{ "shape": "cylinder", "diameter_mm": 88.0, "height_mm": 150.0 }"#,
+                "a cylinder object has no `height_mm`",
+            ),
+            (
+                r#"{ "shape": "tapered", "top_diameter_mm": 88.0, "bottom_diameter_mm": 70.0 }"#,
+                "a tapered object needs `height_mm`",
+            ),
+            (
+                r#"{ "shape": "tapered", "diameter_mm": 88.0, "height_mm": 150.0 }"#,
+                "a tapered object has no `diameter_mm`",
+            ),
+        ];
+        for (json, expected) in cases {
+            let error = serde_json::from_str::<ObjectShape>(json).unwrap_err();
+            assert!(error.to_string().contains(expected), "{json} gave: {error}");
+        }
     }
 }

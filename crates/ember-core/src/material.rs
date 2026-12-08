@@ -134,7 +134,8 @@ impl MaterialFamily {
         }
     }
 
-    /// The kinds of laser the brief lists for the family, preferred first.
+    /// The kinds of laser the brief lists for the family, in the order it
+    /// lists them. The order is not a preference: the brief states none.
     pub const fn typical_lasers(self) -> &'static [LaserKind] {
         match self {
             MaterialFamily::PowderCoat
@@ -163,13 +164,16 @@ impl fmt::Display for MaterialFamily {
 pub struct Material {
     /// Key the logbook files this material's entries under.
     pub id: MaterialId,
-    /// Display name. The do-not-laser check matches against it.
+    /// Display name. The do-not-laser list of brief section 5 is to match
+    /// against it; that list is not built yet (see `PLAN.md`).
     pub name: String,
     /// The family the material belongs to.
     pub family: MaterialFamily,
     /// Whether a burn comes out lighter or darker than the material.
     pub burn_result: BurnResult,
-    /// The kinds of laser that mark it, preferred first.
+    /// The kinds of laser that mark it, in no order of preference. A job on
+    /// this material must use a module of one of these kinds
+    /// ([`crate::job::Job::validate`]).
     pub lasers: Vec<LaserKind>,
     /// Anything the owner should know before burning it. May be empty.
     pub notes: String,

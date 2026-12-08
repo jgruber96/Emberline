@@ -12,8 +12,13 @@ use serde::{Deserialize, Serialize};
 use crate::error::Problems;
 
 /// Where a setting's value came from, and so how far to trust it.
+///
+/// In JSON the variant is named by a `kind` key, and only a published origin
+/// has a `source`: `{ "kind": "published", "source": "..." }`. A `source` on
+/// any other kind is an error, so a published figure cannot be passed off as
+/// proven by changing its `kind`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+#[serde(tag = "kind", rename_all = "snake_case", try_from = "RawSettingOrigin")]
 pub enum SettingOrigin {
     /// From the owner's logbook entry for this material, module and
     /// operation: proven on real material.
@@ -26,6 +31,40 @@ pub enum SettingOrigin {
     },
     /// Typed in by the owner for this job; not yet proven.
     Manual,
+}
+
+/// The names of the origins, as they are written in JSON.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum OriginName {
+    Logbook,
+    Published,
+    Manual,
+}
+
+/// A [`SettingOrigin`] as it is read. serde's own handling of a tagged
+/// enumeration accepts any extra keys on a variant without fields, so the
+/// keys are read into this and checked by the conversion below.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawSettingOrigin {
+    kind: OriginName,
+    source: Option<String>,
+}
+
+impl TryFrom<RawSettingOrigin> for SettingOrigin {
+    type Error = String;
+
+    fn try_from(raw: RawSettingOrigin) -> Result<Self, String> {
+        match (raw.kind, raw.source) {
+            (OriginName::Logbook, None) => Ok(SettingOrigin::Logbook),
+            (OriginName::Manual, None) => Ok(SettingOrigin::Manual),
+            (OriginName::Published, Some(source)) => Ok(SettingOrigin::Published { source }),
+            (OriginName::Published, None) => Err("a published origin needs `source`".to_owned()),
+            (OriginName::Logbook, Some(_)) => Err("a logbook origin has no `source`".to_owned()),
+            (OriginName::Manual, Some(_)) => Err("a manual origin has no `source`".to_owned()),
+        }
+    }
 }
 
 impl SettingOrigin {
@@ -287,11 +326,58 @@ mod tests {
     #[test]
     fn a_published_origin_without_a_source_does_not_parse() {
         let text = r#"{ "value": 60.0, "origin": { "kind": "published" } }"#;
-        assert!(serde_json::from_str::<Setting<f64>>(text).is_err());
+        let error = serde_json::from_str::<Setting<f64>>(text).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("a published origin needs `source`"),
+            "{error}"
+        );
         let manual = r#"{ "value": 60.0, "origin": { "kind": "manual" } }"#;
         assert_eq!(
             serde_json::from_str::<Setting<f64>>(manual).unwrap(),
             Setting::manual(60.0)
         );
+    }
+
+    /// A figure with a source is a published figure. Calling it proven, or
+    /// typed in, while it still carries its source is refused rather than
+    /// read as if the source were not there.
+    #[test]
+    fn a_source_on_any_other_origin_is_refused() {
+        let cases = [
+            (
+                r#"{ "kind": "logbook", "source": "a chart, unverified" }"#,
+                "a logbook origin has no `source`",
+            ),
+            (
+                r#"{ "kind": "manual", "source": "a chart" }"#,
+                "a manual origin has no `source`",
+            ),
+            (
+                r#"{ "kind": "logbook", "entry": "wood-1" }"#,
+                "unknown field `entry`",
+            ),
+            (r#"{ "kind": "guess" }"#, "unknown variant `guess`"),
+            (r#"{ "source": "a chart" }"#, "missing field `kind`"),
+        ];
+        for (json, expected) in cases {
+            let error = serde_json::from_str::<SettingOrigin>(json).unwrap_err();
+            assert!(error.to_string().contains(expected), "{json} gave: {error}");
+        }
+        // And what is written reads back as itself.
+        for origin in [
+            SettingOrigin::Logbook,
+            SettingOrigin::Manual,
+            SettingOrigin::Published {
+                source: SOURCE.to_owned(),
+            },
+        ] {
+            let text = serde_json::to_string(&origin).unwrap();
+            assert_eq!(
+                serde_json::from_str::<SettingOrigin>(&text).unwrap(),
+                origin
+            );
+        }
     }
 }

@@ -13,6 +13,7 @@
 //! | [`material`] | [`Material`], [`MaterialFamily`] and [`BurnResult`] |
 //! | [`settings`] | [`LaserSettings`] and where each value came from |
 //! | [`tone`] | [`ToneCurve`], and the tone chain from picture to burn |
+//! | [`color`] | the sRGB curve between image files and linear light |
 //! | [`object`] | [`ObjectShape`]: flat, cylinder or tapered tumbler |
 //! | [`job`] | [`Job`], [`JobLayer`], [`Operation`], [`SourceKind`] |
 //! | [`raster`] | [`Raster`] and the machine-ready [`BurnRaster`] |
@@ -31,14 +32,16 @@
 //! - **The machine grid.** A raster for the machine has a pixel pitch equal
 //!   to its layer's line interval. Sizes are snapped to that grid in one
 //!   place only: [`LineInterval::pixel_count`].
-//! - **Tone.** Luminance, mark and burn are three different things; see
-//!   [`tone`] for the chain and [`BurnResult::mark_for_luminance`] for the
-//!   inversion rule.
+//! - **Tone.** Luminance, mark and burn are three different things, all in
+//!   linear light; see [`tone`] for the chain,
+//!   [`BurnResult::mark_for_luminance`] for the inversion rule, and [`color`]
+//!   for getting from an image file's values to linear light and back.
 //! - **Errors.** Everything fallible returns [`Result`]. Validation reports
 //!   every problem at once, addressed by field.
 //! - **No invented numbers.** Settings are optional and carry their origin
 //!   ([`settings`]); nothing here supplies a power or a speed.
 
+pub mod color;
 pub mod error;
 pub mod geometry;
 pub mod id;

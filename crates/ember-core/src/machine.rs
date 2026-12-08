@@ -263,7 +263,10 @@ pub struct Riser {
 
 /// A figure in a machine profile that has not been confirmed on the real
 /// machine. See [`MachineProfile::unconfirmed`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+///
+/// It is derived from the profile and reported, never read from a file, so it
+/// can be written as JSON but not read back.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "fact", content = "module", rename_all = "snake_case")]
 pub enum Unconfirmed {
     /// The working area is a published figure that sources disagree on; check
@@ -862,9 +865,13 @@ mod tests {
             r#""enclosed": true,"#,
             r#""enclosed": true, "enclosd": false,"#,
         );
+        // A profile with a misspelt key is the right kind of file with wrong
+        // contents: invalid input, located in the text.
         let error = MachineProfile::from_json(&text).unwrap_err();
-        assert_eq!(error.kind(), ErrorKind::Format);
-        assert!(error.to_string().contains("enclosd"), "{error}");
+        assert_eq!(error.kind(), ErrorKind::Invalid);
+        let message = error.to_string();
+        assert!(message.contains("unknown field `enclosd`"), "{message}");
+        assert!(message.contains("at line 6 column"), "{message}");
     }
 
     #[test]

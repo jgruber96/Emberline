@@ -279,6 +279,13 @@ impl LineInterval {
     }
 
     /// Pixels per metre, the unit a PNG file records its resolution in.
+    ///
+    /// A PNG stores this as a whole number, and it is one only for intervals
+    /// that divide a metre evenly: every whole number of lines per cm does
+    /// (125 lines per cm is 12 500), but 0.06 mm does not (16 666.67). For
+    /// such an interval the recorded resolution is off by a few parts in a
+    /// hundred thousand. Whether intervals should be limited to whole lines
+    /// per cm is an open question in `docs/xtool-facts.md`.
     pub fn pixels_per_metre(self) -> f64 {
         1000.0 / self.0
     }

@@ -517,8 +517,10 @@ impl From<Contour> for Path {
 /// layer becomes one layer, in its own colour, in the control software.
 #[derive(Debug, Clone, PartialEq)]
 pub struct VectorLayer {
-    /// Display name. Matches the name of the job layer that holds this
-    /// layer's settings.
+    /// Display name, unique within the artwork. It is the name of the job
+    /// layer ([`crate::job::JobLayer`]) that holds this layer's settings:
+    /// artwork and job are paired by layer name, not by position, so a job
+    /// may also have raster layers that no vector artwork knows of.
     pub name: String,
     /// What the laser does with the paths: [`Operation::FillEngrave`] or
     /// [`Operation::Score`].
@@ -532,13 +534,17 @@ pub struct VectorLayer {
 #[derive(Debug, Clone, PartialEq)]
 pub struct VectorArt {
     /// The size of the artwork's page. The paths lie within
-    /// `0..=width` by `0..=height`, and on export this becomes the SVG's
-    /// width, height and viewBox.
+    /// `0..=width` by `0..=height` ([`VectorArt::validate`] checks), and on
+    /// export this becomes the SVG's width, height and viewBox.
     pub size_mm: Size,
-    /// The layers, bottom first. They line up by position with the layers of
-    /// the job ([`crate::job::Job::layers`]).
+    /// The layers, bottom first, each with a name of its own.
     pub layers: Vec<VectorLayer>,
 }
+
+/// How far outside its page a path may stray before [`VectorArt::validate`]
+/// objects: a millionth of a millimetre, to forgive rounding and nothing
+/// else.
+const PAGE_TOLERANCE_MM: f64 = 1e-6;
 
 impl VectorArt {
     /// The artwork with `map` applied to every defining point and the page
@@ -582,14 +588,33 @@ impl VectorArt {
     }
 
     /// Checks that the artwork is well formed, listing every problem found:
-    /// a positive page size, named layers with a vector operation, finite
-    /// coordinates, no empty contours, and closed contours in filled layers.
+    /// a positive page size; layers with names, each used once, and a vector
+    /// operation; finite coordinates; no empty contours; closed contours in
+    /// filled layers; and nothing drawn outside the page.
+    ///
+    /// The last check is what catches artwork left in the wrong unit, such as
+    /// a trace still in pixels.
     pub fn validate(&self) -> Result<()> {
         let mut problems = Problems::new();
         problems.scope("size_mm", |p| self.size_mm.collect(p));
+        let page = self.size_mm;
+        let on_page = |bounds: &Bounds| {
+            bounds.min.x >= -PAGE_TOLERANCE_MM
+                && bounds.min.y >= -PAGE_TOLERANCE_MM
+                && bounds.max.x <= page.width.get() + PAGE_TOLERANCE_MM
+                && bounds.max.y <= page.height.get() + PAGE_TOLERANCE_MM
+        };
         for (layer_index, layer) in self.layers.iter().enumerate() {
             problems.scope(&format!("layers[{layer_index}]"), |p| {
                 p.require_text("name", &layer.name);
+                let duplicate = self.layers[..layer_index]
+                    .iter()
+                    .any(|other| other.name == layer.name);
+                p.require(
+                    !duplicate,
+                    "name",
+                    format!("{:?} is used more than once", layer.name),
+                );
                 p.require(
                     layer.operation.is_vector(),
                     "operation",
@@ -602,6 +627,21 @@ impl VectorArt {
                             &format!("paths[{path_index}].contours[{contour_index}]"),
                             |p| {
                                 contour.collect(must_close, p);
+                                // A contour with a coordinate that is not a
+                                // number has been reported already, and has
+                                // no bounds to speak of.
+                                if page.is_positive() && contour.points().all(Point::is_finite) {
+                                    let bounds = contour.bounds();
+                                    p.require(
+                                        on_page(&bounds),
+                                        "",
+                                        format!(
+                                            "reaches from ({}, {}) to ({}, {}), outside the {page} \
+                                             page",
+                                            bounds.min.x, bounds.min.y, bounds.max.x, bounds.max.y
+                                        ),
+                                    );
+                                }
                             },
                         );
                     }
@@ -1029,5 +1069,63 @@ mod tests {
         let art = sample_art();
         assert!(!art.layers[1].paths[0].contours[0].closed);
         art.validate().unwrap();
+    }
+
+    /// Artwork and job are paired by layer name, so a name may be used once.
+    #[test]
+    fn layer_names_must_be_unique() {
+        let mut art = sample_art();
+        art.layers[1].name = "Fill".to_owned();
+        let error = art.validate().unwrap_err();
+        assert_eq!(error.problems().len(), 1);
+        assert_eq!(error.problems()[0].field, "layers[1].name");
+        assert_eq!(
+            error.problems()[0].message,
+            "\"Fill\" is used more than once"
+        );
+    }
+
+    /// A trace left in pixels, at ten pixels to the millimetre, is ten times
+    /// too big for its page; that is caught here and not on the laser.
+    #[test]
+    fn artwork_outside_its_page_is_refused() {
+        let in_pixels = sample_art().map_points(|p| p * 10.0);
+        let error = in_pixels.validate().unwrap_err();
+        let fields: Vec<_> = error.problems().iter().map(|p| p.field.as_str()).collect();
+        assert_eq!(
+            fields,
+            [
+                "layers[0].paths[0].contours[0]",
+                "layers[0].paths[0].contours[1]",
+                "layers[1].paths[0].contours[0]",
+            ],
+            "the small rectangle still fits; everything else is off the page"
+        );
+        assert!(
+            error.problems()[0]
+                .message
+                .ends_with("outside the 60 x 40 mm page"),
+            "{error}"
+        );
+
+        // Shifted so that it starts left of the page.
+        let shifted = sample_art().map_points(|p| p + pt(-0.5, 0.0));
+        assert!(shifted.validate().is_err());
+    }
+
+    #[test]
+    fn artwork_that_touches_the_edge_of_its_page_is_fine() {
+        // Exactly on the edges, and a rounding error beyond them.
+        let on_edge = |nudge: f64| VectorArt {
+            size_mm: Size::new(2.0, 1.0),
+            layers: vec![VectorLayer {
+                name: "Fill".to_owned(),
+                operation: Operation::FillEngrave,
+                paths: vec![Path::from(rectangle().map_points(|p| p * (1.0 + nudge)))],
+            }],
+        };
+        on_edge(0.0).validate().unwrap();
+        on_edge(1e-12).validate().unwrap();
+        assert!(on_edge(1e-3).validate().is_err());
     }
 }
