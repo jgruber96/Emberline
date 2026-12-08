@@ -1,8 +1,11 @@
 # Emberline — kickoff prompts for Claude Code
 
-Run every session on Fable at high effort. Start Phase 0 alone and merge it
-before opening the Phase 1 sessions. The six Phase 1 sessions can then run at
-the same time, each in its own copy of the repo or its own worktree.
+Run every session on Fable at max effort (`/effort max`, set per session), or
+xhigh if max is not offered. Quality matters more than speed on this project.
+If six sessions at max use the allowance too quickly, drop the app UI and text
+sessions to xhigh first. Start Phase 0 alone and merge it before opening the
+Phase 1 sessions. The six Phase 1 sessions can then run at the same time, each
+in its own worktree.
 
 ---
 
@@ -82,6 +85,16 @@ git worktree remove ..\Emberline-trace
 ```
 Read docs/brief.md fully before doing anything.
 
+Quality matters more than speed here. Think the design through before
+writing code. Run the full test suite before every commit. Never weaken or
+skip a test to make it pass. Leave no stubs or TODOs without listing them in
+PLAN.md. Before opening the pull request, review your own diff as a strict
+reviewer would and fix what you find.
+
+First check this machine has what the project needs (Rust toolchain, Node,
+the Visual Studio C++ build tools and WebView2 for Tauri on Windows). Tell me
+what is missing and how to install it before going further.
+
 Build Phase 0 from section 8:
 1. A Rust workspace with the crates listed in section 6. Only ember-core and
    emberline-cli need real content; the others are empty crates with a README
@@ -114,6 +127,11 @@ need a change to ember-core, stop and describe it instead of making it.
 Work on the named branch, commit often, keep PLAN.md updated for your
 workstream, and open a pull request when the "done when" condition in
 section 8 is met. Write the algorithms yourself; see the rule in section 6.
+Quality matters more than speed here. Think the design through before
+writing code. Run the full test suite before every commit. Never weaken or
+skip a test to make it pass. Leave no stubs or TODOs without listing them in
+PLAN.md. Before opening the pull request, review your own diff as a strict
+reviewer would and fix what you find.
 Keep going until the test suite for your crate passes, then look for
 weaknesses: add harder fixtures, tighten tolerances, and improve until you
 run out of meaningful gains.
