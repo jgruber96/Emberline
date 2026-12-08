@@ -184,8 +184,9 @@ impl Mm {
 /// on deserialization, so a `LineInterval` can be divided by without a second
 /// thought. It serializes as a bare number of millimetres.
 ///
-/// xTool Studio states the same quantity as lines per centimetre, and image
-/// files state it as DPI; both conversions are here.
+/// xTool's software states the same quantity as "lines per cm"
+/// (`docs/xtool-facts.md` has the source), and image files state it as DPI;
+/// both conversions are here.
 ///
 /// ```
 /// use ember_core::geometry::Size;
@@ -228,7 +229,7 @@ impl LineInterval {
     }
 
     /// The interval that gives `lines` scan lines per centimetre, the way
-    /// xTool Studio states it.
+    /// xTool's software states it.
     pub fn from_lines_per_cm(lines: f64) -> Result<Self> {
         Self::from_density(lines, 10.0, "lines per cm")
     }
@@ -267,7 +268,7 @@ impl LineInterval {
         1.0 / self.0
     }
 
-    /// Scan lines per centimetre, the way xTool Studio states it.
+    /// Scan lines per centimetre, the way xTool's software states it.
     pub fn lines_per_cm(self) -> f64 {
         10.0 / self.0
     }

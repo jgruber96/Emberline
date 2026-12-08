@@ -214,8 +214,9 @@ Performance budgets are tests marked `#[ignore]` and named `perf_*`, run in a
 release build by their own step. There are none yet; the step is there so
 that workstream 2 does not have to edit the workflow.
 
-The repository is private, so Actions minutes are metered, and Windows
-runners count double.
+The repository is private, so Actions minutes are metered, and GitHub bills
+Windows runners at a higher rate than Linux ones. The app job on Windows is
+the expensive one.
 
 ## 15. Dependencies in use
 

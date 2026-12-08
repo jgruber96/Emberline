@@ -16,7 +16,9 @@ next.
    `PLAN.md`.
 4. **Facts about xTool Studio or the S1 are looked up, not remembered.** When
    a file-format behaviour, layer handling or settings range matters, find it
-   in xTool's current support documentation and record the source in `docs/`.
+   in xTool's current support documentation and record the source in
+   [`docs/xtool-facts.md`](docs/xtool-facts.md) before code depends on it.
+   That file also lists what is assumed and not yet sourced.
 5. **Ask before adding any dependency** outside the plumbing categories of
    brief section 6: image decoding and encoding, font file parsing, PDF
    writing, argument parsing. `docs/decisions.md` lists every dependency in
@@ -99,7 +101,7 @@ crates/ember-fixtures   test support: draws the fixtures; never shipped
 crates/emberline-cli    the command line; one file per subcommand
 app/                    Tauri 2 + React + TypeScript shell
 testdata/fixtures       generated test images (do not edit by hand)
-docs/                   the brief, decisions, shared types, theme provenance
+docs/                   the brief, decisions, shared types, xTool facts, theme
 ```
 
 ## Working in parallel without collisions

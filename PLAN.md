@@ -34,7 +34,9 @@ Branch `phase-0`.
       dark and light. It launches, shows an empty shell and reads the engine's
       version through a command.
 - [x] `CLAUDE.md`, this file, `docs/decisions.md`, `docs/shared-types.md`,
-      `docs/aurora-theme.md`.
+      `docs/aurora-theme.md`, and `docs/xtool-facts.md`, where every fact
+      about xTool's software that the code relies on is recorded with its
+      source.
 
 ### How to test it
 

@@ -22,6 +22,8 @@ comes in Phase 1 and 2. [`PLAN.md`](PLAN.md) has the detail.
 - [`docs/shared-types.md`](docs/shared-types.md) — the types every part of
   the engine shares.
 - [`docs/decisions.md`](docs/decisions.md) — why it is built the way it is.
+- [`docs/xtool-facts.md`](docs/xtool-facts.md) — what Emberline relies on
+  about xTool's software and machine, with sources.
 - [`CLAUDE.md`](CLAUDE.md) — the working rules.
 
 ```

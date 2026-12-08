@@ -83,9 +83,9 @@ pub enum SpotOrientation {
     /// Not yet confirmed on the real machine. Calculations then treat the
     /// spot as its longer axis in both directions, as the brief instructs.
     Unconfirmed,
-    /// The longer axis runs along X, the direction of a scan line.
+    /// The longer axis runs along the machine's X.
     LongAxisAlongX,
-    /// The longer axis runs along Y, across the scan lines.
+    /// The longer axis runs along the machine's Y.
     LongAxisAlongY,
 }
 
@@ -113,8 +113,8 @@ impl LaserModule {
     /// The spot extent to calculate with: `width` along X, `height` along Y.
     ///
     /// While the orientation is [`SpotOrientation::Unconfirmed`] the longer
-    /// axis is used in both directions, which is the safe assumption for
-    /// minimum-feature checks and dot overlap.
+    /// axis is used in both directions, which is what brief section 2 says
+    /// to do until the orientation has been checked on the machine.
     pub fn effective_spot(&self) -> Size {
         let SpotSize { long, short } = self.spot_mm;
         match self.spot_orientation {
@@ -139,6 +139,10 @@ impl LaserModule {
     /// It is a neutral place to start when the logbook has nothing for a
     /// material, not a recommendation; the line-interval calibration card is
     /// how the owner finds the right value.
+    ///
+    /// This takes the scan lines to run along X, so that their spacing is
+    /// across Y. That is an assumption about the machine still to be
+    /// confirmed; `docs/xtool-facts.md` lists it.
     pub fn spot_matched_interval(&self) -> Result<LineInterval> {
         LineInterval::new(self.effective_spot().height)
     }
