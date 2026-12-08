@@ -8,13 +8,43 @@ By DarkstarDEV. Windows first, macOS (Apple Silicon) second.
 
 ## Status
 
-Nothing is built yet. The project starts from two documents:
+Phase 0, the foundation, is built: the workspace, the shared types, the
+command-line skeleton, the test fixtures, CI and an empty app shell. The
+engine itself (tracing, photo conversion, geometry, text, preview, export)
+comes in Phase 1 and 2. [`PLAN.md`](PLAN.md) has the detail.
 
-- [`docs/brief.md`](docs/brief.md) — what Emberline is, the machine it targets,
-  features, architecture, testing and the build plan.
+## Where things are
+
+- [`docs/brief.md`](docs/brief.md) — what Emberline is, the machine it
+  targets, features, architecture, testing and the build plan.
 - [`docs/kickoff-prompts.md`](docs/kickoff-prompts.md) — the prompts for each
-  Claude Code session. Run Phase 0 alone and merge it before starting the six
-  Phase 1 sessions.
+  Claude Code session.
+- [`docs/shared-types.md`](docs/shared-types.md) — the types every part of
+  the engine shares.
+- [`docs/decisions.md`](docs/decisions.md) — why it is built the way it is.
+- [`CLAUDE.md`](CLAUDE.md) — the working rules.
+
+```
+crates/   the engine, as small Rust crates, and the command line over it
+app/      the desktop app: Tauri 2, React and TypeScript
+testdata/ generated test images and their manifest
+docs/     the brief, decisions and notes
+```
+
+## Try it
+
+You need Rust (the pinned version installs itself), Node 24, and on Windows
+the Visual Studio C++ build tools and the WebView2 runtime.
+
+```
+cargo test
+cargo run -p emberline-cli -- --help
+cargo run -p emberline-cli -- profile show
+
+cd app
+npm ci
+npm run tauri dev
+```
 
 ## Working rules
 

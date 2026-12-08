@@ -1,0 +1,104 @@
+/*
+ * Emberline design tokens: the Aurora look, in light and dark.
+ *
+ * Every value here is copied from Marklet's src/styles/theme.css (see
+ * docs/aurora-theme.md for the exact revision); no colour was chosen for
+ * Emberline. Two things were left out on purpose:
+ * - the accent presets: Emberline has dark and light and nothing else to
+ *   choose, by the owner's decision;
+ * - the Markdown and syntax-highlighting colours, which have no use here.
+ *
+ * Light is the default; dark applies when the OS prefers it, unless
+ * <html data-theme="light"> is set, and always with <html data-theme="dark">.
+ * The two dark blocks below must stay identical; tests/tokens.test.ts checks.
+ *
+ * The look: indigo-tinted surfaces, one accent for controls, and a
+ * three-colour glow for the few things that should shine.
+ */
+
+:root {
+  color-scheme: light;
+
+  --bg: #fdfcff;
+  --bar: #f1eefb;
+  --border: #e0d9f3;
+  --text: #221f33;
+  --muted: #6b6685;
+  --accent-light: #8b3dff;
+  --accent-dark: #c792ff;
+  --accent: var(--accent-light);
+  --selected: #e4dcfa;
+  --code-bg: #f5f2fd;
+
+  /* The glow: left, middle and right stops. */
+  --glow-1: #ff5fa2;
+  --glow-2: #a66bff;
+  --glow-3: #4cc9f0;
+  --glow: linear-gradient(90deg, var(--glow-1), var(--glow-2) 55%, var(--glow-3));
+  /* The glow as a text colour. On a light page the stops are deepened to stay readable. */
+  --glow-ink: #1a0f3a;
+  --glow-text: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--glow-1) 55%, var(--glow-ink)),
+    color-mix(in srgb, var(--glow-2) 55%, var(--glow-ink)) 55%,
+    color-mix(in srgb, var(--glow-3) 55%, var(--glow-ink))
+  );
+  /* Text on top of the glow: dark, since the glow is bright. */
+  --on-glow: #16141f;
+  /* A faint wash of the glow behind the window chrome. */
+  --wash-strength: 13%;
+
+  /* Pop colours for icons and states. */
+  --link: #0b7fb0;
+  --pop-amber: #c26a00;
+  --pop-pink: #d6247a;
+  --pop-cyan: #0b84a8;
+  --ok: #12915d;
+
+  --font-ui: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Menlo, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+
+    --bg: #1c1b29;
+    --bar: #232233;
+    --border: #34324a;
+    --text: #ecebf7;
+    --muted: #9a97b8;
+    --accent: var(--accent-dark);
+    --selected: #34314f;
+    --code-bg: #161522;
+    --wash-strength: 20%;
+    --glow-text: var(--glow);
+
+    --link: #5fd4f4;
+    --pop-amber: #ffb86b;
+    --pop-pink: #ff7ab6;
+    --pop-cyan: #5fd4f4;
+    --ok: #6ee7b7;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: #1c1b29;
+  --bar: #232233;
+  --border: #34324a;
+  --text: #ecebf7;
+  --muted: #9a97b8;
+  --accent: var(--accent-dark);
+  --selected: #34314f;
+  --code-bg: #161522;
+  --wash-strength: 20%;
+  --glow-text: var(--glow);
+
+  --link: #5fd4f4;
+  --pop-amber: #ffb86b;
+  --pop-pink: #ff7ab6;
+  --pop-cyan: #5fd4f4;
+  --ok: #6ee7b7;
+}

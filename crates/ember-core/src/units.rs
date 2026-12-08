@@ -1,0 +1,610 @@
+//! Units: millimetres, pixels and the line interval that converts between
+//! them.
+//!
+//! Emberline's most important quality rule (brief section 4.2) is that the
+//! output raster is resampled to the machine grid: its pixel pitch equals the
+//! job's line interval, so one image pixel is one laser line and xTool Studio
+//! never resamples. [`LineInterval`] is the only place that conversion is
+//! defined, so every crate snaps sizes to the grid in exactly the same way.
+
+use std::fmt;
+use std::iter::Sum;
+use std::ops::{Add, AddAssign, Div, Mul, Neg, Sub, SubAssign};
+
+use serde::{Deserialize, Serialize};
+
+use crate::error::{Error, Result};
+use crate::geometry::{PixelSize, Size};
+
+/// Millimetres in one inch.
+pub const MM_PER_INCH: f64 = 25.4;
+
+/// A length in millimetres, the unit of every physical quantity in Emberline.
+///
+/// The wrapper keeps millimetres from being mixed up with pixels, inches or
+/// bare ratios at API boundaries. Any `f64` is representable (a negative
+/// value is a valid offset); structures that need a positive, finite length
+/// check that in their own `validate`.
+///
+/// ```
+/// use ember_core::units::Mm;
+///
+/// let circumference = Mm::new(88.0) * std::f64::consts::PI;
+/// assert!((circumference.get() - 276.46).abs() < 0.01);
+/// assert_eq!(format!("{:.1}", Mm::new(42.0)), "42.0 mm");
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Default, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Mm(f64);
+
+/// A length measured in output pixels, where one pixel is one laser line.
+///
+/// It may be fractional: converting a physical length with
+/// [`LineInterval::to_px`] rarely lands on a whole pixel, and rounding to the
+/// grid is a separate, explicit step ([`LineInterval::pixel_count`]).
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Default, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Px(f64);
+
+macro_rules! length_unit {
+    ($name:ident, $suffix:literal) => {
+        impl $name {
+            /// Zero length.
+            pub const ZERO: $name = $name(0.0);
+
+            /// Wraps a bare number of this unit.
+            pub const fn new(value: f64) -> Self {
+                Self(value)
+            }
+
+            /// The bare number.
+            pub const fn get(self) -> f64 {
+                self.0
+            }
+
+            /// The magnitude, without sign.
+            pub fn abs(self) -> Self {
+                Self(self.0.abs())
+            }
+
+            /// The smaller of two lengths.
+            pub fn min(self, other: Self) -> Self {
+                Self(self.0.min(other.0))
+            }
+
+            /// The larger of two lengths.
+            pub fn max(self, other: Self) -> Self {
+                Self(self.0.max(other.0))
+            }
+
+            /// Whether the value is neither infinite nor NaN.
+            pub fn is_finite(self) -> bool {
+                self.0.is_finite()
+            }
+        }
+
+        impl Add for $name {
+            type Output = Self;
+            fn add(self, rhs: Self) -> Self {
+                Self(self.0 + rhs.0)
+            }
+        }
+
+        impl AddAssign for $name {
+            fn add_assign(&mut self, rhs: Self) {
+                self.0 += rhs.0;
+            }
+        }
+
+        impl Sub for $name {
+            type Output = Self;
+            fn sub(self, rhs: Self) -> Self {
+                Self(self.0 - rhs.0)
+            }
+        }
+
+        impl SubAssign for $name {
+            fn sub_assign(&mut self, rhs: Self) {
+                self.0 -= rhs.0;
+            }
+        }
+
+        impl Neg for $name {
+            type Output = Self;
+            fn neg(self) -> Self {
+                Self(-self.0)
+            }
+        }
+
+        impl Mul<f64> for $name {
+            type Output = Self;
+            fn mul(self, rhs: f64) -> Self {
+                Self(self.0 * rhs)
+            }
+        }
+
+        impl Mul<$name> for f64 {
+            type Output = $name;
+            fn mul(self, rhs: $name) -> $name {
+                $name(self * rhs.0)
+            }
+        }
+
+        impl Div<f64> for $name {
+            type Output = Self;
+            fn div(self, rhs: f64) -> Self {
+                Self(self.0 / rhs)
+            }
+        }
+
+        /// Dividing two lengths of the same unit gives a bare ratio.
+        impl Div for $name {
+            type Output = f64;
+            fn div(self, rhs: Self) -> f64 {
+                self.0 / rhs.0
+            }
+        }
+
+        impl Sum for $name {
+            fn sum<I: Iterator<Item = Self>>(iter: I) -> Self {
+                Self(iter.map(|value| value.0).sum())
+            }
+        }
+
+        /// Formats the number with the formatter's precision, followed by the
+        /// unit.
+        impl fmt::Display for $name {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                fmt::Display::fmt(&self.0, f)?;
+                f.write_str($suffix)
+            }
+        }
+    };
+}
+
+length_unit!(Mm, " mm");
+length_unit!(Px, " px");
+
+impl Mm {
+    /// A length given in inches.
+    pub fn from_inches(inches: f64) -> Self {
+        Self(inches * MM_PER_INCH)
+    }
+
+    /// The length in inches.
+    pub fn to_inches(self) -> f64 {
+        self.0 / MM_PER_INCH
+    }
+}
+
+/// The distance between adjacent laser scan lines, which is also the pixel
+/// pitch of the raster sent to the machine.
+///
+/// Always finite and greater than zero; that is checked on construction and
+/// on deserialization, so a `LineInterval` can be divided by without a second
+/// thought. It serializes as a bare number of millimetres.
+///
+/// xTool Studio states the same quantity as lines per centimetre, and image
+/// files state it as DPI; both conversions are here.
+///
+/// ```
+/// use ember_core::geometry::Size;
+/// use ember_core::units::{LineInterval, Mm};
+///
+/// let interval = LineInterval::from_mm(0.08)?;
+/// assert_eq!(interval.lines_per_cm().round(), 125.0);
+///
+/// // A 100 x 62.5 mm design needs exactly this many pixels, and no others.
+/// let grid = interval.grid_size(Size::new(100.0, 62.5))?;
+/// assert_eq!((grid.width, grid.height), (1250, 781));
+///
+/// // 62.5 mm is not a whole number of lines, so the engraved height is the
+/// // nearest size that is.
+/// let engraved = interval.physical_size(grid);
+/// assert!((engraved.height.get() - 62.48).abs() < 1e-9);
+/// # Ok::<(), ember_core::Error>(())
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Serialize, Deserialize)]
+#[serde(try_from = "f64", into = "f64")]
+pub struct LineInterval(f64);
+
+impl LineInterval {
+    /// An interval of `interval` millimetres.
+    pub fn new(interval: Mm) -> Result<Self> {
+        Self::from_mm(interval.get())
+    }
+
+    /// An interval of `mm` millimetres.
+    pub fn from_mm(mm: f64) -> Result<Self> {
+        if mm.is_finite() && mm > 0.0 {
+            Ok(Self(mm))
+        } else {
+            Err(Error::invalid(
+                "line interval",
+                "",
+                "must be greater than zero",
+            ))
+        }
+    }
+
+    /// The interval that gives `lines` scan lines per centimetre, the way
+    /// xTool Studio states it.
+    pub fn from_lines_per_cm(lines: f64) -> Result<Self> {
+        Self::from_density(lines, 10.0, "lines per cm")
+    }
+
+    /// The interval that gives `dpi` lines per inch.
+    pub fn from_dpi(dpi: f64) -> Result<Self> {
+        Self::from_density(dpi, MM_PER_INCH, "DPI")
+    }
+
+    fn from_density(density: f64, mm_per_unit: f64, name: &str) -> Result<Self> {
+        if density.is_finite() && density > 0.0 {
+            // A density that is positive but vanishingly small divides to
+            // infinity; `from_mm` rejects that.
+            Self::from_mm(mm_per_unit / density)
+        } else {
+            Err(Error::invalid(
+                "line interval",
+                name,
+                "must be greater than zero",
+            ))
+        }
+    }
+
+    /// The interval as a length.
+    pub const fn get(self) -> Mm {
+        Mm::new(self.0)
+    }
+
+    /// The interval in millimetres, as a bare number.
+    pub const fn mm(self) -> f64 {
+        self.0
+    }
+
+    /// Scan lines per millimetre.
+    pub fn lines_per_mm(self) -> f64 {
+        1.0 / self.0
+    }
+
+    /// Scan lines per centimetre, the way xTool Studio states it.
+    pub fn lines_per_cm(self) -> f64 {
+        10.0 / self.0
+    }
+
+    /// Lines (equivalently pixels) per inch.
+    pub fn dpi(self) -> f64 {
+        MM_PER_INCH / self.0
+    }
+
+    /// Pixels per metre, the unit a PNG file records its resolution in.
+    pub fn pixels_per_metre(self) -> f64 {
+        1000.0 / self.0
+    }
+
+    /// Converts a physical length to pixels, exactly. The result is usually
+    /// fractional; see [`LineInterval::pixel_count`] for the grid-snapped
+    /// count.
+    pub fn to_px(self, length: Mm) -> Px {
+        Px::new(length.get() / self.0)
+    }
+
+    /// Converts a length in pixels to millimetres.
+    pub fn to_mm(self, pixels: Px) -> Mm {
+        Mm::new(pixels.get() * self.0)
+    }
+
+    /// The whole number of lines that covers `length` most closely (rounded
+    /// to the nearest line, halves away from zero).
+    ///
+    /// Fails when `length` is not positive and finite, when it is shorter
+    /// than half a line (it would round to no lines at all), or when the
+    /// count does not fit in a `u32`.
+    pub fn pixel_count(self, length: Mm) -> Result<u32> {
+        let value = length.get();
+        if !(value.is_finite() && value > 0.0) {
+            return Err(Error::invalid("length", "", "must be greater than zero"));
+        }
+        let count = (value / self.0).round();
+        if count < 1.0 {
+            return Err(Error::invalid(
+                "length",
+                "",
+                format!(
+                    "{value} mm is shorter than half a line at a {} mm interval",
+                    self.0
+                ),
+            ));
+        }
+        if count > f64::from(u32::MAX) {
+            return Err(Error::invalid(
+                "length",
+                "",
+                format!("{value} mm is too many lines at a {} mm interval", self.0),
+            ));
+        }
+        // `count` is a whole number within the range of `u32`, so the cast
+        // is exact.
+        Ok(count as u32)
+    }
+
+    /// The exact physical length of `count` lines.
+    pub fn length_of(self, count: u32) -> Mm {
+        Mm::new(f64::from(count) * self.0)
+    }
+
+    /// `length` moved to the nearest whole number of lines: the size that is
+    /// actually engraved when `length` is asked for.
+    pub fn snap(self, length: Mm) -> Result<Mm> {
+        Ok(self.length_of(self.pixel_count(length)?))
+    }
+
+    /// The pixel dimensions of a raster covering `size` on the machine grid.
+    /// Each axis is rounded as in [`LineInterval::pixel_count`].
+    pub fn grid_size(self, size: Size) -> Result<PixelSize> {
+        let width = self
+            .pixel_count(size.width)
+            .map_err(|error| rename(error, "width"))?;
+        let height = self
+            .pixel_count(size.height)
+            .map_err(|error| rename(error, "height"))?;
+        Ok(PixelSize { width, height })
+    }
+
+    /// The physical size of a raster of `size` pixels at this pitch.
+    pub fn physical_size(self, size: PixelSize) -> Size {
+        Size {
+            width: self.length_of(size.width),
+            height: self.length_of(size.height),
+        }
+    }
+}
+
+/// Re-addresses the single problem of a length error to the axis it concerns.
+fn rename(error: Error, field: &str) -> Error {
+    match error {
+        Error::Invalid { mut problems, .. } => {
+            for problem in &mut problems {
+                problem.field = field.to_owned();
+            }
+            Error::Invalid {
+                what: "size".to_owned(),
+                problems,
+            }
+        }
+        other => other,
+    }
+}
+
+impl TryFrom<f64> for LineInterval {
+    type Error = Error;
+
+    fn try_from(mm: f64) -> Result<Self> {
+        Self::from_mm(mm)
+    }
+}
+
+impl From<LineInterval> for f64 {
+    fn from(interval: LineInterval) -> f64 {
+        interval.0
+    }
+}
+
+/// Shows the interval both ways it is spoken of: `0.08 mm (125 lines/cm)`.
+impl fmt::Display for LineInterval {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{} mm ({} lines/cm)",
+            self.0,
+            trim_decimals(self.lines_per_cm())
+        )
+    }
+}
+
+/// Formats to at most two decimals without trailing zeros: `125`, `71.43`.
+fn trim_decimals(value: f64) -> String {
+    let text = format!("{value:.2}");
+    text.trim_end_matches('0').trim_end_matches('.').to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn close(a: f64, b: f64) -> bool {
+        (a - b).abs() <= 1e-9 * a.abs().max(b.abs()).max(1.0)
+    }
+
+    #[test]
+    fn mm_arithmetic() {
+        let a = Mm::new(10.0);
+        let b = Mm::new(4.0);
+        assert_eq!(a + b, Mm::new(14.0));
+        assert_eq!(a - b, Mm::new(6.0));
+        assert_eq!(-a, Mm::new(-10.0));
+        assert_eq!(a * 2.5, Mm::new(25.0));
+        assert_eq!(2.5 * a, Mm::new(25.0));
+        assert_eq!(a / 4.0, Mm::new(2.5));
+        assert_eq!(a / b, 2.5);
+        assert_eq!([a, b, b].into_iter().sum::<Mm>(), Mm::new(18.0));
+        let mut c = a;
+        c += b;
+        c -= Mm::new(1.0);
+        assert_eq!(c, Mm::new(13.0));
+        assert_eq!(Mm::new(-3.0).abs(), Mm::new(3.0));
+        assert_eq!(a.min(b), b);
+        assert_eq!(a.max(b), a);
+        assert!(a > b);
+        assert!(a.is_finite());
+        assert!(!Mm::new(f64::NAN).is_finite());
+        assert_eq!(Mm::default(), Mm::ZERO);
+    }
+
+    #[test]
+    fn mm_and_inches() {
+        assert_eq!(Mm::from_inches(1.0), Mm::new(25.4));
+        assert!(close(Mm::new(50.8).to_inches(), 2.0));
+    }
+
+    #[test]
+    fn display_carries_the_unit_and_honours_precision() {
+        assert_eq!(Mm::new(498.0).to_string(), "498 mm");
+        assert_eq!(format!("{:.2}", Mm::new(133.5)), "133.50 mm");
+        assert_eq!(Px::new(12.5).to_string(), "12.5 px");
+    }
+
+    #[test]
+    fn units_serialize_as_bare_numbers() {
+        assert_eq!(serde_json::to_string(&Mm::new(42.0)).unwrap(), "42.0");
+        assert_eq!(serde_json::from_str::<Mm>("133.5").unwrap(), Mm::new(133.5));
+        assert_eq!(serde_json::to_string(&Px::new(3.0)).unwrap(), "3.0");
+        let interval = LineInterval::from_mm(0.08).unwrap();
+        assert_eq!(serde_json::to_string(&interval).unwrap(), "0.08");
+        assert_eq!(
+            serde_json::from_str::<LineInterval>("0.08").unwrap(),
+            interval
+        );
+    }
+
+    #[test]
+    fn line_interval_must_be_positive_and_finite() {
+        for bad in [0.0, -0.1, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            assert!(LineInterval::from_mm(bad).is_err(), "{bad} was accepted");
+            assert!(
+                LineInterval::from_lines_per_cm(bad).is_err(),
+                "{bad} lines/cm was accepted"
+            );
+            assert!(
+                LineInterval::from_dpi(bad).is_err(),
+                "{bad} DPI was accepted"
+            );
+        }
+        assert!(LineInterval::new(Mm::new(0.1)).is_ok());
+        // Deserialization applies the same check.
+        assert!(serde_json::from_str::<LineInterval>("0").is_err());
+        assert!(serde_json::from_str::<LineInterval>("-0.08").is_err());
+    }
+
+    #[test]
+    fn a_density_too_small_to_invert_is_rejected() {
+        assert!(LineInterval::from_lines_per_cm(f64::MIN_POSITIVE / 4.0).is_err());
+    }
+
+    #[test]
+    fn density_conversions() {
+        let interval = LineInterval::from_mm(0.08).unwrap();
+        assert!(close(interval.lines_per_mm(), 12.5));
+        assert!(close(interval.lines_per_cm(), 125.0));
+        assert!(close(interval.dpi(), 317.5));
+        assert!(close(interval.pixels_per_metre(), 12_500.0));
+        assert!(close(
+            LineInterval::from_lines_per_cm(125.0).unwrap().mm(),
+            0.08
+        ));
+        assert!(close(LineInterval::from_dpi(254.0).unwrap().mm(), 0.1));
+        assert_eq!(interval.get(), Mm::new(0.08));
+    }
+
+    #[test]
+    fn exact_conversions_may_be_fractional() {
+        let interval = LineInterval::from_mm(0.08).unwrap();
+        assert!(close(interval.to_px(Mm::new(1.0)).get(), 12.5));
+        assert!(close(interval.to_mm(Px::new(12.5)).get(), 1.0));
+    }
+
+    #[test]
+    fn pixel_count_rounds_to_the_nearest_line() {
+        let interval = LineInterval::from_mm(0.08).unwrap();
+        // 100 / 0.08 is 1250 but not exactly so in binary; rounding absorbs it.
+        assert_eq!(interval.pixel_count(Mm::new(100.0)).unwrap(), 1250);
+        assert_eq!(interval.pixel_count(Mm::new(498.0)).unwrap(), 6225);
+        assert_eq!(interval.pixel_count(Mm::new(0.05)).unwrap(), 1);
+        // Exactly half a line rounds away from zero.
+        assert_eq!(
+            LineInterval::from_mm(0.5)
+                .unwrap()
+                .pixel_count(Mm::new(1.25))
+                .unwrap(),
+            3
+        );
+        assert_eq!(
+            LineInterval::from_mm(0.1)
+                .unwrap()
+                .pixel_count(Mm::new(319.0))
+                .unwrap(),
+            3190
+        );
+    }
+
+    #[test]
+    fn pixel_count_rejects_lengths_it_cannot_represent() {
+        let interval = LineInterval::from_mm(0.08).unwrap();
+        for bad in [0.0, -5.0, f64::NAN, f64::INFINITY] {
+            assert!(
+                interval.pixel_count(Mm::new(bad)).is_err(),
+                "{bad} was accepted"
+            );
+        }
+        // Shorter than half a line: it would be no lines at all.
+        assert!(interval.pixel_count(Mm::new(0.039)).is_err());
+        // More lines than a u32 can count.
+        assert!(interval.pixel_count(Mm::new(1e12)).is_err());
+    }
+
+    #[test]
+    fn snapped_length_is_within_half_a_line_of_the_request() {
+        for interval_mm in [0.03, 0.05, 0.06, 0.0625, 0.08, 0.1, 0.127, 0.2] {
+            let interval = LineInterval::from_mm(interval_mm).unwrap();
+            let mut length = 0.5;
+            while length < 500.0 {
+                let snapped = interval.snap(Mm::new(length)).unwrap().get();
+                assert!(
+                    (snapped - length).abs() <= interval_mm / 2.0 + 1e-9,
+                    "{length} mm at {interval_mm} mm snapped to {snapped} mm"
+                );
+                let count = interval.pixel_count(Mm::new(length)).unwrap();
+                assert!(close(interval.length_of(count).get(), snapped));
+                // Snapping twice changes nothing.
+                assert_eq!(interval.pixel_count(Mm::new(snapped)).unwrap(), count);
+                length += 0.37;
+            }
+        }
+    }
+
+    #[test]
+    fn grid_size_and_back() {
+        let interval = LineInterval::from_mm(0.1).unwrap();
+        let grid = interval.grid_size(Size::new(498.0, 319.0)).unwrap();
+        assert_eq!(grid, PixelSize::new(4980, 3190));
+        let physical = interval.physical_size(grid);
+        assert!(close(physical.width.get(), 498.0));
+        assert!(close(physical.height.get(), 319.0));
+    }
+
+    #[test]
+    fn grid_size_names_the_axis_that_failed() {
+        let interval = LineInterval::from_mm(0.1).unwrap();
+        let error = interval.grid_size(Size::new(10.0, 0.0)).unwrap_err();
+        assert_eq!(error.problems()[0].field, "height");
+        let error = interval.grid_size(Size::new(-1.0, 10.0)).unwrap_err();
+        assert_eq!(error.problems()[0].field, "width");
+        assert!(error.to_string().starts_with("invalid size: width:"));
+    }
+
+    #[test]
+    fn line_interval_display() {
+        assert_eq!(
+            LineInterval::from_mm(0.08).unwrap().to_string(),
+            "0.08 mm (125 lines/cm)"
+        );
+        assert_eq!(
+            LineInterval::from_mm(0.14).unwrap().to_string(),
+            "0.14 mm (71.43 lines/cm)"
+        );
+        assert_eq!(
+            LineInterval::from_mm(0.1).unwrap().to_string(),
+            "0.1 mm (100 lines/cm)"
+        );
+    }
+}

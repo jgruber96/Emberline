@@ -1,0 +1,32 @@
+[package]
+name = "emberline-cli"
+description = "Emberline command line: every engine feature, headless"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "emberline-cli"
+path = "src/main.rs"
+
+# Every engine crate is listed already, so that a workstream wiring up its
+# subcommand does not have to touch this file.
+[dependencies]
+ember-core = { workspace = true }
+ember-trace = { workspace = true }
+ember-photo = { workspace = true }
+ember-geom = { workspace = true }
+ember-text = { workspace = true }
+ember-sim = { workspace = true }
+ember-export = { workspace = true }
+clap = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+ember-fixtures = { workspace = true }
+
+[lints]
+workspace = true

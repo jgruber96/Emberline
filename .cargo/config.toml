@@ -1,0 +1,7 @@
+# Project-wide Cargo settings. Machine-local settings (a short target
+# directory, for example) belong in CARGO_TARGET_DIR or ~/.cargo/config.toml,
+# not here.
+[alias]
+# `cargo fixtures` rewrites testdata/fixtures; `cargo fixtures --check`
+# verifies it. See testdata/README.md.
+fixtures = "run --quiet --package ember-fixtures --"

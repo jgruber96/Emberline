@@ -1,0 +1,17 @@
+[package]
+name = "ember-geom"
+description = "Emberline object geometry: flat, cylinder and taper maths, warps, fit checks"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ember-core = { workspace = true }
+
+[dev-dependencies]
+ember-fixtures = { workspace = true }
+
+[lints]
+workspace = true

@@ -1,0 +1,7 @@
+# One pinned toolchain for every machine and for CI, so `cargo fmt` and
+# `cargo clippy -D warnings` agree everywhere. Bump it on purpose, in its own
+# commit, and fix whatever new lints appear.
+[toolchain]
+channel = "1.99.1"
+profile = "minimal"
+components = ["rustfmt", "clippy"]
