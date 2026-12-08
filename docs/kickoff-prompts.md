@@ -6,6 +6,68 @@ the same time, each in its own copy of the repo or its own worktree.
 
 ---
 
+## Running everything on the home PC, steered remotely
+
+The sessions run on the home Windows PC and are steered from another device
+through Claude Code's Remote Control. Sessions have to be started on the home
+PC itself (for example over remote desktop); after that they can be followed
+and answered from claude.ai/code or the Claude app.
+
+**One-time setup on the home PC (PowerShell)**
+
+```
+git clone https://github.com/jgruber96/Emberline.git D:\Claude\Emberline
+powercfg /change standby-timeout-ac 0
+```
+
+The second line stops the PC from going to sleep while plugged in, which would
+cut every session off.
+
+**Phase 0**
+
+```
+cd D:\Claude\Emberline
+claude --remote-control "Emberline phase 0"
+```
+
+**Phase 1: one folder per session**
+
+Six sessions in the same folder would overwrite each other's files, so each
+workstream gets its own working copy (a git worktree) on its own branch.
+After Phase 0 is merged:
+
+```
+cd D:\Claude\Emberline
+git pull
+git worktree add ..\Emberline-trace -b ws-trace
+git worktree add ..\Emberline-photo -b ws-photo
+git worktree add ..\Emberline-geom  -b ws-geom
+git worktree add ..\Emberline-text  -b ws-text
+git worktree add ..\Emberline-sim   -b ws-sim
+git worktree add ..\Emberline-app   -b ws-app
+```
+
+Then start one session per folder, each in its own terminal window:
+
+```
+cd D:\Claude\Emberline-trace
+claude --remote-control "Emberline trace"
+```
+
+Repeat for photo, geom, text, sim and app. The branch already exists in each
+folder, so the session should work on it as-is and not create another.
+
+**Cleaning up afterwards**
+
+Once a workstream's pull request is merged:
+
+```
+cd D:\Claude\Emberline
+git worktree remove ..\Emberline-trace
+```
+
+---
+
 ## Phase 0 — foundation (run first, alone)
 
 ```
