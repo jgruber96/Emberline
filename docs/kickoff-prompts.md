@@ -8,10 +8,19 @@ the same time, each in its own copy of the repo or its own worktree.
 
 ## Running everything on the home PC, steered remotely
 
-The sessions run on the home Windows PC and are steered from another device
-through Claude Code's Remote Control. Sessions have to be started on the home
-PC itself (for example over remote desktop); after that they can be followed
-and answered from claude.ai/code or the Claude app.
+The sessions run on the home Windows PC and are steered from another machine.
+There are two ways to start them; the folders and prompts are the same for both.
+
+- **From Claude Code on another machine that is connected to the home PC**:
+  open a session on each folder below. Skip the `claude --remote-control`
+  lines; they are only for the second way.
+- **On the home PC itself** (for example over remote desktop): run the
+  `claude --remote-control` lines below, then follow the sessions from
+  claude.ai/code or the Claude app.
+
+Before fanning out, check with Phase 0 that a session keeps working when the
+steering machine disconnects or sleeps. If it does not, keep that machine
+awake and connected, or use the second way.
 
 **One-time setup on the home PC (PowerShell)**
 
