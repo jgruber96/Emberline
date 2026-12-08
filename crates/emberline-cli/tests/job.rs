@@ -121,7 +121,7 @@ fn check_of_a_job_whose_contents_do_not_read_is_invalid_input() {
         (
             "zero-interval-job.json",
             example.replace("\"line_interval_mm\": 0.08", "\"line_interval_mm\": 0"),
-            "invalid line interval: must be greater than zero at line 30 ",
+            "invalid line interval: must be greater than zero at line ",
         ),
         // A key that does not exist: `tone_curve`, misspelt.
         (

@@ -36,11 +36,15 @@ The source above does not say, and the answer decides which line intervals
 Emberline may offer.
 
 - `LineInterval` accepts any positive spacing. 0.08 mm is 125 lines per cm;
-  0.06 mm, the shorter side of the blue module's spot, is 166.67.
+  0.06 mm, the shorter side of the blue module's spot, is 166.67; and
+  0.03 mm, the infrared module's spot and so the interval
+  `spot_matched_interval` gives for it today, is 333.33.
 - If the software takes whole numbers only, 166.67 cannot be entered. It
   would engrave at 166 or 167, and the image, made for 166.67, would be
   resampled by the software: the one thing brief section 4.2 says must not
   happen.
+- 333.33 raises a second question, the range: the article's examples stop at
+  300, and it gives no limit.
 - A PNG has a limit of its own, of the same kind. It records resolution as a
   whole number of pixels per metre (the `pHYs` chunk of the PNG
   specification holds integers). That is exact for every whole number of
@@ -48,9 +52,10 @@ Emberline may offer.
   16 666.67. `LineInterval::pixels_per_metre` says so.
 
 **To settle it:** find the allowed values in xTool's documentation for Studio
-and the S1, or try a fractional value in the software, and record the result
-here. Until then, offer only intervals that are whole lines per cm. Nothing in
-`ember-core` enforces that yet; it is listed in `PLAN.md` for the owner.
+and the S1, or try a fractional value and one above 300 in the software, and
+record the result here. Until then, offer only intervals that are whole lines
+per cm and within the article's examples. Nothing in `ember-core` enforces
+that yet; it is listed in `PLAN.md` for the owner.
 
 ## Assumed, not yet sourced
 

@@ -22,7 +22,7 @@
 //! | The text is... | Error | |
 //! |---|---|---|
 //! | not JSON, not a document, another kind of document, another version | [`Error::Format`] | the file is not what was expected |
-//! | the right kind of document, but its contents do not read: a missing or unknown key, a value of the wrong type or out of range | [`Error::Invalid`] | the first such problem, with its line and column (for a value its own type refuses, such as a line interval of zero, the end of the object that holds it) |
+//! | the right kind of document, but its contents do not read: a missing or unknown key, a value of the wrong type or out of range | [`Error::Invalid`] | the first such problem, with its line and column (for a value its own type refuses, such as a line interval of zero, the place is just after the value, or the closing brace if the value is the last in its object) |
 //! | readable, but inconsistent | [`Error::Invalid`], from the type's own `validate` | every problem, by field |
 //!
 //! Numbers survive a round trip exactly: the value read back is bit for bit
@@ -337,13 +337,24 @@ mod tests {
         let error = from_json::<Pitch>(text).unwrap_err();
         assert_eq!(error.kind(), ErrorKind::Invalid);
         assert_eq!(error.problems().len(), 1);
-        // A value its own type refuses is located by the end of the object
-        // that holds it (line 6 here), not by the value itself (line 5):
-        // that is where the reader is when the refusal reaches it.
+        // A value its own type refuses is located by where the reader is
+        // when the refusal reaches it. The value here is the last in its
+        // object, and that is the closing brace (line 6), not the value
+        // (line 5).
         assert_eq!(
             error.to_string(),
             "invalid emberline.test-pitch: invalid line interval: must be greater than zero at \
              line 6 column 3"
+        );
+
+        // With something after it in the object, it is the value itself.
+        let text = "{\n  \"format\": \"emberline.test-pitch\",\n  \"version\": 1,\n  \"data\": \
+                    {\n    \"line_interval_mm\": 0,\n    \"more\": 1\n  }\n}\n";
+        let error = from_json::<Pitch>(text).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "invalid emberline.test-pitch: invalid line interval: must be greater than zero at \
+             line 5 column 25"
         );
     }
 

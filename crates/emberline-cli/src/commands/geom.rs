@@ -5,9 +5,10 @@
 //! `tests/geom.rs` with real tests. Until then the command exits with status 3.
 //! The stub is listed in PLAN.md.
 //!
-//! It takes whatever follows its first plain argument as more of the same,
-//! `--json`, `--profile` and `--help` included. Until the real command is
-//! here, those belong before `geom` or directly after it.
+//! It takes its first argument that is not one of the shared options, and
+//! everything after it, as its own: `--json`, `--profile` and `--help` are
+//! no longer seen once they come later. Until the real command is here, they
+//! belong before `geom` or directly after it.
 
 use std::ffi::OsString;
 

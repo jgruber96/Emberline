@@ -2,27 +2,32 @@
 //
 //   npm run smoke
 //   npm run smoke -- --screenshots <folder>     also save a picture of each theme
-//   npm run smoke -- --skip-build               reuse the last build
+//   npm run smoke -- --skip-build               reuse the last build made by this test
 //
 // It is the proof that the app launches on Windows and shows the shell in the
-// Aurora look, that the interface reaches the engine, that nothing in it
-// touches the network, and that nothing in it could: a page cannot take the
-// window elsewhere, and what it sends in trying arrives nowhere.
+// Aurora look, that the interface reaches the engine, that nothing in it asks
+// for anything outside the app, that a script cannot take the window
+// elsewhere, and that what it sends in trying arrives nowhere.
 //
-// Windows only: it talks to the app's WebView2 over its debugging port, which
-// the web view is asked to open through an environment variable; the app
-// itself has no test hook. The port is one the system picks, so nothing else
-// on the machine can be in its way. The web view keeps its data in a
-// temporary folder that is removed afterwards, so every run is a first run,
-// and the app is built under its own identifier (tauri.smoke.json), so it
-// never shares settings with an installed copy and runs even while one is
-// open. It needs nothing beyond Node itself.
+// Windows only: it looks into the app through its web view's debugging port.
+// The build made here is the app with two differences, and no others (tests
+// in src-tauri/src/lib.rs hold it to that):
+//
+// - the `smoke-test` feature, with which the app asks its web view for a
+//   debugging port, on one the system picks. The request has to come from
+//   the app: a web view whose app runs elevated, as everything does on a CI
+//   runner, ignores what the environment asks for (docs/decisions.md, 14);
+// - its own identifier (tauri.smoke.json), so that it keeps its data apart
+//   from an installed copy's and runs while one is open.
+//
+// That data folder is emptied before the app starts and after it ends, so
+// every run is a first run and leaves nothing behind. The test needs nothing
+// beyond Node itself.
 
 import { execFileSync, execSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 if (process.platform !== "win32") {
@@ -68,6 +73,32 @@ const DARK_BG = token(':root[data-theme="dark"]', "--bg");
 const LIGHT_BAR = token(":root {", "--bar");
 const DARK_BAR = token(':root[data-theme="dark"]', "--bar");
 
+// ---- Where the smoke build keeps its data
+
+const smokeIdentifier = JSON.parse(readFileSync(join(here, "tauri.smoke.json"), "utf8")).identifier;
+// The folder below is deleted, so it must be this test's own and nobody
+// else's: never the folder of the app itself.
+if (!/^[a-z0-9.-]+\.smoke$/.test(smokeIdentifier ?? "") || !process.env.LOCALAPPDATA) {
+  console.error(`tauri.smoke.json must name an identifier ending in ".smoke" (it names ${smokeIdentifier}), and LOCALAPPDATA must be set`);
+  process.exit(2);
+}
+/** Tauri gives the web view the folder named after the identifier; WebView2 makes EBWebView inside it. */
+const dataFolder = join(process.env.LOCALAPPDATA, smokeIdentifier);
+const webViewFolder = join(dataFolder, "EBWebView");
+
+/** Deletes `folder`, waiting up to `timeoutMs` for whatever holds it to let go. Says whether it is gone. */
+async function remove(folder, timeoutMs) {
+  for (const deadline = Date.now() + timeoutMs; ; ) {
+    try {
+      rmSync(folder, { recursive: true, force: true });
+      return true;
+    } catch {
+      if (Date.now() > deadline) return false;
+      await sleep(250);
+    }
+  }
+}
+
 // ---- Results
 
 const failures = [];
@@ -84,15 +115,18 @@ class Session {
   #nextId = 1;
   #pending = new Map();
   #listeners = [];
+  /** Why nothing more can be asked, once the connection is gone. */
+  #closed = null;
 
   static async open(url) {
     const session = new Session();
-    session.#socket = new WebSocket(url);
+    const socket = new WebSocket(url);
+    session.#socket = socket;
     await new Promise((ok, fail) => {
-      session.#socket.addEventListener("open", ok, { once: true });
-      session.#socket.addEventListener("error", () => fail(new Error(`could not connect to ${url}`)), { once: true });
+      socket.addEventListener("open", ok, { once: true });
+      socket.addEventListener("error", () => fail(new Error(`could not connect to ${url}`)), { once: true });
     });
-    session.#socket.addEventListener("message", (event) => {
+    socket.addEventListener("message", (event) => {
       const message = JSON.parse(event.data);
       if (message.id === undefined) {
         for (const listener of session.#listeners) listener(message);
@@ -103,13 +137,33 @@ class Session {
       if (message.error) waiting?.fail(new Error(`${message.error.message}`));
       else waiting?.ok(message.result);
     });
+    // If the app or its web view goes away, whatever is being waited for
+    // must fail: left alone it would wait for ever.
+    socket.addEventListener("close", () => {
+      session.#closed = new Error("the connection to the app's web view has closed");
+      for (const waiting of session.#pending.values()) waiting.fail(session.#closed);
+      session.#pending.clear();
+    });
     return session;
   }
 
-  send(method, params = {}) {
+  get closed() {
+    return this.#closed !== null;
+  }
+
+  send(method, params = {}, timeoutMs = 30000) {
+    if (this.#closed) return Promise.reject(this.#closed);
     const id = this.#nextId++;
     return new Promise((ok, fail) => {
-      this.#pending.set(id, { ok, fail });
+      const timer = setTimeout(() => {
+        this.#pending.delete(id);
+        fail(new Error(`the web view did not answer ${method} in ${timeoutMs / 1000} s`));
+      }, timeoutMs);
+      const settle = (settler) => (value) => {
+        clearTimeout(timer);
+        settler(value);
+      };
+      this.#pending.set(id, { ok: settle(ok), fail: settle(fail) });
       this.#socket.send(JSON.stringify({ id, method, params }));
     });
   }
@@ -152,10 +206,10 @@ class Session {
   /** Waits until `expression` is truthy in the page, and returns its value. */
   async until(expression, what, timeoutMs = 20000) {
     const deadline = Date.now() + timeoutMs;
-    let last;
-    while (Date.now() < deadline) {
-      last = await this.evaluate(expression).catch(() => undefined);
-      if (last) return last;
+    while (Date.now() < deadline && !this.closed) {
+      // An error here is most often the page being between two documents.
+      const value = await this.evaluate(expression).catch(() => undefined);
+      if (value) return value;
       await sleep(150);
     }
     const state = await this.evaluate("`the page is ${location.href}, titled \"${document.title}\", and reads: ${document.body?.innerText.slice(0, 300)}`").catch((error) => `the page does not answer: ${error.message}`);
@@ -175,8 +229,6 @@ class Session {
 // ---- The app
 
 let app = null;
-/** The web view's data folder for this run. */
-let profile = null;
 
 /** The app's exit status once it ends, or null if it is still running after `timeoutMs`. */
 function appExit(timeoutMs) {
@@ -190,34 +242,21 @@ function appExit(timeoutMs) {
   });
 }
 
-/** Ends the app if it is still running, and removes the web view's folder. */
+/** Ends the app if it is still running, and removes what it kept. */
 async function stopApp() {
   if (app?.pid && app.exitCode === null) {
     try {
+      // /T: the web view's processes are the app's children.
       execFileSync("taskkill", ["/PID", String(app.pid), "/T", "/F"], { stdio: "ignore" });
     } catch {
       // Already gone.
     }
   }
+  const started = app !== null;
   app = null;
-  if (profile) {
-    // The web view's own processes end a moment after the app does, and
-    // hold the folder until then.
-    const deadline = Date.now() + 30000;
-    for (;;) {
-      try {
-        rmSync(profile, { recursive: true, force: true });
-        break;
-      } catch (error) {
-        if (Date.now() > deadline) {
-          console.error(`could not remove ${profile}: ${error.message}`);
-          break;
-        }
-        await sleep(250);
-      }
-    }
-  }
-  profile = null;
+  // The web view's own processes end a moment after the app does, and hold
+  // the folder until then.
+  if (started && !(await remove(dataFolder, 30000))) console.error(`could not remove ${dataFolder}`);
 }
 
 /**
@@ -225,15 +264,13 @@ async function stopApp() {
  * free one and writes the number to a file in its data folder.
  */
 function debuggingPort() {
-  for (const folder of [join(profile, "EBWebView"), profile]) {
-    try {
-      const port = Number(readFileSync(join(folder, "DevToolsActivePort"), "utf8").split("\n")[0]);
-      if (Number.isInteger(port) && port > 0) return port;
-    } catch {
-      // Not written yet.
-    }
+  try {
+    const port = Number(readFileSync(join(webViewFolder, "DevToolsActivePort"), "utf8").split("\n")[0]);
+    return Number.isInteger(port) && port > 0 ? port : null;
+  } catch {
+    // Not written yet.
+    return null;
   }
-  return null;
 }
 
 /** What the debugger last answered, for the report when the app cannot be reached. */
@@ -247,7 +284,7 @@ async function targets() {
     return [];
   }
   try {
-    const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+    const list = await (await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(10000) })).json();
     lastAnswer = `port ${port}: ${list.map((t) => `${t.type} ${t.url}`).join(", ") || "nothing open"}`;
     return list;
   } catch (error) {
@@ -282,33 +319,30 @@ function diagnose(appOutput) {
       return "(not there)";
     }
   };
-  facts.push(`the web view's folder ${profile}: ${list(profile)}`);
-  facts.push(`its EBWebView folder: ${list(join(profile, "EBWebView"))}`);
-  // Only this run's processes: other apps on the machine have web views too.
-  const mine = `$mine = Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'emberline.exe' -or ($_.Name -eq 'msedgewebview2.exe' -and $_.CommandLine -like '*${basename(profile)}*') }`;
+  facts.push(`the app's data folder ${dataFolder}: ${list(dataFolder)}`);
+  facts.push(`its EBWebView folder: ${list(webViewFolder)}`);
+  // Only this build's processes: other apps on the machine have web views too.
+  const mine = `$mine = Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -eq ${app.pid} -or ($_.Name -eq 'msedgewebview2.exe' -and $_.CommandLine -like '*${smokeIdentifier}*') }`;
   ask("the app's processes and its web view's", `${mine}; $mine | ForEach-Object { '{0} pid {1} parent {2} session {3} {4}' -f $_.Name, $_.ProcessId, $_.ParentProcessId, $_.SessionId, $(if ($_.CommandLine -match '--type=(\\S+)') { $Matches[1] } else { 'main' }) }`);
   ask("how the web view was started", `${mine}; $mine | Where-Object { $_.Name -eq 'msedgewebview2.exe' -and $_.CommandLine -notmatch '--type=' } | ForEach-Object { $_.CommandLine }`);
-  ask("the app's window", "Get-Process emberline -ErrorAction SilentlyContinue | ForEach-Object { 'pid {0} window {1} responding {2}' -f $_.Id, $_.MainWindowHandle, $_.Responding }");
-  ask("the session this test runs in", "(Get-Process -Id $PID).SessionId");
+  ask("the app's window", `Get-Process -Id ${app.pid} -ErrorAction SilentlyContinue | ForEach-Object { 'pid {0} window {1} responding {2}' -f $_.Id, $_.MainWindowHandle, $_.Responding }`);
+  ask("the session this test runs in, and whether it is elevated", "'{0}, {1}' -f (Get-Process -Id $PID).SessionId, ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)");
   ask("the WebView2 runtime installed for the machine", "(Get-ItemProperty 'HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\EdgeUpdate\\Clients\\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' -ErrorAction SilentlyContinue).pv");
   ask("the WebView2 runtime installed for the user", "(Get-ItemProperty 'HKCU:\\SOFTWARE\\Microsoft\\EdgeUpdate\\Clients\\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' -ErrorAction SilentlyContinue).pv");
   facts.push(`the app's own output:\n${appOutput.slice(-4000) || "(nothing)"}`);
+  facts.push("(with --skip-build, the build must be one this test made: any other has no debugging port)");
   return facts.join("\n");
 }
 
 async function startApp() {
   if (!existsSync(exe)) throw new Error(`${exe} is not built`);
-  profile = mkdtempSync(join(tmpdir(), "emberline-smoke-"));
-  app = spawn(exe, [], {
-    stdio: ["ignore", "pipe", "pipe"],
-    env: {
-      ...process.env,
-      // WebView2 reads both of these itself. The arguments are added to the
-      // ones the app gives its web view; the folder replaces the app's.
-      WEBVIEW2_USER_DATA_FOLDER: profile,
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=0",
-    },
-  });
+  // A first run every time. If the folder will not go, something has it
+  // open, and that can only be this build from an earlier run.
+  if (!(await remove(dataFolder, 5000))) throw new Error(`${dataFolder} is in use: is the app from an earlier run of this test still open? Close it and try again.`);
+  // What WebView2 would take from the environment is kept out, so that a
+  // run on a developer's machine is the run a CI machine makes.
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^WEBVIEW2_/i.test(name)));
+  app = spawn(exe, [], { stdio: ["ignore", "pipe", "pipe"], env });
   let output = "";
   app.stdout.on("data", (chunk) => (output += chunk));
   app.stderr.on("data", (chunk) => (output += chunk));
@@ -329,52 +363,125 @@ async function startApp() {
 /**
  * A web server on this machine, to stand for everywhere that is not the app.
  * It notes whatever reaches it, which must be nothing: it is the nearest
- * place there is, and the one a failing check cannot leak beyond.
+ * place there is, and the one a failing check cannot leak beyond. It listens
+ * on both of the machine's own addresses, because "localhost" may mean
+ * either, and on nothing that another machine could reach.
  */
-function listenElsewhere() {
-  return new Promise((ok, fail) => {
-    const heard = [];
-    const server = createServer((request, response) => {
-      heard.push(`${request.method} ${request.url}`);
-      response.setHeader("Content-Type", "text/html");
-      response.end("<title>elsewhere</title>");
+async function listenElsewhere() {
+  const heard = [];
+  const listen = (host, port) =>
+    new Promise((ok, fail) => {
+      const server = createServer((request, response) => {
+        heard.push(`${request.method} ${request.url} on ${host}`);
+        response.setHeader("Content-Type", "text/html");
+        response.end("<title>elsewhere</title>");
+      });
+      server.on("connection", (socket) => heard.push(`a connection to ${host} from port ${socket.remotePort}`));
+      server.once("error", fail);
+      server.listen(port, host, () => ok(server));
     });
-    server.on("connection", (socket) => heard.push(`a connection from port ${socket.remotePort}`));
-    server.once("error", fail);
-    // This machine's own address only: nothing outside can reach it either.
-    server.listen(0, "127.0.0.1", () =>
-      ok({
-        port: server.address().port,
-        heard,
-        close() {
-          server.closeAllConnections();
-          server.close();
-        },
-      }),
-    );
-  });
+  const close = (servers) => {
+    for (const server of servers) {
+      server.closeAllConnections();
+      server.close();
+    }
+  };
+  for (let attempt = 0; ; attempt++) {
+    const v4 = await listen("127.0.0.1", 0);
+    const port = v4.address().port;
+    try {
+      const v6 = await listen("::1", port);
+      return { port, heard, addresses: ["127.0.0.1", "::1"], close: () => close([v4, v6]) };
+    } catch (error) {
+      // The same port may be taken on the other address; then try another.
+      // A machine with no ::1 at all needs no listener there.
+      if (error.code !== "EADDRINUSE" || attempt >= 5) return { port, heard, addresses: ["127.0.0.1"], close: () => close([v4]) };
+      close([v4]);
+    }
+  }
+}
+
+// ---- Trying to leave
+
+/** True in the page once the shell is there. */
+const RENDERED = "document.readyState === 'complete' && document.querySelector('.app') !== null";
+
+/** Starts the app and waits for its shell. */
+async function launch() {
+  const page = await startApp();
+  await page.send("Page.enable");
+  await page.send("Network.enable");
+  await page.until(RENDERED, "the shell to render");
+  return page;
 }
 
 /**
- * Has a script in the page try to take the window to `url`, and says how
- * that ended: "refused" (the app stopped it), "left" (the window now shows
- * something else) or "undecided".
+ * Puts a mark on the page's document and has the page note every navigation
+ * it is asked to make, with whether it refused. The note is taken after the
+ * app's own listener (src/lib/stay.ts) has had its say.
  */
-async function tryToLeave(page, url) {
-  let request = null;
-  let outcome = null;
+async function watchThePage(page) {
+  await page.evaluate("window.smokeMark = true; window.smokeAsked = []; navigation.addEventListener('navigate', (event) => window.smokeAsked.push({ to: event.destination.url, refused: event.defaultPrevented })); true");
+}
+
+/** Where the window is now. On the app's own unchanged document, `onTheApp` is true of it. */
+async function whereTheWindowIs(page) {
+  try {
+    return JSON.parse(await page.evaluate("JSON.stringify({ marked: window.smokeMark === true, at: location.href, shell: document.querySelector('.app') !== null })"));
+  } catch (error) {
+    return { error: error.message };
+  }
+}
+const onTheApp = (where) => where.marked === true && where.at === `${APP_ORIGIN}/` && where.shell === true;
+
+/**
+ * Runs `script` in the page: an attempt to take the window elsewhere, of a
+ * kind a page can make. Reports what the page was asked and whether it
+ * refused, what was begun all the same, and where the window is afterwards.
+ */
+async function fromThePage(page, script) {
+  const begun = [];
   const stop = page.on(({ method, params }) => {
-    if (method === "Network.requestWillBeSent" && params.request.url === url) request = params.requestId;
-    else if (method === "Network.loadingFailed" && request !== null && params.requestId === request && params.canceled) outcome ??= "refused";
-    else if (method === "Page.frameNavigated" && !params.frame.parentId) outcome ??= "left";
+    if (method === "Network.requestWillBeSent") begun.push(`a request for ${params.request.url}`);
+    else if (method === "Page.frameStartedLoading") begun.push("loading");
+    else if (method === "Page.frameNavigated") begun.push(`a page from ${params.frame.url}`);
   });
   try {
-    await page.evaluate(`location.href = ${JSON.stringify(url)}; true`);
-    for (const deadline = Date.now() + 10000; outcome === null && Date.now() < deadline; ) await sleep(50);
+    await page.evaluate(`window.smokeAsked.length = 0; ${script}; true`, { asUser: true });
+    // Anything let through begins within moments; if something did begin,
+    // it is given time to run its course before the window is looked at.
+    await sleep(400);
+    if (begun.length > 0) await sleep(2500);
+    const asked = await page.evaluate("JSON.stringify(window.smokeAsked ?? null)").then(JSON.parse, () => null);
+    return { asked, begun, where: await whereTheWindowIs(page) };
   } finally {
     stop();
   }
-  return outcome ?? "undecided";
+}
+
+/** Whether an attempt made from the page was stopped by the page itself, before anything began. */
+const refusedInThePage = (attempt) => attempt.asked?.length === 1 && attempt.asked[0].refused === true && attempt.begun.length === 0 && onTheApp(attempt.where);
+
+/**
+ * Takes the window to `url` from outside the page, as the debugger can and a
+ * page cannot, so that the page has no say and the app itself must refuse.
+ * Reports where the window is afterwards; or, if the connection was lost on
+ * the way, whether that is because the web view's own process ended while
+ * the app lives on.
+ */
+async function beyondThePage(page, url) {
+  let answer;
+  try {
+    await page.evaluate("window.smokeMark = true");
+    answer = (await page.send("Page.navigate", { url })).errorText ?? "no error";
+    await sleep(600);
+  } catch (error) {
+    answer = error.message;
+  }
+  const where = await whereTheWindowIs(page);
+  if (!page.closed) return { answer, where, webViewEnded: false };
+  const stillListening = (await targets()).length > 0;
+  return { answer, where, webViewEnded: app.exitCode === null && !stillListening, debugger: lastAnswer, app: app.exitCode === null ? "running" : `exited with ${app.exitCode}` };
 }
 
 // ---- The test
@@ -384,19 +491,15 @@ async function main() {
     console.log("Building the app (debug, no installer)…");
     // `npx` is a script on Windows, so it is run through the shell. The
     // command is fixed text: nothing from outside is put into it.
-    execSync("npx tauri build --debug --no-bundle --config tests/smoke/tauri.smoke.json", {
+    execSync("npx tauri build --debug --no-bundle --config tests/smoke/tauri.smoke.json --features smoke-test", {
       cwd: appDir,
       stdio: "inherit",
     });
   }
 
-  const page = await startApp();
-  await page.send("Page.enable");
-  await page.send("Network.enable");
-  const rendered = "document.readyState === 'complete' && document.querySelector('.app') !== null";
-  // The first load is left to finish, so that the reload below cannot cut
-  // into it.
-  await page.until(rendered, "the shell to render");
+  // The first load is left to finish (launch waits for the shell), so that
+  // the reload below cannot cut into it.
+  let page = await launch();
 
   // Everything the window asks for, from a fresh load. A mark on the first
   // document tells the two apart: only the new one is without it.
@@ -408,7 +511,7 @@ async function main() {
   const reloaded = page.once("Page.loadEventFired");
   await page.send("Page.reload");
   await reloaded;
-  await page.until(`!window.smokeFirstLoad && ${rendered}`, "the shell to render again");
+  await page.until(`!window.smokeFirstLoad && ${RENDERED}`, "the shell to render again");
 
   const text = (selector) => page.evaluate(`document.querySelector(${JSON.stringify(selector)})?.textContent ?? null`);
   const style = (selector, property) => page.evaluate(`getComputedStyle(document.querySelector(${JSON.stringify(selector)})).${property}`);
@@ -457,37 +560,71 @@ async function main() {
   const own = (url) => url.startsWith(`${APP_ORIGIN}/`) || url.startsWith("http://ipc.localhost/") || url.startsWith("ipc:") || url.startsWith("data:") || url.startsWith("blob:");
   const foreign = requests.filter((url) => !own(url));
   check("the page was loaded from the app", requests.some((url) => url.startsWith(`${APP_ORIGIN}/`)), requests.slice(0, 3));
-  check("nothing was requested from anywhere else", foreign.length === 0, foreign);
+  check("the page asked for nothing outside the app", foreign.length === 0, foreign);
 
-  // After the checks above, because a failure here leaves the window on
-  // another page. Scripts in the page try to get out: the window must stay
-  // where it is, and the server they aim at must hear nothing at all.
+  // After the checks above, because a failure here can leave the window on
+  // another page. The attempts aim at a server on this machine, which must
+  // hear nothing at all, and the window must stay where it is.
   console.log("No way out");
   const elsewhere = await listenElsewhere();
-  // A mark on the document: if it is still there, the page was never replaced.
-  await page.evaluate("window.smokeMark = true");
-  const stillTheApp = () => page.evaluate(`window.smokeMark === true && location.origin === ${JSON.stringify(APP_ORIGIN)} && document.querySelector('.app') !== null`).catch(() => false);
-  let onTheApp = true;
+  const there = (host, path) => `http://${host}:${elsewhere.port}/${path}`;
+  let stillOnTheApp = true;
   try {
-    // By number and by name: `tauri dev` is allowed the name, a built app
-    // neither.
-    for (const host of ["127.0.0.1", "localhost"]) {
-      if (!onTheApp) break;
-      const outcome = await tryToLeave(page, `http://${host}:${elsewhere.port}/`);
-      onTheApp = await stillTheApp();
-      check(`a script cannot take the window to http://${host}`, outcome === "refused" && onTheApp, outcome);
+    // First what a page can do. The page itself refuses, before anything is
+    // begun (src/lib/stay.ts). By number and by name: `tauri dev` is allowed
+    // the name, a built app neither.
+    await watchThePage(page);
+    const fromPage = [
+      ["a script cannot take the window to another address", `location.href = ${JSON.stringify(there("127.0.0.1", "script"))}`],
+      ["nor to this machine by name", `location.href = ${JSON.stringify(there("localhost", "script"))}`],
+      ["a link cannot either", `(() => { const a = document.createElement("a"); a.href = ${JSON.stringify(there("127.0.0.1", "link"))}; document.body.append(a); a.click(); a.remove(); })()`],
+    ];
+    for (const [name, script] of fromPage) {
+      if (!stillOnTheApp) break;
+      const attempt = await fromThePage(page, script);
+      stillOnTheApp = onTheApp(attempt.where);
+      check(name, refusedInThePage(attempt), attempt);
     }
-    if (onTheApp) {
-      // As if on a click, which is when a page is most readily allowed a
-      // window of its own.
-      const opened = await page.evaluate(`window.open(${JSON.stringify(`http://127.0.0.1:${elsewhere.port}/window`)}) !== null`, { asUser: true });
-      await sleep(500);
-      const pages = (await targets()).filter((t) => t.type === "page").length;
-      check("a script cannot open another window", opened === false && pages === 1, { opened, pages });
+    if (stillOnTheApp) {
+      // A window of its own. What the call returns is not the test: whether
+      // a second page exists is.
+      const attempt = await fromThePage(page, `void window.open(${JSON.stringify(there("127.0.0.1", "window"))})`);
+      const pages = (await targets()).filter((t) => t.type === "page").map((t) => t.url);
+      stillOnTheApp = onTheApp(attempt.where);
+      check("a script cannot open another window", pages.length === 1 && attempt.begun.length === 0 && stillOnTheApp, { pages: pages.length > 0 ? pages : lastAnswer, ...attempt });
     }
+
+    // Then what a page cannot do and so cannot refuse: a navigation from
+    // outside it. The app's own guard must refuse that one, and the request,
+    // which WebView2 sends without waiting for the answer, must arrive
+    // nowhere.
+    //
+    // A refusal of this kind now and then costs WebView2 its own process: it
+    // ends, leaving the app with a dead window. That is a fault of WebView2's
+    // that was measured and is described in decision 17; it is why the page
+    // refuses first. When it happens here it is said, and the attempt is
+    // made again on a fresh start. Three times running would be news.
+    for (let tries = 1; stillOnTheApp; tries++) {
+      const attempt = await beyondThePage(page, there("127.0.0.1", "outside"));
+      if (!attempt.webViewEnded) {
+        stillOnTheApp = onTheApp(attempt.where);
+        check("a navigation the page cannot stop is refused by the app", stillOnTheApp, attempt);
+        break;
+      }
+      console.log(`  note  the web view's own process ended as the app refused (try ${tries} of 3; see decision 17)`);
+      if (tries === 3) {
+        stillOnTheApp = false;
+        check("a navigation the page cannot stop is refused by the app", false, "the web view's process ended three times running");
+        break;
+      }
+      page.close();
+      await stopApp();
+      page = await launch();
+    }
+
     // Time for anything that did get out to arrive.
     await sleep(500);
-    check("nothing reached the server those attempts aimed at", elsewhere.heard.length === 0, elsewhere.heard);
+    check(`nothing reached the server those attempts aimed at (it listened on ${elsewhere.addresses.join(" and ")})`, elsewhere.heard.length === 0, elsewhere.heard);
   } finally {
     elsewhere.close();
   }
@@ -495,10 +632,14 @@ async function main() {
   // The close button is the app's own (the window has no native frame), and
   // closing through it also lets the web view shut down in good order.
   console.log("Closing");
-  const ended = appExit(15000);
-  await page.evaluate("void setTimeout(() => document.querySelector('.win-buttons .close')?.click(), 0)").catch(() => {});
-  const status = await ended;
-  check("the app's own close button ends it", status === 0, status === null ? "still running" : `exit status ${status}`);
+  if (stillOnTheApp) {
+    const ended = appExit(15000);
+    await page.evaluate("void setTimeout(() => document.querySelector('.win-buttons .close').click(), 0)");
+    const status = await ended;
+    check("the app's own close button ends it", status === 0, status === null ? "still running" : `exit status ${status}`);
+  } else {
+    console.log("  (not tried: the window no longer shows the app)");
+  }
 
   page.close();
 }

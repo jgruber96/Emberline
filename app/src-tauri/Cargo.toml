@@ -18,6 +18,12 @@ path = "src/lib.rs"
 name = "emberline"
 path = "src/main.rs"
 
+[features]
+# For the smoke test's build alone (app/tests/smoke/launch.mjs): the Windows
+# web view opens a debugging port, which is how the test looks into the
+# running app. It will not compile into a release build; see src/lib.rs.
+smoke-test = []
+
 [build-dependencies]
 tauri-build = { workspace = true }
 

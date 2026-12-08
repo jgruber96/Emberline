@@ -32,8 +32,8 @@ Branch `phase-0`.
       engine and for the app; a smoke test of the running app on Windows.
 - [x] App shell in `app/`: Tauri 2, React and TypeScript, in the Aurora look,
       dark and light. It launches, shows an empty shell and reads the engine's
-      version through a command. It makes no network calls and, on Windows,
-      cannot (decision 17).
+      version through a command. It makes no network calls, and five things
+      stand in the way of one being made by mistake (decision 17).
 - [x] `CLAUDE.md`, this file, `docs/decisions.md`, `docs/shared-types.md`,
       `docs/aurora-theme.md`, and `docs/xtool-facts.md`, where every fact
       about xTool's software that the code relies on is recorded with its
@@ -88,14 +88,18 @@ npm run tauri dev      # to look at it
 | `profile`, `materials` and `job` work end to end | `emberline-cli` `tests/profile.rs`, `materials.rs`, `job.rs` |
 | Each engine subcommand is a stub that exits 3 | `emberline-cli` `tests/trace.rs` and its five siblings |
 | The theme is dark and light only, with Aurora's values | `app/tests/tokens.test.ts`, `theme.test.ts` |
-| No colour is written out anywhere but the theme file | `app/tests/tokens.test.ts`, "colours outside the theme file" |
+| No colour is written out in a stylesheet, the icon or a string of the interface's code, other than in the theme file; the system's colours only in high-contrast mode | `app/tests/tokens.test.ts`, "colours outside the theme file" |
 | The shell renders, and shows the engine's version | `app/tests/app.test.tsx` |
+| The page cancels a navigation that would leave the app, and no other | `app/tests/stay.test.ts` |
 | The app allows no remote origin and has one name | `app/src-tauri/src/lib.rs` tests |
+| The configuration the tests read is the only one there is | `lib.rs` `the_configuration_is_one_file` |
 | No capability file grants more than core defaults and window handling | `lib.rs` `capabilities_grant_core_defaults_and_window_handling_only` |
 | The window may load the app's pages only; the dev server under `tauri dev` alone | `lib.rs` `the_window_stays_on_the_app` |
-| The Windows web view is started with no route out | `lib.rs` `the_web_view_is_given_no_way_out` |
+| The Windows web view is started with a proxy that leads nowhere, and with nothing else that wry would not give it | `lib.rs` `the_web_view_is_given_a_proxy_that_leads_nowhere` |
+| The smoke test's build is the app, but for its identifier and a debugging port that no other build can have | `lib.rs` `the_smoke_tests_configuration_changes_the_identifier_only`, `the_debugging_port_is_never_on_by_default`; a release build with the feature does not compile |
 | The real app launches, looks right and asks for nothing outside itself | `app/tests/smoke/launch.mjs`, "The window" to "The network" |
-| In the real app a script cannot take the window elsewhere or open another, and what it sends arrives nowhere | `launch.mjs`, "No way out" |
+| In the real app the page refuses a script's or a link's attempt to leave before anything is begun, and no second window opens | `launch.mjs`, "No way out", first four checks |
+| A navigation the page cannot stop is refused by the app, and a server on the same machine hears nothing of any attempt | `launch.mjs`, "No way out", last two checks |
 | The app's own close button ends it | `launch.mjs`, "Closing" |
 
 ### Stubs and placeholders
@@ -120,6 +124,7 @@ Everything that is deliberately unfinished. Nothing else is.
 | No do-not-laser list (brief section 5) | nowhere yet | whoever the owner names (question 6 below) |
 | Line intervals are not limited to what xTool's software accepts | `LineInterval` takes any spacing | the answer to question 10 below |
 | The app's network behaviour is measured on Windows only | no smoke test on macOS or Linux | the macOS build (Phase 4) |
+| A web view whose own process has ended is not started again; the window stays empty | nothing handles it (decision 17) | Phase 2, with the installer |
 
 ### For the owner to decide before Phase 1
 
@@ -145,13 +150,22 @@ Details and reasons are in `docs/decisions.md`, section 16 and as noted.
    pipeline's one resample have to be a single step. Proposed: geometry
    describes the warp as a function, and the photo resample takes it (16.8).
    Workstreams 2 and 3 need the answer.
-10. **Must the line interval be a whole number of lines per cm?** Not known
-    for xTool's software; if so, some intervals would make it resample the
-    image (16.9, `docs/xtool-facts.md`). Workstreams 2 and 5 offer intervals.
-11. **The Windows web view is cut off from the network** by a proxy setting,
-    because the running app showed that the other measures do not keep every
-    request in (decision 17). It goes beyond the brief; say if you would
-    rather not have it.
+10. **Must the line interval be a whole number of lines per cm, and how high
+    may it go?** Not known for xTool's software. If fractions are refused,
+    the intervals that match either module's spot (0.06 and 0.03 mm) would
+    make it resample the image (16.9, `docs/xtool-facts.md`). Workstreams 2
+    and 5 offer intervals.
+11. **Two guards against network calls go beyond the brief** (decision 17):
+    the page cancels any navigation that would leave the app, and on Windows
+    the web view is started with a proxy that leads nowhere. Both came from
+    measuring the running app, which showed that Tauri's navigation guard
+    lets the request out before it refuses, and that WebView2 calls a server
+    of its own. Say if you would rather not have either.
+12. **A fault in WebView2 worth reporting** (decision 17): when the app
+    refuses a navigation from outside the page, WebView2's own process
+    sometimes ends, about one first refusal in twenty here. The page's own
+    guard keeps the app clear of it in practice. It has not been reported to
+    Microsoft or to Tauri.
 
 The brief's own open questions (section 10) stand: the riser's real clearance
 at each base plate position, the rotary stack heights, whether Studio splits

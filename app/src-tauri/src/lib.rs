@@ -5,24 +5,36 @@
 //! crates (brief section 6). In Phase 0 there is one command, [`app_info`],
 //! and one empty window.
 //!
-//! The app makes no network calls (brief section 9), and it is built so that
-//! it cannot:
+//! The app makes no network calls (brief section 9). Five things stand in
+//! the way of one being made by mistake, three of them here:
 //!
 //! - its content security policy allows only its own files and the bridge to
 //!   this process, so a page can fetch, load or post nothing elsewhere;
-//! - a guard keeps the window on the app's own pages (`may_navigate`);
+//! - the page itself cancels a navigation that would leave the app, before
+//!   anything is begun (`app/src/lib/stay.ts`);
+//! - a guard here refuses a foreign page that the page did not stop
+//!   (`may_navigate`);
 //! - it has no HTTP, updater or shell permission;
-//! - on Windows the web view is given a proxy address where nothing listens
-//!   (`browser_arguments`), so whatever it sends arrives nowhere. WebView2
-//!   needs this for two reasons, both measured (decision 17 in
-//!   `docs/decisions.md`): it sends a navigation's request before it asks
-//!   the guard, and it makes calls on its own account while an app is open.
+//! - on Windows the web view's requests are sent to a proxy address where
+//!   nothing listens (`browser_arguments`). WebView2 needs this for two
+//!   reasons, both measured: it sends a navigation's request without waiting
+//!   for the guard's answer, and it makes calls on its own account while an
+//!   app is open.
 //!
-//! The tests at the end of this file hold the configuration to that, and the
-//! smoke test (`app/tests/smoke/launch.mjs`) checks it in the running app.
+//! Decision 17 in `docs/decisions.md` has the measurements and says what
+//! these do not cover. The tests at the end of this file hold the
+//! configuration to them, and the smoke test (`app/tests/smoke/launch.mjs`)
+//! checks the running app.
 
 use serde::Serialize;
 use tauri::{WebviewUrl, WebviewWindowBuilder};
+
+// The smoke test's build opens a debugging port in the web view. A build
+// that ships must never have one.
+#[cfg(all(feature = "smoke-test", not(debug_assertions)))]
+compile_error!(
+    "the `smoke-test` feature is for the smoke test's debug build and must not be in a release build"
+);
 
 /// The label of the main window, which `capabilities/default.json` grants its
 /// permissions to.
@@ -72,9 +84,11 @@ fn may_navigate(scheme: &str, host: &str, dev: bool) -> bool {
 /// page into it, the load is refused, so the interface can never be replaced
 /// by a web page.
 ///
-/// On Windows this alone does not keep the request from being sent: WebView2
-/// asks only once the request is on its way. `browser_arguments` sees to it
-/// that the request arrives nowhere.
+/// It is the second line, behind the page's own refusal
+/// (`app/src/lib/stay.ts`), and on Windows it is the weaker one: WebView2
+/// lets the request go while it waits for the answer here, which is why
+/// `browser_arguments` sees to it that the request arrives nowhere; and a
+/// refusal here now and then ends WebView2's own process (decision 17).
 fn navigation_guard<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
     tauri::plugin::Builder::new("navigation-guard")
         .on_navigation(|_webview, url| {
@@ -83,32 +97,41 @@ fn navigation_guard<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
         .build()
 }
 
-/// An address on this computer where nothing listens (port 1 is assigned to
-/// TCPMUX, a service long out of use). The Windows web view is told to send
-/// everything through a proxy here, and so sends nothing anywhere.
+/// An address on this computer where nothing is expected to listen: port 1
+/// is assigned to TCPMUX, a service long out of use. The Windows web view is
+/// given it as its proxy.
 #[cfg(target_os = "windows")]
 const NOWHERE: &str = "http://127.0.0.1:1";
 
 /// The arguments the Windows web view (WebView2) is started with.
 ///
-/// They set [`NOWHERE`] as the proxy for every address, this computer's own
-/// included, so a request the web view makes has nowhere to arrive: not one
-/// that a page gets past the guard and the content security policy, and not
-/// the calls the web view makes on its own account. The app's pages and the
-/// bridge to this process are not requests in that sense; they are answered
-/// inside the app and never come to the proxy setting.
+/// They make [`NOWHERE`] the proxy for every address, this computer's own
+/// included, so a request the web view sends through its proxy has nowhere
+/// to arrive. That is the road taken by the two kinds of request that the
+/// guard and the content security policy cannot stop: a navigation's, which
+/// WebView2 sends before the guard has answered, and the web view's own. The
+/// app's pages and the bridge to this process are answered inside the app
+/// and never come to the proxy setting.
 ///
-/// Under `tauri dev` (`dev`) the interface comes from a local server, so
-/// `localhost` is exempt there, and only there.
+/// - `dev`: under `tauri dev` the interface comes from a local server, so
+///   `localhost` is exempt there, and only there.
+/// - `for_smoke_test`: the smoke test's build asks for a debugging port, on
+///   one the system picks. It has to be asked for here: a web view whose app
+///   runs elevated, as everything does on a CI runner, takes its arguments
+///   from the app alone.
 #[cfg(target_os = "windows")]
-fn browser_arguments(dev: bool) -> String {
+fn browser_arguments(dev: bool, for_smoke_test: bool) -> String {
     // Giving the web view any arguments replaces the ones wry gives it by
-    // default, so those are repeated. In wry's words (src/webview2/mod.rs)
-    // they remove the "mini menu" and "smart screen"; the second is a
-    // Microsoft service that addresses would be checked with. Compare this
-    // list with wry's whenever Tauri is upgraded.
-    let mut arguments =
-        String::from("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection");
+    // default, so those are repeated first (wry 0.58, src/webview2/mod.rs).
+    // The features turned off are, in wry's words, the "mini menu" and
+    // "smart screen", the second being a Microsoft service that addresses
+    // would be checked with. The autoplay switch is there because wry's
+    // `autoplay` is on unless an app turns it off, and Tauri leaves it on.
+    // Compare these two with wry's whenever Tauri is upgraded.
+    let mut arguments = String::from(
+        "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
+         --autoplay-policy=no-user-gesture-required",
+    );
     arguments.push_str(" --proxy-server=");
     arguments.push_str(NOWHERE);
     // Without this the web view would still reach this computer's own
@@ -116,6 +139,9 @@ fn browser_arguments(dev: bool) -> String {
     arguments.push_str(" --proxy-bypass-list=<-loopback>");
     if dev {
         arguments.push_str(";localhost");
+    }
+    if for_smoke_test {
+        arguments.push_str(" --remote-debugging-port=0");
     }
     arguments
 }
@@ -144,7 +170,7 @@ pub fn run() {
                 let dev = tauri::is_dev();
                 let window = window
                     .decorations(false)
-                    .additional_browser_args(&browser_arguments(dev));
+                    .additional_browser_args(&browser_arguments(dev, cfg!(feature = "smoke-test")));
                 if dev {
                     // WebView2 refuses to start a web view on a data folder
                     // that another one is using with different arguments,
@@ -210,31 +236,90 @@ mod tests {
         assert!(config().get("version").is_none());
     }
 
-    /// Every capability file, by name. Tauri puts in force whatever is in
-    /// the `capabilities` folder, so the tests read the folder, not one file
-    /// they know of. Anything there that is not a JSON file fails them: it
-    /// would be in force and go unread here.
+    /// The folder of this crate, where Tauri looks for its configuration.
+    fn crate_folder() -> &'static std::path::Path {
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+    }
+
+    /// The names of the entries of `folder`.
+    fn names_in(folder: &std::path::Path) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(folder)
+            .unwrap_or_else(|error| panic!("{}: {error}", folder.display()))
+            .map(|entry| {
+                let name = entry.expect("an entry of the folder").file_name();
+                name.to_string_lossy().into_owned()
+            })
+            .collect();
+        names.sort();
+        names
+    }
+
+    /// The tests here read `tauri.conf.json`. Tauri would merge a platform's
+    /// own file into it (`tauri.windows.conf.json`, `Tauri.linux.toml` and
+    /// the like), and would take a `Tauri.toml` in its place, without these
+    /// tests seeing either. So there must be no such file.
+    #[test]
+    fn the_configuration_is_one_file() {
+        let found: Vec<String> = names_in(crate_folder())
+            .into_iter()
+            .filter(|name| name.to_lowercase().starts_with("tauri."))
+            .collect();
+        assert_eq!(found, ["tauri.conf.json"]);
+    }
+
+    /// The smoke test builds the app with one more configuration file, and
+    /// what it checks is only worth as much as that build is the app. The
+    /// file may give the build its own identifier and nothing else.
+    #[test]
+    fn the_smoke_tests_configuration_changes_the_identifier_only() {
+        let smoke: serde_json::Value =
+            serde_json::from_str(include_str!("../../tests/smoke/tauri.smoke.json"))
+                .expect("tauri.smoke.json is JSON");
+        let keys: Vec<&String> = smoke.as_object().expect("a table").keys().collect();
+        assert_eq!(keys, ["identifier"]);
+        let own = config()["identifier"]
+            .as_str()
+            .expect("an identifier")
+            .to_owned();
+        assert_eq!(smoke["identifier"], format!("{own}.smoke"));
+    }
+
+    /// Every capability file, by its path within `capabilities`. Tauri puts
+    /// in force every JSON, JSON5 and TOML file in that folder and the
+    /// folders inside it, so the tests read them all rather than the one
+    /// they know of. A JSON5 or TOML file fails them, because they could not
+    /// read it. Other files are no more to Tauri than they are here.
     fn capabilities() -> Vec<(String, serde_json::Value)> {
-        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("capabilities");
-        let mut found = Vec::new();
-        for entry in std::fs::read_dir(&folder).expect("the capabilities folder") {
-            let path = entry.expect("an entry of the folder").path();
-            let name = path
-                .file_name()
-                .expect("a file name")
-                .to_string_lossy()
-                .into_owned();
-            assert!(
-                path.is_file() && name.ends_with(".json"),
-                "{name} is not a JSON capability file"
-            );
-            let text = std::fs::read_to_string(&path).expect("a readable file");
-            let capability = serde_json::from_str(&text)
-                .unwrap_or_else(|error| panic!("{name} is not JSON: {error}"));
-            found.push((name, capability));
+        fn collect(folder: &std::path::Path, within: &str, found: &mut Vec<(String, String)>) {
+            for name in names_in(folder) {
+                let path = folder.join(&name);
+                let shown = format!("{within}{name}");
+                if path.is_dir() {
+                    collect(&path, &format!("{shown}/"), found);
+                } else if within.ends_with("schemas/") {
+                    // Tauri leaves out what lies in a folder of this name.
+                } else if name.ends_with(".json") {
+                    let text = std::fs::read_to_string(&path).expect("a readable file");
+                    found.push((shown, text));
+                } else {
+                    assert!(
+                        !name.ends_with(".json5") && !name.ends_with(".toml"),
+                        "{shown}: write capabilities as JSON, so that the tests can read them"
+                    );
+                }
+            }
         }
-        assert!(!found.is_empty(), "no capability files");
-        found
+        let mut files = Vec::new();
+        collect(&crate_folder().join("capabilities"), "", &mut files);
+        assert!(!files.is_empty(), "no capability files");
+        files
+            .into_iter()
+            .map(|(name, text)| {
+                let capability = serde_json::from_str(&text)
+                    .unwrap_or_else(|error| panic!("{name} is not JSON: {error}"));
+                (name, capability)
+            })
+            .collect()
     }
 
     #[test]
@@ -337,17 +422,18 @@ mod tests {
 
     #[cfg(target_os = "windows")]
     #[test]
-    fn the_web_view_is_given_no_way_out() {
+    fn the_web_view_is_given_a_proxy_that_leads_nowhere() {
         // The proxy is on this computer.
         assert!(NOWHERE.starts_with("http://127.0.0.1:"));
 
-        let shipped = browser_arguments(false);
+        let shipped = browser_arguments(false, false);
         let mut arguments: Vec<&str> = shipped.split(' ').collect();
         arguments.sort_unstable();
         assert_eq!(
             arguments,
             [
-                // wry's defaults, kept.
+                // The two that wry would give by default (wry 0.58.2).
+                "--autoplay-policy=no-user-gesture-required",
                 "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection",
                 // No address is exempt, this computer's own included.
                 "--proxy-bypass-list=<-loopback>",
@@ -356,8 +442,30 @@ mod tests {
         );
 
         // Under `tauri dev` the one exemption is the dev server's host.
-        let dev = browser_arguments(true);
-        assert_eq!(dev, shipped.replace("<-loopback>", "<-loopback>;localhost"));
+        assert_eq!(
+            browser_arguments(true, false),
+            shipped.replace("<-loopback>", "<-loopback>;localhost")
+        );
+
+        // The smoke test's build has a debugging port besides, and is
+        // otherwise the app as shipped.
+        assert_eq!(
+            browser_arguments(false, true),
+            format!("{shipped} --remote-debugging-port=0")
+        );
+    }
+
+    /// The debugging port comes with a feature that nothing turns on but the
+    /// smoke test's own build command. (A release build with it does not
+    /// compile; see the top of this file.)
+    #[test]
+    fn the_debugging_port_is_never_on_by_default() {
+        let manifest = include_str!("../Cargo.toml");
+        assert!(manifest.contains("\nsmoke-test = []\n"));
+        assert!(
+            !manifest.contains("\ndefault ="),
+            "a default feature set could turn `smoke-test` on"
+        );
     }
 
     #[test]

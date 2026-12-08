@@ -33,9 +33,9 @@ emberline-cli [--profile <FILE>] [--json] <COMMAND>
   the kind of file expected); 2 invalid input (a bad argument, or a file of
   the right kind with a missing or unknown key or a value out of range); 3
   not implemented yet.
-- A stub takes everything after its first plain argument as its own, the
-  shared options included, so until a subcommand is built `--json` and
-  `--profile` go before it.
+- A stub takes its first argument that is not a shared option, and
+  everything after it, as its own. So until a subcommand is built, `--json`
+  and `--profile` go before it or directly after it.
 
 ## Layout
 

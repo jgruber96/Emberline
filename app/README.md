@@ -25,6 +25,7 @@ src/main.tsx                 fonts, styles, theme before first paint
 src/App.tsx                  the shell
 src/components/TitleBar.tsx  the toolbar that is also the window's title bar
 src/lib/engine.ts            one typed function per engine command
+src/lib/stay.ts              cancels any navigation that would leave the app
 src/lib/theme.ts             system, light or dark; nothing else
 src/styles/theme.css         the Aurora tokens (copied; see docs/aurora-theme.md)
 src/styles/app.css           the window chrome
@@ -38,17 +39,23 @@ src-tauri/                   the Rust side: window, commands, permissions
   Tauri command in `src-tauri/src/lib.rs`, with a typed wrapper in
   `src/lib/engine.ts`. Values cross as JSON with the engine's own
   `snake_case` names.
-- **No network.** The content security policy in `src-tauri/tauri.conf.json`
-  names no remote origin, the capabilities grant no plugin, a guard keeps the
-  window on the app's own pages, fonts are bundled, and on Windows the web
-  view is started with a proxy address where nothing listens, so that it can
-  reach nothing at all (decision 17 in `docs/decisions.md` has the reasons
-  and the measurements). Tests hold all of that in place, and the smoke test
-  checks it in the running app. Do not add a plugin or a permission that
-  reaches the network.
+- **No network.** The interface makes no network calls, and five things
+  stand in the way of one being made by mistake: the content security policy
+  in `src-tauri/tauri.conf.json` names no remote origin; the page cancels any
+  navigation that would leave the app (`src/lib/stay.ts`); the app refuses a
+  foreign page and a second window; the capabilities grant no plugin; and on
+  Windows the web view is started with a proxy that leads nowhere. Fonts are
+  bundled. Decision 17 in `docs/decisions.md` has the reasons, the
+  measurements and the limits. Tests hold all of it in place, and the smoke
+  test checks it in the running app. Do not add a plugin or a permission
+  that reaches the network, and do not link to anything outside the app.
 - **`tauri dev` is the one exception**, and only for `localhost`, where the
   interface is then served from. It also keeps its web view data in a folder
   of its own, so it runs beside an installed copy.
+- **The smoke test's build** is the app with its own identifier and one
+  feature, `smoke-test`, that opens a debugging port for the test to look
+  through. No other build has it, and a release build with it does not
+  compile.
 - **Dark and light only.** No accent presets, no other theme options, and no
   colour that is not a token from `theme.css`.
 - **The product name is never typed here.** The interface gets it as

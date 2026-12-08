@@ -265,13 +265,19 @@ pub enum Error {
 
 Reading a document (`json::from_json` and `json::read_file`, which
 `MachineProfile::from_json`, `MachineProfile::read` and `Job::from_json` are
-built on) can fail three ways:
+built on) can fail two ways:
 
 | The text is | Error | Says |
 |---|---|---|
 | not JSON, another kind of document, or another version | `Format` | what it is instead |
 | the right document, but its contents do not read: a missing or unknown key, a value of the wrong type or out of range | `Invalid` | the first such problem, with line and column |
-| readable but inconsistent | `Invalid`, from the type's `validate` | every problem, by field |
+
+A document that reads may still be inconsistent, and finding that is the
+type's `validate`, which lists every problem by field as `Invalid`. **Who
+calls it differs.** `MachineProfile::from_json` and `read` validate before
+they return. `Job::from_json` does not, because a job is checked against a
+machine: call `Job::validate(&profile)` on what it returns. `json::from_json`
+and `read_file` never validate.
 
 The command line turns `Invalid` into exit status 2 and the other failures
 into 1.

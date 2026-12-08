@@ -237,13 +237,32 @@ tests, lint and tests of the shell, and on Windows a smoke test that starts
 the real app). The toolchain is pinned in `rust-toolchain.toml`, so a new
 Rust release cannot break the lint overnight; bump it on purpose.
 
-The smoke test drives the app's web view over its debugging port, which the
-web view opens because an environment variable asks it to; the app has no
-test hook. The port is one the system picks and the web view's data goes to a
-temporary folder, so a run depends on nothing left on the machine and leaves
-nothing behind. If the window cannot be reached it prints what it found
-(processes, how the web view was started, the runtime's version), because the
-machine it fails on is usually not one that can be looked at.
+The smoke test looks into the running app through its web view's debugging
+port. How it gets one was settled by three failed runs on the Windows runner:
+
+- WebView2 can be asked for a debugging port through an environment variable
+  (`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`), and on a developer's machine
+  that works. On the runner it did nothing: everything there runs elevated,
+  and for an elevated app "`WEBVIEW2_*` environment variable overrides
+  (flags) are ignored", while "configuration flags that are specified within
+  the WebView2 app via the WebView2 API are honored" (Microsoft Learn,
+  "Develop secure WebView2 apps", section "For an elevated host app, use
+  appropriate override flags", page dated 2026-09-14, read 2026-12-08).
+- So the app asks for the port itself, in the smoke test's build only: the
+  `smoke-test` feature of `emberline-app`, which the test's own build command
+  turns on and which will not compile into a release build. The port is one
+  the system picks, written by the web view to a file in its data folder.
+- The smoke build has its own identifier, so that folder is its own. The test
+  empties it before the app starts and after it ends, and keeps WebView2's
+  environment variables away from the app, so a run depends on nothing left
+  on the machine, leaves nothing behind, and is the same run everywhere.
+
+Tests in `app/src-tauri/src/lib.rs` hold the smoke build to those two
+differences from the app. If the window still cannot be reached, the test
+prints what it found (processes, how the web view was started, whether the
+run is elevated, the runtime's version), because the machine it fails on is
+usually not one that can be looked at; that printout is what showed the cause
+above.
 
 Performance budgets are tests marked `#[ignore]` and named `perf_*`, run in a
 release build by their own step. There are none yet; the step is there so
@@ -308,64 +327,133 @@ These are questions, not decisions. They are in `PLAN.md` too.
 9. **Must the line interval be a whole number of lines per cm?**
    `LineInterval` accepts any spacing. xTool's software states the setting in
    lines per cm, and its documentation does not say whether fractions are
-   accepted (`xtool-facts.md`). If they are not, an interval such as 0.06 mm
-   (166.67 lines per cm) could not be entered exactly, and the software would
-   resample the image, which is what section 4.2 exists to prevent. A PNG
-   also records its resolution in whole pixels per metre, which is exact only
-   for whole lines per cm. Until this is sourced or tried on the machine, the
-   safe choices are whole numbers: the default, 0.08 mm, is 125.
+   accepted (`xtool-facts.md`). If they are not, an interval that is not a
+   whole number of them could not be entered exactly, and the software would
+   resample the image, which is what section 4.2 exists to prevent. Both
+   modules raise the question. The blue module's spot is 0.08 by 0.06 mm, and
+   0.06 mm is 166.67 lines per cm. The infrared module's is 0.03 mm, which is
+   333.33, and that is also above 300, the largest value in xTool's own
+   examples. A PNG records its resolution in whole pixels per metre, which is
+   exact for a whole number of lines per cm and for neither of those. Until
+   this is sourced or tried on the machine, the safe choices are whole
+   numbers of lines per cm; the blue module's default, 0.08 mm, is 125.
 
-## 17. The app cannot reach the network
+## 17. What keeps the app off the network
 
-Rule 6 is "no network calls in the shipped app". The interface makes none,
-and four things see that it cannot:
+Rule 6 is "no network calls in the shipped app". The interface makes none.
+Five things stand in the way of one being made by mistake, each for what the
+ones before it cannot stop:
 
 1. **The content security policy** names no remote origin, so a page can
    fetch, load or post nothing outside the app.
-2. **A navigation guard** keeps the window on the app's own pages, and
-   requests for a new window are refused (wry's default when the app sets no
-   handler for them).
-3. **Capabilities** grant Tauri's core defaults and window handling: no HTTP,
+2. **The page refuses to leave.** `app/src/lib/stay.ts` cancels a navigation
+   to any other origin before it begins, through the browser's Navigation
+   API, so a stray link or a mistake in the code asks nothing of anyone.
+3. **The app refuses a foreign page**: a navigation guard, for whatever the
+   page did not stop, and no second window (wry's default when an app sets
+   no handler for the request).
+4. **Capabilities** grant Tauri's core defaults and window handling: no HTTP,
    shell, updater or other plugin.
-4. **On Windows the web view has no route out.** It is started with a proxy
-   for every address, this computer's included, at `127.0.0.1:1`, where
-   nothing listens. The app's own pages and its commands are answered inside
-   the app before any proxy is consulted, so they are unaffected.
+5. **On Windows the web view's requests lead nowhere.** It is started with a
+   proxy for every address, this computer's included, at `127.0.0.1:1`, where
+   nothing is expected to listen. The app's own pages and its commands are
+   answered inside the app and never come to the proxy.
 
-The fourth was added after measuring the first three in the running app, on
-2026-12-08, with WebView2 runtime 158.0.4370.61, Tauri 2.13.0 and wry 0.58.2:
+Numbers 2 and 5 were added after the other three were measured in the running
+app. Everything below is from 2026-12-08, on Windows 11 with WebView2 runtime
+158.0.4370.61, Tauri 2.13.0 and wry 0.58.2, looking into the real app through
+its debugging port.
 
-- When a script set `location.href` to another address, the guard refused
-  the page and the window stayed, but a test server at that address had
-  already received the request: WebView2 asks the app only once the request
-  is under way. The guard keeps the window; it does not keep the request in.
-- Left idle for 45 seconds behind a proxy that logged what it was asked, the
-  web view asked twice for `config.edge.skype.com:443`. That is WebView2's
-  own doing, not the interface's, but it comes from the app's processes.
-- With the proxy at an address where nothing listens, a navigation's request
-  ends at once in `ERR_PROXY_CONNECTION_FAILED` and a server on the same
-  machine hears nothing, while the app starts and runs as before. The web
-  view's own calls go by the proxy too, as the logging one showed, so they
-  end the same way.
+**The guard keeps the window, not the request.** When a script set
+`location.href` to another address, the app's guard refused the page and the
+window stayed, but a test server at that address had already been asked.
+WebView2 does not hold the request back until the app has answered.
 
-What follows from it:
+**The web view makes calls of its own.** Left idle for 45 seconds behind a
+proxy that logged what it was asked, it asked twice for
+`config.edge.skype.com:443`. That is WebView2's doing, not the interface's,
+but it comes from the app's processes.
 
-- Giving the web view any arguments replaces wry's defaults, so
-  `browser_arguments` in `app/src-tauri/src/lib.rs` repeats them. **When
-  Tauri is upgraded, compare them with wry's** (`src/webview2/mod.rs`).
+**A proxy that leads nowhere stops both.** With it, a navigation's request
+ends at once in `ERR_PROXY_CONNECTION_FAILED` and a server on the same
+machine hears nothing, while the app starts and runs as before. The web
+view's own calls go by the proxy too, as the logging one showed.
+
+**Refusing a navigation from outside can cost WebView2 its life.** The first
+time in a session that the app's guard refused a navigation, WebView2's own
+browser process sometimes ended, leaving a crash report and a window with
+nothing in it, while the app's process lived on. Counted over fresh starts of
+the app:
+
+| Conditions | Web view ended |
+|---|---|
+| guard, proxy, debugger attached | 22 of 350 |
+| guard, proxy, debugger disconnected before the attempt | 1 of 70 |
+| guard, no proxy, debugger attached | 1 of 70 |
+| guard and proxy, later refusals in one session | 0 of 79 |
+| no guard, with or without the proxy (the window then goes where it is sent) | 0 of 200 |
+
+Neither waiting six seconds before the attempt nor an already used data
+folder made a difference. With no guard but with the proxy, two runs of a
+hundred left a crash report from another of the web view's processes, with
+the web view still running. The fault is WebView2's to fix. The guard is
+still right to have: without it the window is lost every time, not one time
+in twenty.
+
+**The page can refuse first, and then nothing is begun.** With the guard
+taken out and the proxy switched off, so that nothing else stood in the way,
+a listener on the page's own `navigate` event cancelled every attempt a page
+can make: `location.href`, `assign` and `replace`, a link, a form, a `<meta>`
+refresh, and `window.open` into the same window. No request was announced,
+the test server heard nothing, and there was nothing left to refuse from
+outside. Only a navigation the page cannot see got through, such as one the
+debugger makes. That is what numbers 3 and 5 remain for.
+
+What is covered by a test and what is not:
+
+- The smoke test checks, in the built app, that the page refuses a script's
+  and a link's attempt before anything is begun; that no second window
+  opens; that a navigation from outside the page is refused by the app; and
+  that a server on the same machine, which all of them aim at, hears
+  nothing. Unit tests hold the policy, the capabilities, the guard's rule,
+  the page's rule and the web view's arguments.
+- The check of the navigation from outside provokes the fault above in about
+  one run in twenty. The test says so when it happens and makes the attempt
+  again on a fresh start; three times running fails it.
+- That the web view's own calls end at the proxy was measured by hand, once,
+  as above. No test watches for it: they come when the web view chooses.
+
+What it does not do:
+
+- It is a setting, not a wall. A script could still send UDP through WebRTC,
+  which neither the proxy nor the policy governs; the only scripts are the
+  app's own, and none does. Someone who controls the environment the app
+  starts in can give the web view other arguments, unless the app runs
+  elevated (decision 14). And "where nothing listens" is an expectation: a
+  program on the same computer could listen on `127.0.0.1:1`, and would be
+  handed what the web view sends.
+- A web view that has ended is not started again. The window stays empty
+  until the app is restarted, and nothing yet tells the user so.
+- **On macOS and Linux none of this has been measured.** The proxy is set on
+  Windows only; the page's refusal needs the Navigation API, which the web
+  views there may not have, and then the app's guard stands alone; and there
+  is no smoke test on those systems yet. `PLAN.md` carries it.
+
+Details that follow:
+
+- Giving the web view any arguments replaces the two that wry gives by
+  default, so `browser_arguments` in `app/src-tauri/src/lib.rs` repeats
+  them. **When Tauri is upgraded, compare them with wry's**
+  (`src/webview2/mod.rs`).
 - `tauri dev` serves the interface from `localhost`, so there `localhost` is
   exempt from the proxy and allowed by the guard. Because WebView2 will not
   share a data folder between web views started with different arguments,
   the app under `tauri dev` keeps its web view data in a folder of its own
   (`dev`, inside the app's local data folder), and so starts while an
   installed copy is open.
-- The smoke test proves the result in the built app: a script cannot take
-  the window to another address, by number or by name, cannot open a window,
-  and the server it aims at hears nothing.
-- **On macOS and Linux none of this has been measured.** The proxy setting is
-  applied on Windows only, and there is no smoke test on the other systems
-  yet, so whether their web view sends a navigation's request before asking
-  the app, or makes calls of its own, is not known. `PLAN.md` carries it.
 
-**For the owner:** this goes beyond what the brief asks of Phase 0. It is one
-function and is removed by deleting the call to `additional_browser_args`.
+**For the owner:** numbers 2 and 5 go beyond what the brief asks of Phase 0.
+Number 5 is `browser_arguments` and the lines in `run` that use it, with one
+unit test and the smoke test's check that the server hears nothing. Number 2
+is `stay.ts`, its call in `main.tsx` and its tests. The fault in WebView2 has
+not been reported to Microsoft or to Tauri; that is yours to decide.

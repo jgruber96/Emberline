@@ -61,11 +61,15 @@ storage (`app/src/lib/theme.ts`).
 
 `app/tests/tokens.test.ts` checks that there are no accent presets, that the
 two dark blocks are identical, and pins the values the shell is recognized
-by. It also checks that no colour is written out anywhere but `theme.css`:
-no hex value, colour function or colour name in the layout (the Windows close
-button's red and white excepted, which are the system's convention), none in
-the interface's code, and none in the icon that is not one of the theme's.
-The smoke test checks the running app's colours against the tokens.
+by. It also checks that no colour is written out where it looks, other than
+in `theme.css`: no hex value, colour function or colour name in a stylesheet
+under `src/` (the Windows close button's red and white excepted, which are
+the system's convention); none in a string of the interface's code; and none
+in the icon that is not one of the theme's. The system's own colour names are
+allowed in one place, the rules for Windows high-contrast themes, where they
+are the right ones. It does not read the bundled fonts' stylesheets, and in
+code it reads strings only. The smoke test checks the running app's colours
+against the tokens.
 
 To take a later revision of Marklet's theme: copy the values into
 `theme.css`, leave out the same things, update the revision above, and run

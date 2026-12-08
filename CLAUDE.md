@@ -61,10 +61,12 @@ next.
   "accent presets" wording in brief section 6. Colours are Aurora's, copied
   from Marklet (`docs/aurora-theme.md`); never invent one, and write none
   outside `app/src/styles/theme.css`.
-- **The app cannot reach the network, and that is tested** (decision 17 in
-  `docs/decisions.md`). Do not loosen the content security policy, the
-  capabilities, the navigation guard or the web view's arguments to make
-  something work; if a feature seems to need the network, stop and ask.
+- **The app is kept off the network by five guards, and each is tested**
+  (decision 17 in `docs/decisions.md`). Do not loosen the content security
+  policy, the capabilities, the page's or the app's navigation guard, or the
+  web view's arguments to make something work. The interface never links or
+  navigates to anything outside the app. If a feature seems to need the
+  network, stop and ask.
 
 ## Commands
 
