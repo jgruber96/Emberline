@@ -163,8 +163,8 @@ pub fn run() {
                 .inner_size(1280.0, 800.0)
                 .min_inner_size(960.0, 600.0);
             // Windows: no native frame; the interface draws the title bar and
-            // the window buttons itself (TitleBar.tsx). And no way out to the
-            // network for the web view.
+            // the window buttons itself (TitleBar.tsx). And the web view is
+            // started with a proxy that leads nowhere.
             #[cfg(target_os = "windows")]
             let window = {
                 let dev = tauri::is_dev();

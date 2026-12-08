@@ -6,9 +6,10 @@
  * navigation before it begins: nothing is asked of the other address, and
  * the interface stays as it was.
  *
- * It is the first of three guards, and the only one that acts before a
- * request exists. The app also refuses a foreign page from outside, and on
- * Windows the web view has no route to send by: see src-tauri/src/lib.rs.
+ * It is the first of three guards on where the window goes, and the only
+ * one that acts before a request exists. The app also refuses a foreign page
+ * from outside, and on Windows whatever the web view sends through its proxy
+ * arrives nowhere: see src-tauri/src/lib.rs.
  * Decision 17 in docs/decisions.md says why this one comes first: a refusal
  * from outside is too late to keep the request in, and now and then it costs
  * the web view its life.
