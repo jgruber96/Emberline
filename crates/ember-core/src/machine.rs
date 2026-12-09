@@ -133,8 +133,14 @@ impl LaserModule {
         }
     }
 
-    /// The line interval at which adjacent scan lines exactly touch: the
-    /// effective spot height.
+    /// The offered line interval nearest to the one at which adjacent scan
+    /// lines exactly touch, which is the effective spot height.
+    ///
+    /// Emberline offers whole numbers of lines per cm from 10 to 300 only
+    /// ([`LineInterval::check_offered`]), so a spot of 0.08 mm gives 125
+    /// lines per cm exactly, one of 0.06 mm gives 167 (it would be 166.67),
+    /// and the infrared module's 0.03 mm gives 300, the finest offered,
+    /// where the lines no longer quite touch.
     ///
     /// It is a neutral place to start when the logbook has nothing for a
     /// material, not a recommendation; the line-interval calibration card is
@@ -144,7 +150,7 @@ impl LaserModule {
     /// across Y. That is an assumption about the machine still to be
     /// confirmed; `docs/xtool-facts.md` lists it.
     pub fn spot_matched_interval(&self) -> Result<LineInterval> {
-        LineInterval::new(self.effective_spot().height)
+        Ok(LineInterval::new(self.effective_spot().height)?.nearest_offered())
     }
 
     fn collect(&self, problems: &mut Problems) {
@@ -655,11 +661,32 @@ mod tests {
 
         module.spot_orientation = SpotOrientation::LongAxisAlongX;
         assert_eq!(module.effective_spot(), Size::new(0.08, 0.06));
-        assert_eq!(module.spot_matched_interval().unwrap().mm(), 0.06);
+        // 0.06 mm is 166.67 lines per cm, which is not offered; the nearest
+        // that is, 167, is what a job may use.
+        assert_eq!(
+            module.spot_matched_interval().unwrap(),
+            LineInterval::offered(167).unwrap()
+        );
 
         module.spot_orientation = SpotOrientation::LongAxisAlongY;
         assert_eq!(module.effective_spot(), Size::new(0.06, 0.08));
         assert_eq!(module.spot_matched_interval().unwrap().mm(), 0.08);
+    }
+
+    #[test]
+    fn the_spot_matched_interval_is_always_one_that_is_offered() {
+        let profile = MachineProfile::default();
+        for module in &profile.modules {
+            let interval = module.spot_matched_interval().unwrap();
+            assert!(interval.is_offered(), "{}: {interval}", module.id);
+        }
+        // The infrared module's 0.03 mm spot would be 333.33 lines per cm,
+        // past the finest offered.
+        let infrared = profile.module_of_kind(LaserKind::Infrared).unwrap();
+        assert_eq!(
+            infrared.spot_matched_interval().unwrap(),
+            LineInterval::offered(300).unwrap()
+        );
     }
 
     #[test]

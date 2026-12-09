@@ -139,7 +139,9 @@ pub struct JobLayer {
     pub operation: Operation,
     /// Spacing of the scan lines. Required for every operation except
     /// [`Operation::Score`], where it must be absent. For a raster layer it
-    /// is also the pixel pitch of the output image.
+    /// is also the pixel pitch of the output image. It must be one of the
+    /// intervals Emberline offers ([`LineInterval::check_offered`]), which
+    /// [`Job::validate`] checks.
     pub line_interval_mm: Option<LineInterval>,
     /// Power, speed and passes, each with its origin; absent where unknown.
     pub settings: LaserSettings,
@@ -202,7 +204,17 @@ impl JobLayer {
                     format!("must be absent for {}", self.operation),
                 );
             }
-            (true, Some(_)) | (false, None) => {}
+            (true, Some(interval)) => {
+                // Only the intervals Emberline offers: a whole number of
+                // lines per cm that the control software takes as typed and
+                // a PNG records exactly.
+                if let Err(error) = interval.check_offered() {
+                    for problem in error.problems() {
+                        problems.add("line_interval_mm", problem.message.clone());
+                    }
+                }
+            }
+            (false, None) => {}
         }
         if self.tone_curve.is_some() && !self.operation.is_raster() {
             problems.add("tone_curve", "applies only to raster layers");
@@ -263,7 +275,7 @@ impl Job {
             MaterialFamily::Wood,
             BurnResult::Dark,
         );
-        let interval = LineInterval::from_mm(0.08).expect("the example line interval is valid");
+        let interval = LineInterval::offered(125).expect("125 lines per cm is offered");
         Self {
             name: "Photo on a wooden coaster".to_owned(),
             source: SourceKind::Photo,
@@ -594,6 +606,42 @@ mod tests {
             problem_fields(&job, &profile()),
             ["layers[0].line_interval_mm", "layers[1].line_interval_mm"]
         );
+    }
+
+    /// The owner's rule of 2026-12-08: whole numbers of lines per cm, from
+    /// 10 to 300, for every layer that is scanned line by line.
+    #[test]
+    fn a_line_interval_must_be_one_that_is_offered() {
+        // A raster layer at the blue module's shorter spot axis: 166.67
+        // lines per cm.
+        let mut photo = Job::example();
+        photo.layers[0].line_interval_mm = Some(interval(0.06));
+        let error = photo.validate(&profile()).unwrap_err();
+        assert_eq!(error.problems().len(), 1, "{error}");
+        assert_eq!(error.problems()[0].field, "layers[0].line_interval_mm");
+        assert!(
+            error.problems()[0]
+                .message
+                .ends_with("the nearest is 0.05988 mm (167 lines/cm)"),
+            "{error}"
+        );
+
+        // A filled vector layer is scanned too, and past 300 is refused.
+        let mut name = tumbler_job();
+        name.layers[0].line_interval_mm = Some(interval(0.03));
+        assert_eq!(
+            problem_fields(&name, &profile()),
+            ["layers[0].line_interval_mm"]
+        );
+
+        // Every offered interval is accepted.
+        for lines in [10, 100, 125, 167, 300] {
+            photo.layers[0].line_interval_mm = Some(LineInterval::offered(lines).unwrap());
+            assert!(
+                problem_fields(&photo, &profile()).is_empty(),
+                "{lines} lines per cm"
+            );
+        }
     }
 
     #[test]
