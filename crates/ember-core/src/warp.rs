@@ -70,10 +70,24 @@ use crate::vector::Point;
 ///   the standard library's trigonometry or powers (see decision 10 in
 ///   `docs/decisions.md`; `libm` is there for this).
 ///
+/// - **Both functions answer for any point, not only for points of their
+///   pages**, and never panic. A raster's last pixels can have their
+///   centres up to half a pixel outside the output page, because its size
+///   is rounded to whole lines, and a filter may sample a little outside
+///   the design. Outside the pages the two need not be inverses.
+/// - Where nothing of the design lands, [`Warp::design_point`] returns a
+///   point outside the design page. It may be far outside, or not finite
+///   (where a cone comes to its point, say). Whoever applies the warp
+///   treats every point that is not within the design page, a point that is
+///   not finite included, as blank.
+///
 /// The trait can be used as an object: a function that applies a warp takes
 /// `&dyn Warp`, or is generic over `W: Warp + ?Sized` where a call for every
-/// pixel should cost nothing.
-pub trait Warp {
+/// pixel should cost nothing. A warp is `Send` and `Sync`, so that rows can
+/// be resampled on several threads and the app can keep one between
+/// commands; a warp is plain numbers, so this costs an implementation
+/// nothing.
+pub trait Warp: Send + Sync {
     /// The size of the design's page: the job's design size.
     fn design_size(&self) -> Size;
 

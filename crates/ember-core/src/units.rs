@@ -228,9 +228,21 @@ impl LineInterval {
     }
 
     /// An interval of `mm` millimetres.
+    ///
+    /// A spacing that is one of the offered whole numbers of lines per cm,
+    /// give or take the last bits that arithmetic or a typed decimal leaves
+    /// (a part in a thousand million), becomes exactly that interval: the
+    /// same bits as [`LineInterval::offered`] gives. So two intervals that
+    /// both count as 143 lines per cm are equal and give the same pixel
+    /// grid, however each was reached. Every way of making an interval goes
+    /// through here, reading one from JSON included.
     pub fn from_mm(mm: f64) -> Result<Self> {
         if mm.is_finite() && mm > 0.0 {
-            Ok(Self(mm))
+            let typed = Self(mm);
+            Ok(match typed.offered_lines_per_cm() {
+                Some(lines) => Self(10.0 / f64::from(lines)),
+                None => typed,
+            })
         } else {
             Err(Error::invalid(
                 "line interval",
@@ -316,7 +328,9 @@ impl LineInterval {
     }
 
     /// The whole number of lines per cm this interval is, if it is one that
-    /// Emberline offers; `None` for any other spacing.
+    /// Emberline offers; `None` for any other spacing. An interval that
+    /// gives `Some(n)` is exactly `LineInterval::offered(n)`
+    /// ([`LineInterval::from_mm`] sees to that).
     pub fn offered_lines_per_cm(self) -> Option<u32> {
         let lines = self.lines_per_cm();
         let whole = lines.round();
@@ -348,20 +362,23 @@ impl LineInterval {
             return Ok(());
         }
         let nearest = self.nearest_offered();
-        // The interval's own numbers are written out in full: rounded for
-        // display, one that is off by a hair would look like the value it
-        // is being refused for not being.
+        // Every number is written out in full: rounded for display, an
+        // interval that is off by a hair would look like the value it is
+        // being refused for not being, and the nearest one, typed back as
+        // shown, would be refused in its turn.
         Err(Error::invalid(
             "line interval",
             "",
             format!(
                 "{} mm is {} lines per cm, and {} offers only whole numbers from {} to {} for \
-                 now; the nearest is {nearest}",
+                 now; the nearest is {} lines per cm, which is {} mm",
                 self.0,
                 self.lines_per_cm(),
                 crate::APP_NAME,
                 Self::OFFERED_LINES_PER_CM.start(),
                 Self::OFFERED_LINES_PER_CM.end(),
+                trim_decimals(nearest.lines_per_cm()),
+                nearest.0,
             ),
         ))
     }
@@ -533,10 +550,16 @@ fn trim_decimals(value: f64) -> String {
 }
 
 /// Formats a length in millimetres to at most five decimals without trailing
-/// zeros: `0.08`, `0.05988`.
+/// zeros: `0.08`, `0.05988`. A length too small to show that way is written
+/// in full, so that nothing greater than zero reads as zero.
 fn trim_mm(value: f64) -> String {
     let text = format!("{value:.5}");
-    text.trim_end_matches('0').trim_end_matches('.').to_owned()
+    let text = text.trim_end_matches('0').trim_end_matches('.');
+    if text == "0" && value != 0.0 {
+        value.to_string()
+    } else {
+        text.to_owned()
+    }
 }
 
 #[cfg(test)]
@@ -797,11 +820,78 @@ mod tests {
                 .offered_lines_per_cm(),
             Some(167)
         );
-        // 317.5 DPI is 125 lines per cm. The division leaves the interval a
-        // few last bits away from 0.08, and it is still the offered one.
-        let from_dpi = LineInterval::from_dpi(317.5).unwrap();
-        assert_eq!(from_dpi.offered_lines_per_cm(), Some(125));
-        assert!((from_dpi.mm() - 0.08).abs() < 1e-15);
+        // 254 DPI is 100 lines per cm. The division 25.4 / 254 leaves the
+        // last bit short of 0.1, and the interval is the offered one all
+        // the same: the very same bits, so the same pixel grid.
+        assert_ne!(25.4 / 254.0, 0.1);
+        let from_dpi = LineInterval::from_dpi(254.0).unwrap();
+        assert_eq!(from_dpi, LineInterval::offered(100).unwrap());
+        assert_eq!(from_dpi.mm(), 0.1);
+    }
+
+    /// Whatever counts as an offered interval is that interval exactly, so
+    /// that "the same" interval gives the same grid in every crate.
+    #[test]
+    fn an_interval_that_counts_as_offered_is_the_offered_one_exactly() {
+        for lines in LineInterval::OFFERED_LINES_PER_CM {
+            let offered = LineInterval::offered(lines).unwrap();
+            let by_dpi = LineInterval::from_dpi(f64::from(lines) * 2.54).unwrap();
+            assert_eq!(by_dpi, offered, "{lines} by DPI");
+            // A hand-typed decimal, short of the last digits.
+            let typed: f64 = format!("{:.13}", offered.mm()).parse().unwrap();
+            let typed = LineInterval::from_mm(typed).unwrap();
+            assert_eq!(typed, offered, "{lines} typed");
+            assert_eq!(
+                typed.pixel_count(Mm::new(15.0)).unwrap(),
+                offered.pixel_count(Mm::new(15.0)).unwrap()
+            );
+            // And through JSON.
+            let read: LineInterval =
+                serde_json::from_str(&format!("{:.13}", offered.mm())).unwrap();
+            assert_eq!(read, offered, "{lines} from JSON");
+        }
+    }
+
+    /// How close is close enough: a part in a thousand million, and no more.
+    #[test]
+    fn the_tolerance_is_a_part_in_a_thousand_million() {
+        let inside = LineInterval::from_lines_per_cm(150.0 * (1.0 + 5e-10)).unwrap();
+        assert_eq!(inside, LineInterval::offered(150).unwrap());
+        let outside = LineInterval::from_lines_per_cm(150.0 * (1.0 + 5e-9)).unwrap();
+        assert_eq!(outside.offered_lines_per_cm(), None);
+        assert_ne!(outside, LineInterval::offered(150).unwrap());
+        // The ends of the range are as soft as that, and no softer.
+        let low = LineInterval::from_lines_per_cm(9.999_999_999).unwrap();
+        assert_eq!(low.offered_lines_per_cm(), Some(10));
+        assert_eq!(
+            LineInterval::from_lines_per_cm(9.9999)
+                .unwrap()
+                .offered_lines_per_cm(),
+            None
+        );
+    }
+
+    #[test]
+    fn the_nearest_offered_interval_rounds_halves_up_and_stays_in_range() {
+        let nearest = |lines: f64| {
+            LineInterval::from_lines_per_cm(lines)
+                .unwrap()
+                .nearest_offered()
+                .offered_lines_per_cm()
+        };
+        assert_eq!(nearest(166.5), Some(167));
+        assert_eq!(nearest(10.5), Some(11));
+        assert_eq!(nearest(166.49), Some(166));
+        assert_eq!(nearest(0.001), Some(10));
+        assert_eq!(nearest(1e9), Some(300));
+        assert_eq!(
+            LineInterval::from_mm(f64::MAX).unwrap().nearest_offered(),
+            LineInterval::offered(10).unwrap()
+        );
+        assert_eq!(
+            LineInterval::from_mm(5e-324).unwrap().nearest_offered(),
+            LineInterval::offered(300).unwrap()
+        );
     }
 
     #[test]
@@ -838,8 +928,13 @@ mod tests {
         assert_eq!(
             error.to_string(),
             "invalid line interval: 0.06 mm is 166.66666666666669 lines per cm, and Emberline \
-             offers only whole numbers from 10 to 300 for now; the nearest is 0.05988 mm (167 \
-             lines/cm)"
+             offers only whole numbers from 10 to 300 for now; the nearest is 167 lines per \
+             cm, which is 0.059880239520958084 mm"
+        );
+        // The interval it recommends is accepted when typed back as shown.
+        assert_eq!(
+            LineInterval::from_mm(0.059880239520958084).unwrap(),
+            LineInterval::offered(167).unwrap()
         );
         // An interval a hair off a whole number is shown in full, so the
         // message does not appear to refuse the value it recommends.
@@ -850,7 +945,15 @@ mod tests {
             "{message}"
         );
         assert!(
-            message.ends_with("the nearest is 0.08 mm (125 lines/cm)"),
+            message.ends_with("the nearest is 125 lines per cm, which is 0.08 mm"),
+            "{message}"
+        );
+        // Five decimals are not enough to type an interval back: 0.06667 mm
+        // is not 150 lines per cm, and the refusal does not suggest it is.
+        let rounded = LineInterval::from_mm(0.06667).unwrap();
+        let message = rounded.check_offered().unwrap_err().to_string();
+        assert!(
+            message.ends_with("the nearest is 150 lines per cm, which is 0.06666666666666667 mm"),
             "{message}"
         );
     }
@@ -869,13 +972,19 @@ mod tests {
             LineInterval::offered(10).unwrap().to_string(),
             "1 mm (10 lines/cm)"
         );
-        // Any two offered intervals read differently.
-        let shown: Vec<String> = LineInterval::all_offered()
-            .map(|interval| interval.to_string())
+        // Any two offered intervals read differently in their millimetres
+        // alone, the lines per cm aside.
+        let mut shown: Vec<String> = LineInterval::all_offered()
+            .map(|interval| trim_mm(interval.mm()))
             .collect();
-        for pair in shown.windows(2) {
-            assert_ne!(pair[0], pair[1]);
-        }
+        shown.sort();
+        shown.dedup();
+        assert_eq!(shown.len(), 291);
+        // Nothing greater than zero reads as zero.
+        assert_eq!(
+            LineInterval::from_mm(0.000_004).unwrap().to_string(),
+            "0.000004 mm (2500000 lines/cm)"
+        );
     }
 
     #[test]

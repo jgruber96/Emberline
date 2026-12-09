@@ -21,7 +21,11 @@
 //! - **It is a warning, not a lock.** [`check`] says what matches; the
 //!   command line and the app show it. Nothing here refuses a job.
 //! - **It matches names, so it can be wrong both ways.** "PVC-free" in a
-//!   name still matches PVC. An unlabelled offcut matches nothing.
+//!   name still matches PVC, "non-chlorinated" matches the entry for
+//!   chlorine, and a glass milk bottle matches the entry for the plastic
+//!   kind. An unlabelled offcut matches nothing, and neither does a trade
+//!   name the list has not heard of. [`DoNotLaser::matches`] says how names
+//!   are compared.
 //!
 //! ```
 //! use ember_core::safety;
@@ -229,6 +233,7 @@ pub const DO_NOT_LASER: [DoNotLaser; 15] = [
             "leatherette",
             "vegan leather",
             "pu leather",
+            "fake leather",
         ],
         danger: "Much of it is PVC on a fabric backing, and gives off the same corrosive gas as \
                  any other PVC.",
@@ -268,7 +273,7 @@ pub const DO_NOT_LASER: [DoNotLaser; 15] = [
         danger: "Gives off hydrogen fluoride and other fluorine compounds; breathing the fumes \
                  causes polymer fume fever.",
         note: "The University of Michigan's list permits thin sheet with good ventilation. The \
-               other sources say not to.",
+               other sources that rule on it say not to.",
         sources: &[
             "xtool-plastics",
             "thunder",
@@ -342,7 +347,15 @@ pub const DO_NOT_LASER: [DoNotLaser; 15] = [
     DoNotLaser {
         id: "fibreglass",
         name: "Fibreglass",
-        names: &["fiberglass", "fibreglass", "glass fibre", "glass fiber"],
+        names: &[
+            "fiberglass",
+            "fibreglass",
+            "glass fibre",
+            "glass fiber",
+            "gfrp",
+            "fr 4",
+            "g 10",
+        ],
         danger: "The resin that binds it burns into hazardous fumes, and the glass itself does \
                  not cut.",
         note: "Thunder Laser says thin sheet can be worked with heavy extraction, and that it \
@@ -352,7 +365,7 @@ pub const DO_NOT_LASER: [DoNotLaser; 15] = [
     DoNotLaser {
         id: "carbon-fibre",
         name: "Carbon fibre in resin",
-        names: &["carbon fiber", "carbon fibre"],
+        names: &["carbon fiber", "carbon fibre", "cfrp"],
         danger: "The resin or coating gives off noxious fumes.",
         note: "The University of Michigan's list permits bare carbon fibre with no coating; \
                Thunder Laser calls the coated kind workable with extraction.",
@@ -391,7 +404,7 @@ pub const DO_NOT_LASER: [DoNotLaser; 15] = [
     DoNotLaser {
         id: "chrome-tanned-leather",
         name: "Chrome-tanned leather",
-        names: &["chrome tanned", "chromium tanned"],
+        names: &["chrome tanned", "chromium tanned", "chrome tan"],
         danger: "Tanned with chromium salts. The sources that give a reason name chromium(VI) \
                  in the fumes.",
         note: "Contested. xTool's guides say to avoid it without saying why, and Thunder Laser \
@@ -416,13 +429,82 @@ impl DoNotLaser {
     }
 
     /// Whether `name` is a name for this material: whether it contains one
-    /// of [`DoNotLaser::names`] as a whole word or phrase, whatever its
-    /// capitals and punctuation.
+    /// of [`DoNotLaser::names`] as a whole word or phrase.
+    ///
+    /// Names are compared leniently, because a warning missed costs more
+    /// than one too many:
+    ///
+    /// - capitals, punctuation, accents and full-width letters make no
+    ///   difference ("P.V.C.", "Téflon" and "ＰＶＣ" match);
+    /// - letters and digits written together are taken apart ("PVC3mm",
+    ///   "FR-4" and "FR4" are the same);
+    /// - a plural matches its singular ("vinyls", "milk bottles");
+    /// - a longer name matches written as one word or as several
+    ///   ("polyvinylchloride", "fibre glass", "carbonfiber").
+    ///
+    /// A short name such as "abs" still has to stand as a word of its own:
+    /// "slabs" and "absolute" do not match it. Ethylene-vinyl acetate (EVA
+    /// foam) is not vinyl, and does not match it.
     pub fn matches(&self, name: &str) -> bool {
-        let name = normalized(name);
-        self.names
-            .iter()
-            .any(|term| name.contains(&format!(" {term} ")))
+        Name::new(name).is(self)
+    }
+}
+
+/// Phrases that contain a listed name and are another material altogether.
+/// They are taken out of a name before it is compared.
+const NOT_WHAT_THEY_SOUND_LIKE: [&str; 2] = [" ethylene vinyl acetate ", " vinyl acetate "];
+
+/// The fewest letters a listed name must have to be looked for across the
+/// gaps between words as well as within them.
+const LONG_ENOUGH_TO_RUN_TOGETHER: usize = 8;
+
+/// A material's name, in the forms names are compared in.
+struct Name {
+    /// The words, each between spaces.
+    words: String,
+    /// The same with plurals made singular.
+    singular: String,
+    /// The same with nothing between the words.
+    run_together: String,
+}
+
+impl Name {
+    fn new(name: &str) -> Self {
+        let mut words = normalized(name);
+        for phrase in NOT_WHAT_THEY_SOUND_LIKE {
+            while let Some(at) = words.find(phrase) {
+                words.replace_range(at..at + phrase.len(), " ");
+            }
+        }
+        let mut singular = String::with_capacity(words.len());
+        singular.push(' ');
+        for word in words.split_whitespace() {
+            let one = match word.strip_suffix('s') {
+                Some(stem) if stem.chars().count() >= 3 && !stem.ends_with('s') => stem,
+                _ => word,
+            };
+            singular.push_str(one);
+            singular.push(' ');
+        }
+        let run_together = words.split_whitespace().collect();
+        Self {
+            words,
+            singular,
+            run_together,
+        }
+    }
+
+    fn is(&self, entry: &DoNotLaser) -> bool {
+        entry.names.iter().any(|term| {
+            // A listed name goes through the same folding as the name it
+            // is compared with.
+            let term = normalized(term);
+            let joined: String = term.split_whitespace().collect();
+            self.words.contains(&term)
+                || self.singular.contains(&term)
+                || (joined.chars().count() >= LONG_ENOUGH_TO_RUN_TOGETHER
+                    && self.run_together.contains(&joined))
+        })
     }
 }
 
@@ -435,27 +517,79 @@ pub fn source(id: &str) -> Option<&'static Source> {
 /// order; none if it matches nothing. Matching nothing does not make a
 /// material safe: see the [module documentation](self).
 pub fn check(name: &str) -> Vec<&'static DoNotLaser> {
-    DO_NOT_LASER
-        .iter()
-        .filter(|entry| entry.matches(name))
-        .collect()
+    let name = Name::new(name);
+    DO_NOT_LASER.iter().filter(|entry| name.is(entry)).collect()
 }
 
-/// `name` in the form names are compared in: lower case, every run of
-/// anything but letters and digits turned into one space, and a space at
-/// each end, so that a term can be looked for as a whole word.
+/// A letter without its accent, for the accented letters of western
+/// European languages; any other character as it is.
+fn unaccented(character: char) -> char {
+    match character {
+        'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' => 'a',
+        'ç' => 'c',
+        'è' | 'é' | 'ê' | 'ë' => 'e',
+        'ì' | 'í' | 'î' | 'ï' => 'i',
+        'ñ' => 'n',
+        'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ø' => 'o',
+        'ù' | 'ú' | 'û' | 'ü' => 'u',
+        'ý' | 'ÿ' => 'y',
+        other => other,
+    }
+}
+
+/// `name` in the form names are compared in: its words in lower case
+/// without accents, each between single spaces, with a space at each end,
+/// so that a term can be looked for as a whole word. A word ends wherever
+/// something other than a letter or a digit stands, and between a letter
+/// and a digit. Single letters in a row are one word: "P.V.C." and "p v c"
+/// are "pvc".
 fn normalized(name: &str) -> String {
+    #[derive(PartialEq, Clone, Copy)]
+    enum Kind {
+        Letter,
+        Digit,
+    }
+    let mut words: Vec<(String, Kind)> = Vec::new();
+    let mut open = false;
+    let folded = name
+        .chars()
+        // Full-width forms are the ASCII characters, moved.
+        .map(|c| match c {
+            '\u{ff01}'..='\u{ff5e}' => char::from_u32(c as u32 - 0xfee0).unwrap_or(c),
+            other => other,
+        })
+        .flat_map(char::to_lowercase)
+        // Combining accents, which lower-casing can leave behind, are no
+        // part of a word and do not end one.
+        .filter(|c| !('\u{300}'..='\u{36f}').contains(c))
+        .map(unaccented);
+    for character in folded {
+        let kind = if character.is_numeric() {
+            Kind::Digit
+        } else if character.is_alphabetic() {
+            Kind::Letter
+        } else {
+            open = false;
+            continue;
+        };
+        match words.last_mut() {
+            Some((word, last)) if open && *last == kind => word.push(character),
+            _ => words.push((character.to_string(), kind)),
+        }
+        open = true;
+    }
     let mut out = String::with_capacity(name.len() + 2);
     out.push(' ');
-    for character in name.chars().flat_map(char::to_lowercase) {
-        if character.is_alphanumeric() {
-            out.push(character);
-        } else if !out.ends_with(' ') {
-            out.push(' ');
+    let mut after_single_letter = false;
+    for (word, kind) in &words {
+        let single_letter = *kind == Kind::Letter && word.chars().count() == 1;
+        if single_letter && after_single_letter {
+            // Joined to the single letter before it.
+            out.pop();
         }
-    }
-    if !out.ends_with(' ') {
+        out.push_str(word);
         out.push(' ');
+        after_single_letter = single_letter;
     }
     out
 }
@@ -477,6 +611,64 @@ mod tests {
 
     fn ids(name: &str) -> Vec<&'static str> {
         check(name).iter().map(|entry| entry.id).collect()
+    }
+
+    /// A warning missed costs more than one too many, so the ways people
+    /// really write a name all match.
+    #[test]
+    fn a_name_matches_however_it_is_written() {
+        for (name, id) in [
+            ("P.V.C.", "pvc"),
+            ("P.V.C", "pvc"),
+            ("p v c", "pvc"),
+            ("PVCs", "pvc"),
+            ("vinyls", "pvc"),
+            ("PVC3mm", "pvc"),
+            ("\u{ff30}\u{ff36}\u{ff23}", "pvc"),
+            ("V\u{130}NYL", "pvc"),
+            ("polyvinylchloride", "pvc"),
+            ("Poly-vinyl chloride", "pvc"),
+            ("T\u{e9}flon", "ptfe"),
+            ("polycarbonates", "polycarbonate"),
+            ("Milk bottles", "hdpe"),
+            ("foam boards", "foam"),
+            ("foamboard", "foam"),
+            ("fibre glass", "fibreglass"),
+            ("fiber glass", "fibreglass"),
+            ("FR-4 board", "fibreglass"),
+            ("FR4", "fibreglass"),
+            ("G10", "fibreglass"),
+            ("carbonfiber", "carbon-fibre"),
+            ("CFRP", "carbon-fibre"),
+            ("chrometanned leather", "chrome-tanned-leather"),
+            ("chrome tan leather", "chrome-tanned-leather"),
+            ("fake leather", "artificial-leather"),
+        ] {
+            assert!(ids(name).contains(&id), "{name:?} gave {:?}", ids(name));
+        }
+    }
+
+    #[test]
+    fn eva_foam_is_not_vinyl() {
+        for name in [
+            "EVA foam (ethylene-vinyl acetate)",
+            "ethylene vinyl acetate",
+            "Vinyl acetate sheet",
+        ] {
+            assert!(check(name).is_empty(), "{name}");
+        }
+        // Vinyl beside it is still vinyl.
+        assert_eq!(ids("vinyl on ethylene-vinyl acetate"), ["pvc"]);
+    }
+
+    #[test]
+    fn names_are_put_into_one_form() {
+        assert_eq!(normalized("  P.V.C.  pipe, 3mm "), " pvc pipe 3 mm ");
+        assert_eq!(normalized("FR-4"), " fr 4 ");
+        assert_eq!(normalized("fr4"), " fr 4 ");
+        assert_eq!(normalized("Grade A PVC"), " grade a pvc ");
+        assert_eq!(normalized("..."), " ");
+        assert_eq!(normalized(""), " ");
     }
 
     #[test]
@@ -504,6 +696,10 @@ mod tests {
         assert_eq!(ids("Acrylonitrile-Butadiene-Styrene"), ["abs"]);
         // The letters inside another word are not the material.
         for innocent in ["Cabs", "absolute black granite", "Labs", "slabs of slate"] {
+            assert!(check(innocent).is_empty(), "{innocent}");
+        }
+        // Nor is a plural of something else.
+        for innocent in ["slabs", "glass", "brass tags", "moss", "canvas"] {
             assert!(check(innocent).is_empty(), "{innocent}");
         }
         assert_eq!(ids("LEXAN (polycarbonate)"), ["polycarbonate"]);
@@ -716,8 +912,17 @@ mod tests {
             let section = DOCUMENT
                 .split(&format!("### {}\n", entry.name))
                 .nth(1)
+                // To the next entry, or for the last one to the next
+                // part of the document.
                 .and_then(|rest| rest.split("\n### ").next())
+                .and_then(|rest| rest.split("\n## ").next())
                 .unwrap_or("");
+            assert!(!section.is_empty(), "{}", entry.name);
+            assert!(
+                !section.contains("## Sources"),
+                "the section for {} runs into the list of sources",
+                entry.name
+            );
             for id in entry.sources {
                 assert!(
                     section.contains(&format!("`{id}`")),

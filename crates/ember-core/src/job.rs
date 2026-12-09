@@ -622,7 +622,7 @@ mod tests {
         assert!(
             error.problems()[0]
                 .message
-                .ends_with("the nearest is 0.05988 mm (167 lines/cm)"),
+                .ends_with("the nearest is 167 lines per cm, which is 0.059880239520958084 mm"),
             "{error}"
         );
 

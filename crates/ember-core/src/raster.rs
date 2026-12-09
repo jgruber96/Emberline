@@ -444,8 +444,9 @@ impl Picture {
     }
 
     /// The luminance of the picture laid over a plain background of
-    /// luminance `background` (0 black to 1 white, clamped), mixed in
-    /// linear light: `alpha * picture + (1 - alpha) * background`.
+    /// luminance `background` (0 black to 1 white, clamped; a background
+    /// that is not a number counts as black), mixed in linear light:
+    /// `alpha * picture + (1 - alpha) * background`.
     ///
     /// For engraving, the background that makes a clear pixel mean "leave
     /// the material alone" is the luminance of the untouched material:
@@ -454,7 +455,12 @@ impl Picture {
     pub fn luminance_over(&self, background: f64) -> LinearImage {
         let mut luminance = self.luminance();
         if let Some(alpha) = self.alpha() {
-            let background = background.clamp(0.0, 1.0) as f32;
+            // `clamp` passes a NaN on, into every pixel.
+            let background = if background.is_nan() {
+                0.0
+            } else {
+                background.clamp(0.0, 1.0) as f32
+            };
             for (value, &alpha) in luminance.as_mut_slice().iter_mut().zip(alpha.as_slice()) {
                 *value = alpha * *value + (1.0 - alpha) * background;
             }
@@ -795,6 +801,23 @@ mod tests {
                 "{burn}"
             );
         }
+    }
+
+    #[test]
+    fn a_background_that_is_not_a_number_counts_as_black() {
+        let picture = Picture::GrayAlpha8(
+            Raster::from_vec(3, 1, vec![[255, 255], [255, 0], [128, 128]]).unwrap(),
+        );
+        let over = picture.luminance_over(f64::NAN);
+        assert_eq!(over.as_slice(), picture.luminance_over(0.0).as_slice());
+        assert!(over.as_slice().iter().all(|value| value.is_finite()));
+        assert_eq!(over[(0, 0)], 1.0);
+        assert_eq!(over[(1, 0)], 0.0);
+        // Out of range is clamped.
+        assert_eq!(
+            picture.luminance_over(f64::INFINITY).as_slice(),
+            picture.luminance_over(1.0).as_slice()
+        );
     }
 
     #[test]

@@ -40,6 +40,17 @@ offcut matches nothing.
   kinds: the sources' own names for the material, trade names that a source
   gives, and ordinary synonyms and spellings added so that a name is caught
   however it is written. The third kind is marked.
+- **How a name is compared.** As whole words, leniently: capitals,
+  punctuation, accents and full-width letters make no difference ("P.V.C."
+  is PVC); letters and digits written together are taken apart ("FR4" is
+  "FR-4"); a plural matches its singular; and a name of eight letters or
+  more matches written as one word or as several ("fibre glass"). A short
+  name such as `abs` has to stand as a word of its own. Ethylene-vinyl
+  acetate (EVA foam) contains no chlorine and is taken out of a name before
+  `vinyl` is looked for.
+- **It errs towards warning.** "PVC-free", "non-chlorinated" and a glass
+  milk bottle all match. A warning too many is read and dismissed; one too
+  few is not noticed.
 
 ## The list
 
@@ -90,7 +101,7 @@ unsuitable but names a different acid for it.
 
 Matched by `artificial leather`, `faux leather`, `synthetic leather`,
 `pleather` (the sources' names), and `imitation leather`, `leatherette`,
-`vegan leather`, `pu leather` (synonyms).
+`vegan leather`, `pu leather`, `fake leather` (synonyms).
 
 Much of it is PVC on a fabric backing, and gives off the same corrosive gas
 as any other PVC.
@@ -240,7 +251,9 @@ cited for this entry.
 ### Fibreglass
 
 Matched by `fiberglass`, `fibreglass` (the sources' names), and
-`glass fibre`, `glass fiber` (synonyms).
+`glass fibre`, `glass fiber` (synonyms), and `gfrp`, `fr 4`, `g 10` (FR-4 and G10), which are
+the usual names of glass fibre in epoxy as sheet and circuit board
+(synonyms; no source read gives them).
 
 The resin that binds it burns into hazardous fumes, and the glass itself
 does not cut.
@@ -254,7 +267,8 @@ does not cut.
 
 ### Carbon fibre in resin
 
-Matched by `carbon fiber`, `carbon fibre` (the sources' names).
+Matched by `carbon fiber`, `carbon fibre` (the sources' names) and `cfrp`
+(a synonym).
 
 The resin or coating gives off noxious fumes.
 
@@ -305,7 +319,8 @@ fever.
 
 ### Chrome-tanned leather
 
-Matched by `chrome tanned` (the sources' name) and `chromium tanned`.
+Matched by `chrome tanned` (the sources' name) and `chromium tanned`,
+`chrome tan`.
 
 Tanned with chromium salts. The sources that give a reason name
 chromium(VI) in the fumes.
