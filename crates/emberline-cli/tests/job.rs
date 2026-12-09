@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{TempFile, run, stderr, stdout};
+use common::{TempDir, TempFile, run, stderr, stdout};
 use ember_core::geometry::Size;
 use ember_core::id::ModuleId;
 use ember_core::job::Job;
@@ -16,6 +16,31 @@ fn example_prints_a_job_document_that_is_valid() {
     let job = Job::from_json(&stdout(&output)).unwrap();
     assert_eq!(job, Job::example());
     job.validate(&MachineProfile::default()).unwrap();
+}
+
+#[test]
+fn the_example_can_be_written_to_a_file() {
+    let scratch = TempDir::new("job-example");
+    let path = scratch.file("jobs/coaster.json");
+    let output = run(&["job", "example", "--output", &path]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        stdout(&output).ends_with("coaster.json: emberline.job\n"),
+        "{}",
+        stdout(&output)
+    );
+    assert!(stdout(&output).starts_with("wrote "), "{}", stdout(&output));
+    // The file is the document that is otherwise printed, and checks clean.
+    let printed = run(&["job", "example"]);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), stdout(&printed));
+    let checked = run(&["job", "check", &path]);
+    assert_eq!(checked.status.code(), Some(0), "{}", stderr(&checked));
+
+    // With --json, what was written is reported as JSON.
+    let output = run(&["job", "example", "-o", &path, "--json"]);
+    let report: serde_json::Value = serde_json::from_str(&stdout(&output)).unwrap();
+    assert_eq!(report["wrote"][0]["kind"], "document");
+    assert_eq!(report["wrote"][0]["format"], "emberline.job");
 }
 
 #[test]

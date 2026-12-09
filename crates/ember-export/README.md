@@ -96,6 +96,16 @@ and resolution."
   within a third of a grey level, on average, of the fixtures' own pictures
   of the same artwork, holes and nested shapes included.
 
+## Calibration artwork
+
+`calibration::square`, `layer_swatches` and `raster_square` make the test
+files the brief asks for, to settle on the owner's own copy of Studio what
+its documentation leaves open: whether an SVG lands at its size (the 100 mm
+square of section 4.7), whether a multi-colour SVG is split into layers by
+colour (open question 3), and whether a PNG lands at the size its recorded
+resolution says (open question 7). `emberline-cli export calibration` writes
+them.
+
 ## Saving
 
 `save(path, bytes)` writes a file whole or not at all: to a temporary file

@@ -1,11 +1,12 @@
 //! The subcommands, one file each.
 //!
-//! Every file exposes an `Args` type for clap and a `run` function. The six
+//! Every file exposes an `Args` type for clap and a `run` function. Five
 //! engine subcommands are stubs until their crates are built; each stub's
 //! header says which workstream replaces it, and PLAN.md lists them all.
 
 pub mod export;
 pub mod geom;
+pub mod import;
 pub mod job;
 pub mod materials;
 pub mod photo;

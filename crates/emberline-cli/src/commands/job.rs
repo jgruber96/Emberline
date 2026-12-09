@@ -9,11 +9,11 @@ use serde::Serialize;
 use ember_core::error::Result;
 use ember_core::geometry::{PixelSize, Size};
 use ember_core::job::{Job, JobLayer, Operation};
-use ember_core::json;
 use ember_core::machine::MachineProfile;
 use ember_core::settings::LaserSettings;
 
 use crate::context::{Context, print_json};
+use crate::io;
 
 /// The arguments of `job`.
 #[derive(Debug, clap::Args)]
@@ -25,7 +25,11 @@ pub struct Args {
 #[derive(Debug, clap::Subcommand)]
 enum Action {
     /// Print an example job document, as a starting point for writing one
-    Example,
+    Example {
+        /// Write the document to this file instead of printing it
+        #[arg(short, long, value_name = "FILE")]
+        output: Option<PathBuf>,
+    },
     /// Check a job file against the machine profile
     ///
     /// Reports every problem found. For a valid job, shows what it describes
@@ -39,14 +43,20 @@ enum Action {
 /// Runs `job`.
 pub fn run(args: &Args, context: &Context) -> Result<()> {
     match &args.action {
-        Action::Example => {
+        Action::Example { output: None } => {
             // A document, whether or not --json was given: it is meant to be
             // saved to a file.
             print!("{}", Job::example().to_json()?);
             Ok(())
         }
+        Action::Example {
+            output: Some(output),
+        } => {
+            let written = io::write_document(output, &Job::example())?;
+            io::report(&[written], context)
+        }
         Action::Check { file } => {
-            let job: Job = json::read_file(file)?;
+            let job: Job = io::read_document(file)?;
             job.validate(&context.profile)?;
             let report = Report::new(&job, &context.profile)?;
             if context.json {

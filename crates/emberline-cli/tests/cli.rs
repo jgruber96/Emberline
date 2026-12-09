@@ -15,6 +15,7 @@ fn help_names_the_product_and_lists_every_subcommand() {
         "{help}"
     );
     for subcommand in [
+        "import",
         "trace",
         "photo",
         "geom",

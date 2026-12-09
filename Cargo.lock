@@ -899,6 +899,7 @@ dependencies = [
  "ember-export",
  "ember-fixtures",
  "ember-geom",
+ "ember-import",
  "ember-photo",
  "ember-sim",
  "ember-text",

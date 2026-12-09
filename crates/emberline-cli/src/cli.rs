@@ -29,6 +29,8 @@ pub struct Cli {
 /// The subcommands: one per engine crate, and three for the shared types.
 #[derive(Debug, Subcommand)]
 pub enum Command {
+    /// Read a picture file (PNG or JPEG) and say what it is
+    Import(commands::import::Args),
     /// Raster to clean vector: outline, centreline and multi-tone tracing
     Trace(commands::trace::Args),
     /// Photo to laser dots: tone, machine-grid resample, dither or grayscale
@@ -39,7 +41,7 @@ pub enum Command {
     Text(commands::text::Args),
     /// Burn preview, calibration cards and the logbook
     Sim(commands::sim::Args),
-    /// Write SVG, PNG and the job sheet
+    /// Check a file made for xTool Studio, or write calibration files
     Export(commands::export::Args),
     /// Show or check a machine profile
     Profile(commands::profile::Args),
@@ -94,7 +96,7 @@ mod tests {
             .get_subcommands()
             .map(clap::Command::get_name)
             .collect();
-        for expected in ["trace", "photo", "geom", "text", "sim", "export"] {
+        for expected in ["import", "trace", "photo", "geom", "text", "sim", "export"] {
             assert!(
                 names.contains(&expected),
                 "no `{expected}` subcommand in {names:?}"

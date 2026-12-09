@@ -11,6 +11,9 @@
 //! `tests/`. A workstream fills in its subcommand by editing those two files
 //! and nothing else here.
 //!
+//! Files are read and written in one place, [`io`], which every subcommand
+//! uses and none goes round.
+//!
 //! # Conventions
 //!
 //! - Results go to standard output, messages and errors to standard error.
@@ -25,6 +28,7 @@ mod cli;
 mod commands;
 mod context;
 mod exit;
+mod io;
 
 use std::process::ExitCode;
 
@@ -37,6 +41,7 @@ use ember_core::error::{Error, Result};
 fn run(cli: &Cli) -> Result<()> {
     let context = Context::from_cli(cli)?;
     match &cli.command {
+        Command::Import(args) => commands::import::run(args, &context),
         Command::Trace(args) => commands::trace::run(args, &context),
         Command::Photo(args) => commands::photo::run(args, &context),
         Command::Geom(args) => commands::geom::run(args, &context),

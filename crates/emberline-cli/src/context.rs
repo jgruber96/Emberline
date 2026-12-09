@@ -1,5 +1,5 @@
 //! What every subcommand is given: the machine profile in use and how to
-//! print.
+//! print. Reading and writing files is [`crate::io`].
 
 use serde::Serialize;
 
@@ -30,6 +30,14 @@ impl Context {
             profile,
             json: cli.json,
         })
+    }
+
+    /// Tells the person something they should know that is not the result
+    /// and not an error: a line on standard error beginning `note:`. It is
+    /// said whether or not `--json` was given, since standard output is
+    /// then left for the result alone.
+    pub fn note(&self, message: &str) {
+        eprintln!("note: {message}");
     }
 }
 

@@ -10,16 +10,19 @@ emberline-cli [--profile <FILE>] [--json] <COMMAND>
 
 | Command | What it does | State |
 |---|---|---|
+| `import <FILE>` | read a picture (PNG or JPEG) and say what it is; `--output` writes it as a PNG, upright | works |
 | `trace` | raster to clean vector | stub until workstream 1 |
 | `photo` | photo to laser dots | stub until workstream 2 |
 | `geom` | object geometry and fit checks | stub until workstream 3 |
 | `text` | names and text as outlines | stub until workstream 4 |
 | `sim` | burn preview, calibration cards, logbook | stub until workstream 5 |
-| `export` | SVG, PNG and the job sheet | stub until Phase 2 |
+| `export check <FILE>` | hold an SVG or PNG made for xTool Studio to the export contract and say what is in it | works |
+| `export calibration -o <FOLDER>` | write the files that show how Studio imports: a square of known size as SVG and PNG, and a swatch in each layer colour | works |
+| `export` of a whole job, and the job sheet | | Phase 2 |
 | `profile show` | the machine profile in use | works |
 | `profile check <FILE>` | is this profile file valid? | works |
 | `materials` | the built-in materials | works |
-| `job example` | an example job document | works |
+| `job example` | an example job document; `--output` writes it to a file | works |
 | `job check <FILE>` | check a job against the machine; show its pixel grid | works |
 
 ## Conventions
@@ -27,26 +30,62 @@ emberline-cli [--profile <FILE>] [--json] <COMMAND>
 - Results go to standard output; messages and errors go to standard error.
 - `--json` prints the result as JSON, and errors as JSON too
   (`{ "kind", "message", "problems" }`).
+- Something a person should know that is neither the result nor an error is
+  a line on standard error beginning `note:` (`Context::note`), with or
+  without `--json`.
 - `--profile <FILE>` uses a machine profile other than the built-in xTool S1.
   `profile show --json > my-machine.json` makes a file to start from.
 - Exit status: 0 success; 1 failure (a file could not be opened, or is not
   the kind of file expected); 2 invalid input (a bad argument, or a file of
   the right kind with a missing or unknown key or a value out of range); 3
   not implemented yet.
+- A command that writes files reports each in one line, `wrote <path>:
+  <what it is>`, or as a `wrote` list under `--json` (`io::report`).
 - A stub takes its first argument that is not a shared option, and
   everything after it, as its own. So until a subcommand is built, `--json`
   and `--profile` go before it or directly after it.
+
+## Files are read and written in one place
+
+`src/io.rs`. Every subcommand reads its inputs and writes its outputs through
+it, and none has a reader or a writer of its own:
+
+| To read | Call |
+|---|---|
+| a photo, drawing or logo (PNG, JPEG) | `io::read_picture` |
+| vector artwork that Emberline wrote (SVG) | `io::read_art` |
+| a raster for the laser that Emberline wrote (PNG) | `io::read_burn` |
+| either of those two, whichever the file is | `io::read_export` |
+| a job, a profile or any other document (JSON) | `io::read_document` |
+
+| To write | Call |
+|---|---|
+| vector artwork, as SVG | `io::write_art` |
+| a raster for the laser, as PNG | `io::write_burn` |
+| a preview or any other picture, as PNG | `io::write_picture` |
+| a document, as JSON | `io::write_document` |
+
+`io::keep_apart(input, output)` refuses to write a result over its own input;
+call it before the work. `io::report` prints what was written.
+
+That is how a photo is upright and its colour profile noticed whoever reads
+it, an SVG has millimetres on its root and one colour per layer whoever
+writes it, and a file is written whole or not at all. If `io.rs` lacks
+something, it lacks it for every subcommand: stop and describe what, instead
+of working round it.
 
 ## Layout
 
 ```
 src/main.rs               parse, run, report, exit
 src/cli.rs                the shared options and the list of subcommands
-src/context.rs            the shared options, resolved
+src/context.rs            the shared options, resolved; notes
+src/io.rs                 reading and writing files, for every subcommand
 src/exit.rs               exit statuses
 src/commands/<name>.rs    one subcommand: its `Args` and its `run`
 tests/<name>.rs           that subcommand's tests, run against the real binary
-tests/common/mod.rs       helpers for those tests
+tests/common/mod.rs       helpers for those tests: run the binary, scratch
+                          files and folders, the path of a fixture
 ```
 
 ## Filling in a stub
@@ -56,8 +95,12 @@ nothing else here:
 
 1. `src/commands/<name>.rs`: replace `Args` with the real arguments and `run`
    with the real work. `run` gets the resolved `Context` (the machine profile
-   and whether to print JSON) and returns `ember_core::Result<()>`.
+   and whether to print JSON) and returns `ember_core::Result<()>`. Read and
+   write files with `crate::io`. `src/commands/import.rs` is a small
+   subcommand to copy from.
 2. `tests/<name>.rs`: replace the stub tests with tests of the real command.
 
 The engine crate is already a dependency, and `ember-fixtures` a
-dev-dependency.
+dev-dependency: a test makes its input files from the fixtures (a PNG with
+`ember_export::png::write_picture`, a JPEG with `ember_fixtures::jpeg`) in a
+`common::TempDir`.
