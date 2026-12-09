@@ -55,15 +55,61 @@ impl fmt::Display for XmlError {
     }
 }
 
+/// How deep elements may be nested. A file Emberline wrote is two deep; the
+/// limit is there so that a file made of nothing but opening tags is
+/// refused, where it would otherwise run the program out of stack.
+const MAX_DEPTH: usize = 32;
+
+/// How many attributes one element may have. Emberline writes five; the
+/// limit keeps the check for one given twice from taking a time that grows
+/// with the square of their number.
+const MAX_ATTRIBUTES: usize = 64;
+
 /// Parses a whole document and returns its root element.
 pub(crate) fn parse(text: &str) -> Result<Element, XmlError> {
-    let mut reader = Reader { text, at: 0 };
+    let mut reader = Reader {
+        text,
+        at: 0,
+        depth: 0,
+    };
+    // A character XML cannot carry is refused wherever it stands: in a
+    // name, a value, a comment or between elements.
+    if let Some((offset, character)) = text.char_indices().find(|&(_, c)| !is_xml_character(c)) {
+        return Err(reader.error_at(
+            offset,
+            format!(
+                "the character U+{:04X} is not allowed in XML",
+                character as u32
+            ),
+        ));
+    }
     // A byte-order mark is allowed before everything else.
     if reader.rest().starts_with('\u{FEFF}') {
         reader.at += '\u{FEFF}'.len_utf8();
     }
     if reader.rest().starts_with("<?xml") {
-        reader.skip_until("?>", "the XML declaration is not closed")?;
+        let declared_at = reader.at;
+        let declaration = reader.skip_until("?>", "the XML declaration is not closed")?;
+        let said = |name: &str| {
+            let rest = &declaration[declaration.find(name)? + name.len()..];
+            let rest = rest.trim_start().strip_prefix('=')?.trim_start();
+            let quote = rest.chars().next().filter(|c| matches!(c, '"' | '\''))?;
+            rest[1..].split(quote).next()
+        };
+        if !matches!(said("version"), Some("1.0" | "1.1")) {
+            return Err(reader.error_at(
+                declared_at,
+                "the XML declaration gives no version that is read",
+            ));
+        }
+        if let Some(encoding) = said("encoding")
+            && !encoding.eq_ignore_ascii_case("utf-8")
+        {
+            return Err(reader.error_at(
+                declared_at,
+                format!("the XML declaration says the file is {encoding}, and only UTF-8 is read"),
+            ));
+        }
     }
     reader.skip_between_elements()?;
     if reader.at_end() {
@@ -81,6 +127,8 @@ struct Reader<'a> {
     text: &'a str,
     /// The byte offset of the next character to read.
     at: usize,
+    /// How many elements are open.
+    depth: usize,
 }
 
 impl<'a> Reader<'a> {
@@ -155,8 +203,7 @@ impl<'a> Reader<'a> {
             if self.rest().starts_with("<!--") {
                 self.comment()?;
             } else if self.rest().starts_with("<?") {
-                self.at += 2;
-                self.skip_until("?>", "a processing instruction is not closed")?;
+                self.instruction()?;
             } else if self.rest().starts_with("<!DOCTYPE") {
                 return Err(self.error("a document type declaration is not allowed here"));
             } else {
@@ -172,6 +219,22 @@ impl<'a> Reader<'a> {
         // The specification forbids two hyphens inside a comment.
         if body.contains("--") || body.ends_with('-') {
             return Err(self.error_at(start, "a comment contains two hyphens in a row"));
+        }
+        Ok(())
+    }
+
+    /// Passes over a processing instruction. One named `xml` is the XML
+    /// declaration, which belongs at the very start and nowhere else.
+    fn instruction(&mut self) -> Result<(), XmlError> {
+        let start = self.at;
+        self.at += 2;
+        let body = self.skip_until("?>", "a processing instruction is not closed")?;
+        let target = body
+            .split(|c: char| c.is_ascii_whitespace())
+            .next()
+            .unwrap_or("");
+        if target.eq_ignore_ascii_case("xml") {
+            return Err(self.error_at(start, "an XML declaration may only begin the file"));
         }
         Ok(())
     }
@@ -195,6 +258,16 @@ impl<'a> Reader<'a> {
 
     /// Reads one element, from its `<` to the end of its closing tag.
     fn element(&mut self) -> Result<Element, XmlError> {
+        if self.depth >= MAX_DEPTH {
+            return Err(self.error(format!("elements are nested more than {MAX_DEPTH} deep")));
+        }
+        self.depth += 1;
+        let element = self.element_within();
+        self.depth -= 1;
+        element
+    }
+
+    fn element_within(&mut self) -> Result<Element, XmlError> {
         let opened_at = self.at;
         if !self.eat("<") {
             return Err(self.error("an element is expected here"));
@@ -221,6 +294,12 @@ impl<'a> Reader<'a> {
                 return Err(self.error("white space is needed before an attribute"));
             }
             let attribute_at = self.at;
+            if attributes.len() >= MAX_ATTRIBUTES {
+                return Err(self.error_at(
+                    attribute_at,
+                    format!("<{name}> has more than {MAX_ATTRIBUTES} attributes"),
+                ));
+            }
             let attribute = self.name()?;
             self.skip_white_space();
             if !self.eat("=") {
@@ -271,8 +350,7 @@ impl<'a> Reader<'a> {
             } else if self.rest().starts_with("<!") {
                 return Err(self.error("a declaration is not allowed inside an element"));
             } else if self.rest().starts_with("<?") {
-                self.at += 2;
-                self.skip_until("?>", "a processing instruction is not closed")?;
+                self.instruction()?;
             } else if self.rest().starts_with('<') {
                 children.push(self.element()?);
             } else {
@@ -307,7 +385,9 @@ impl<'a> Reader<'a> {
         }
         // The specification has a literal tab or line break in an attribute
         // read as a space; one written as a character reference is kept.
+        // A line break written as two characters is one line break.
         let normalized: String = raw
+            .replace("\r\n", "\n")
             .chars()
             .map(|c| {
                 if matches!(c, '\t' | '\n' | '\r') {
@@ -342,10 +422,26 @@ impl<'a> Reader<'a> {
                 "quot" => '"',
                 "apos" => '\'',
                 _ => {
+                    // Digits and nothing else: the standard parsers would
+                    // take a sign.
+                    let digits = |text: &str, hex: bool| {
+                        !text.is_empty()
+                            && text.bytes().all(|b| {
+                                if hex {
+                                    b.is_ascii_hexdigit()
+                                } else {
+                                    b.is_ascii_digit()
+                                }
+                            })
+                    };
                     let code = if let Some(hex) = entity.strip_prefix("#x") {
-                        u32::from_str_radix(hex, 16).ok()
+                        digits(hex, true)
+                            .then(|| u32::from_str_radix(hex, 16).ok())
+                            .flatten()
                     } else if let Some(decimal) = entity.strip_prefix('#') {
-                        decimal.parse::<u32>().ok()
+                        digits(decimal, false)
+                            .then(|| decimal.parse::<u32>().ok())
+                            .flatten()
                     } else {
                         return Err(
                             self.error_at(at, format!("the entity &{entity}; is not known"))
@@ -564,6 +660,52 @@ mod tests {
             message("<a>&bogus;</a>"),
             "the entity &bogus; is not known at line 1 column 4"
         );
+    }
+
+    #[test]
+    fn what_the_specification_forbids_is_refused() {
+        // Characters XML cannot carry, written as themselves.
+        assert_eq!(
+            message("<a b=\"x\u{1}y\"/>"),
+            "the character U+0001 is not allowed in XML at line 1 column 8"
+        );
+        assert!(message("<!-- \u{0} --><a/>").starts_with("the character U+0000"));
+        assert!(message("<a>\u{fffe}</a>").starts_with("the character U+FFFE"));
+        // A sign in a character reference.
+        assert!(message("<a b=\"&#x+41;\"/>").contains("&#x+41;"));
+        assert!(message("<a b=\"&#+66;\"/>").contains("&#+66;"));
+        assert!(message("<a b=\"&#;\"/>").contains("&#;"));
+        // A declaration anywhere but first, or one this reader cannot honour.
+        assert_eq!(
+            message("<a><?xml version=\"1.0\"?></a>"),
+            "an XML declaration may only begin the file at line 1 column 4"
+        );
+        assert!(message("<?xml version=\"9.9\"?><a/>").contains("gives no version"));
+        assert!(
+            message("<?xml version=\"1.0\" encoding=\"UTF-16\"?><a/>")
+                .contains("only UTF-8 is read")
+        );
+        parse("<?xml version='1.0' encoding='utf-8'?><a/>").unwrap();
+        // A line break written as two characters is one space, not two.
+        let root = parse("<a b=\"x\r\ny\"/>").unwrap();
+        assert_eq!(root.attribute("b"), Some("x y"));
+    }
+
+    #[test]
+    fn nesting_and_attributes_have_limits() {
+        let nested = |depth: usize| format!("{}{}", "<a>".repeat(depth), "</a>".repeat(depth));
+        parse(&nested(MAX_DEPTH)).unwrap();
+        assert!(
+            message(&nested(MAX_DEPTH + 1)).starts_with("elements are nested more than 32 deep")
+        );
+        // Far past what the stack would bear without the limit.
+        assert!(message(&nested(200_000)).starts_with("elements are nested"));
+        let with = |count: usize| {
+            let attributes: String = (0..count).map(|n| format!(" a{n}=\"\"")).collect();
+            format!("<a{attributes}/>")
+        };
+        parse(&with(MAX_ATTRIBUTES)).unwrap();
+        assert!(message(&with(MAX_ATTRIBUTES + 1)).contains("more than 64 attributes"));
     }
 
     #[test]

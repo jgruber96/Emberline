@@ -131,12 +131,22 @@ pub fn layer_swatches(operation: Operation) -> Result<VectorArt> {
 /// lines. Engraved pixel for pixel, the patches come out as even fine lines;
 /// resampled, they show bands.
 pub fn raster_square(side: Mm, pitch: LineInterval) -> Result<BurnRaster> {
+    /// A metre at the finest interval: far past the bed, and a raster that
+    /// still fits in memory (a byte a pixel, under a gibibyte).
+    const MAX_LINES: u32 = 30_000;
     let pixels = pitch.pixel_count(side)?;
     if pixels < 40 {
         return Err(Error::invalid(
             "calibration raster",
             "side",
             format!("{side} is only {pixels} lines at {pitch}; the pattern needs at least 40"),
+        ));
+    }
+    if pixels > MAX_LINES {
+        return Err(Error::invalid(
+            "calibration raster",
+            "side",
+            format!("{side} is {pixels} lines at {pitch}; the most that is made is {MAX_LINES}"),
         ));
     }
     let lines = |mm: f64| ((mm / pitch.mm()).round() as u32).max(1);
@@ -262,10 +272,25 @@ mod tests {
 
     #[test]
     fn the_raster_square_works_at_every_offered_interval() {
-        for lines_per_cm in [10, 50, 125, 300] {
+        // A square too large to make is refused, not attempted.
+        let error = raster_square(Mm::new(1e6), LineInterval::offered(300).unwrap()).unwrap_err();
+        assert!(
+            error.to_string().contains("the most that is made is 30000"),
+            "{error}"
+        );
+
+        for lines_per_cm in LineInterval::OFFERED_LINES_PER_CM {
             let pitch = LineInterval::offered(lines_per_cm).unwrap();
-            let raster = raster_square(Mm::new(100.0), pitch).unwrap();
-            assert_eq!(raster.size().width, lines_per_cm * 10);
+            // A hundred lines across for most, to keep the test quick; the
+            // full 100 mm at four intervals across the range.
+            let full = [10, 50, 125, 300].contains(&lines_per_cm);
+            let (side, across) = if full {
+                (100.0, lines_per_cm * 10)
+            } else {
+                (1000.0 / f64::from(lines_per_cm), 100)
+            };
+            let raster = raster_square(Mm::new(side), pitch).unwrap();
+            assert_eq!(raster.size().width, across, "{lines_per_cm} lines per cm");
             let BurnPixels::Dithered(image) = &raster.pixels else {
                 panic!("the calibration raster is dithered");
             };

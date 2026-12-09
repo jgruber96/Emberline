@@ -51,6 +51,10 @@ use ember_core::units::LineInterval;
 /// finest interval is a seventh of that.
 const MAX_DECODED_BYTES: u64 = 1 << 30;
 
+/// The most that the compression in a PNG can shrink data, as a ratio: the
+/// format's limit is 1032 to 1.
+const MAX_COMPRESSION: u64 = 1032;
+
 /// What the file is called in an error.
 const WHAT: &str = "PNG";
 
@@ -217,6 +221,8 @@ struct Decoded {
     depth: png::BitDepth,
     /// Bytes in one row of `data`.
     row_bytes: usize,
+    /// Whether the file has a transparency chunk.
+    has_transparency: bool,
     data: Vec<u8>,
 }
 
@@ -232,16 +238,29 @@ fn decode(bytes: &[u8]) -> Result<Decoded> {
     decoder.set_ignore_text_chunk(true);
     let mut reader = decoder.read_info().map_err(failed)?;
 
+    // The limit is on pixels as well as on bytes: a 1-bit picture is read
+    // back as a byte a pixel, eight times what it takes packed.
+    let too_large = |info: &png::Info| {
+        refuse(format!(
+            "it is {} x {} pixels, more than is read back",
+            info.width, info.height
+        ))
+    };
+    if u64::from(reader.info().width) * u64::from(reader.info().height) > MAX_DECODED_BYTES {
+        return Err(too_large(reader.info()));
+    }
     let size = reader
         .output_buffer_size()
         .filter(|&size| size as u64 <= MAX_DECODED_BYTES)
-        .ok_or_else(|| {
-            let info = reader.info();
-            refuse(format!(
-                "it is {} x {} pixels, more than is read back",
-                info.width, info.height
-            ))
-        })?;
+        .ok_or_else(|| too_large(reader.info()))?;
+    // Compression cannot shrink data to less than about a thousandth of its
+    // size, so a file much shorter than that for the picture it claims is
+    // cut short or made up. Refused before memory is taken for it.
+    if size as u64 > (bytes.len() as u64).saturating_mul(MAX_COMPRESSION) {
+        return Err(refuse(
+            "it is far too short for the size of picture it says it holds",
+        ));
+    }
     let mut data = Vec::new();
     data.try_reserve_exact(size)
         .map_err(|_| refuse("there is not enough memory to read it"))?;
@@ -280,6 +299,7 @@ fn decode(bytes: &[u8]) -> Result<Decoded> {
         color: frame.color_type,
         depth: frame.bit_depth,
         row_bytes: frame.line_size,
+        has_transparency: info.trns.is_some(),
         data,
     })
 }
@@ -321,6 +341,11 @@ pub fn read_burn(bytes: &[u8]) -> Result<BurnRaster> {
             "it is {}-bit {}, and a raster for the laser is 1-bit or 8-bit grey",
             info.bit_depth, info.layout
         )));
+    }
+    if decoded.has_transparency {
+        return Err(not_burn(
+            "it marks a value as transparent, which a raster for the laser never does".to_owned(),
+        ));
     }
     let pitch = match info.pixels_per_metre {
         None => {
@@ -595,6 +620,66 @@ mod tests {
             assert_eq!(independently(&file).3, data, "{}", picture.label());
             // It says it is sRGB, which is what its values are.
             assert!(file.windows(4).any(|window| window == b"sRGB"));
+        }
+    }
+
+    /// A few bytes that claim to be an enormous picture are refused before
+    /// memory is taken for them.
+    #[test]
+    fn a_file_far_too_short_for_what_it_claims_is_refused() {
+        let raster = BurnRaster::grayscale(
+            Raster::new(4, 4, 0u8).unwrap(),
+            LineInterval::offered(125).unwrap(),
+        );
+        let mut file = write_burn(&raster).unwrap();
+        // The header: 8 bytes of signature, 8 of chunk length and name,
+        // then the width and height, with a checksum after 13 bytes.
+        file[16..20].copy_from_slice(&30_000u32.to_be_bytes());
+        file[20..24].copy_from_slice(&30_000u32.to_be_bytes());
+        let mut crc = Crc::new();
+        crc.update(&file[12..29]);
+        file[29..33].copy_from_slice(&crc.finish().to_be_bytes());
+        let (peak_free, error) = (std::time::Instant::now(), inspect(&file).unwrap_err());
+        assert!(peak_free.elapsed() < std::time::Duration::from_secs(1));
+        assert_eq!(error.kind(), ErrorKind::Format);
+        assert!(error.to_string().contains("far too short"), "{error}");
+        // And one larger than is read at all, by its pixels.
+        file[16..20].copy_from_slice(&100_000u32.to_be_bytes());
+        file[20..24].copy_from_slice(&100_000u32.to_be_bytes());
+        let mut crc = Crc::new();
+        crc.update(&file[12..29]);
+        file[29..33].copy_from_slice(&crc.finish().to_be_bytes());
+        assert!(
+            inspect(&file)
+                .unwrap_err()
+                .to_string()
+                .contains("more than is read back")
+        );
+    }
+
+    /// The checksum PNG uses, to edit a header in a test.
+    struct Crc(u32);
+
+    impl Crc {
+        fn new() -> Self {
+            Self(u32::MAX)
+        }
+
+        fn update(&mut self, bytes: &[u8]) {
+            for &byte in bytes {
+                self.0 ^= u32::from(byte);
+                for _ in 0..8 {
+                    self.0 = if self.0 & 1 == 1 {
+                        (self.0 >> 1) ^ 0xEDB8_8320
+                    } else {
+                        self.0 >> 1
+                    };
+                }
+            }
+        }
+
+        fn finish(&self) -> u32 {
+            !self.0
         }
     }
 

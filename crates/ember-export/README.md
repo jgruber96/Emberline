@@ -91,6 +91,13 @@ and resolution."
 - The SVG reader is this crate's own (`src/xml.rs`), written from the XML
   specification rather than to suit the writer, because an XML parser from
   elsewhere is outside the dependencies the brief allows.
+- The readers may be handed any file, so they have limits no file Emberline
+  wrote meets, and refuse what passes them: elements nested 32 deep, 64
+  attributes on one element, 8 layers, 64 MB of SVG; a gibibyte of pixels
+  in a PNG, and a PNG too short for the picture it claims.
+- `svg::read` and `svg::inspect` refuse an attribute that could change how
+  the file is drawn (`transform`, `style`, `fill-rule` and the like), and a
+  path with no data. An `id` or a `data-` attribute is passed over.
 - Checked once outside the repository, on 2026-12-08: .NET's XML parser read
   four fixture SVGs as well-formed, and Microsoft Edge drew three of them to
   within a third of a grey level, on average, of the fixtures' own pictures
@@ -111,7 +118,9 @@ them.
 `save(path, bytes)` writes a file whole or not at all: to a temporary file
 beside the destination, then renamed onto it. A failure part of the way
 leaves the old file or none, never half of one for Studio to open. The
-`*_file` functions above all go through it.
+bytes are handed to the disk before the rename. Saves from several threads
+at once, to one path or to many, do not disturb each other. The `*_file`
+functions above all go through it.
 
 ## Not built yet: the job sheet
 

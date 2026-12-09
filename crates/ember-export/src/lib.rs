@@ -6,7 +6,9 @@ pub mod svg;
 mod xml;
 
 use std::ffi::OsString;
+use std::io::Write as _;
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use ember_core::error::{Error, Result};
 
@@ -17,7 +19,14 @@ use ember_core::error::{Error, Result};
 /// part of the way through leaves either the file that was there before or
 /// none: never half of one, which xTool Studio would open as if it were
 /// whole. An existing file is replaced.
+///
+/// The bytes are handed to the disk before the rename, so that a power cut
+/// just afterwards does not leave an empty file under the final name. The
+/// temporary file is one no other save uses, in this program or another,
+/// and never a file that was already there. Two saves to one path at once
+/// each succeed, and the file ends as one of the two, whole.
 pub fn save(path: impl AsRef<Path>, bytes: &[u8]) -> Result<()> {
+    static SAVES: AtomicU64 = AtomicU64::new(0);
     let path = path.as_ref();
     let Some(name) = path.file_name() else {
         return Err(Error::io(
@@ -32,15 +41,31 @@ pub fn save(path: impl AsRef<Path>, bytes: &[u8]) -> Result<()> {
         std::fs::create_dir_all(folder).map_err(|error| Error::io(folder, error))?;
     }
     // Beside the destination, so that the rename stays on one volume; named
-    // for this process, so that two programs writing at once do not share
-    // it.
-    let mut temporary_name = OsString::from(".");
-    temporary_name.push(name);
-    temporary_name.push(format!(".{}.part", std::process::id()));
-    let temporary = path.with_file_name(temporary_name);
-
-    let written =
-        std::fs::write(&temporary, bytes).and_then(|()| std::fs::rename(&temporary, path));
+    // for this process and this save, so that no two saves share it; and
+    // made only if nothing of that name is there, so that no file of
+    // someone else's is ever written over.
+    let (temporary, mut file) = loop {
+        let mut temporary_name = OsString::from(".");
+        temporary_name.push(name);
+        temporary_name.push(format!(
+            ".{}-{}.part",
+            std::process::id(),
+            SAVES.fetch_add(1, Ordering::Relaxed)
+        ));
+        let temporary = path.with_file_name(temporary_name);
+        match std::fs::File::create_new(&temporary) {
+            Ok(file) => break (temporary, file),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(Error::io(path, error)),
+        }
+    };
+    let written = file
+        .write_all(bytes)
+        .and_then(|()| file.sync_all())
+        .and_then(|()| {
+            drop(file);
+            std::fs::rename(&temporary, path)
+        });
     if let Err(error) = written {
         // Nothing useful can be done if this fails too.
         let _ = std::fs::remove_file(&temporary);
@@ -111,6 +136,30 @@ mod tests {
         save(&path, b"").unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), b"");
         assert_eq!(scratch.names(), ["out.svg"]);
+    }
+
+    /// Two saves to one path at the same moment: both succeed, the file
+    /// is one of the two whole, and nothing else is left in the folder.
+    #[test]
+    fn saves_at_the_same_moment_do_not_trip_over_each_other() {
+        let scratch = Scratch::new("together");
+        let path = scratch.0.join("art.svg");
+        let contents: Vec<Vec<u8>> = (0..4u8).map(|n| vec![b'a' + n; 200_000]).collect();
+        for _ in 0..25 {
+            std::thread::scope(|scope| {
+                for bytes in &contents {
+                    let path = &path;
+                    scope.spawn(move || save(path, bytes).unwrap());
+                }
+            });
+            let found = std::fs::read(&path).unwrap();
+            assert!(contents.contains(&found), "a mixture of two saves");
+        }
+        let names: Vec<_> = std::fs::read_dir(&scratch.0)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert_eq!(names, ["art.svg"]);
     }
 
     #[test]

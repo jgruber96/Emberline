@@ -180,6 +180,11 @@ fn as_written(art: &VectorArt) -> VectorArt {
 /// draw are left out. Fails for invalid artwork, for more layers with
 /// artwork than there are [`LAYER_COLORS`], and for a layer name that holds
 /// a character an XML file cannot carry.
+///
+/// The artwork is checked twice, as given and as rounded to four decimals.
+/// So artwork that is valid only by the last tenth of the page's tolerance
+/// (a path between 0.9 and 1 thousandth of a millimetre outside its page)
+/// can be refused here: rounding can carry it past the thousandth.
 pub fn write(art: &VectorArt) -> Result<String> {
     // Checked as it is first, so that a problem is reported against the
     // artwork that was given, layers and paths counted as the caller counts
@@ -215,8 +220,7 @@ pub fn write(art: &VectorArt) -> Result<String> {
                 "vector artwork",
                 "layers",
                 format!(
-                    "the layer name {:?} holds a control character, which an SVG file cannot \
-                     carry",
+                    "the layer name {:?} holds a character that an SVG file cannot carry",
                     layer.name
                 ),
             ));
@@ -323,8 +327,30 @@ pub fn read(text: &str) -> Result<VectorArt> {
 /// Reads the SVG file at `path`; see [`read`].
 pub fn read_file(path: impl AsRef<FilePath>) -> Result<VectorArt> {
     let path = path.as_ref();
-    let text = std::fs::read_to_string(path).map_err(|error| read_error(path, error))?;
+    let text = file_text(path)?;
     read(&text).map_err(|error| crate::name_the_file(error, path))
+}
+
+/// The largest SVG file that is read: far more than any artwork Emberline
+/// writes, and little enough that reading one cannot take the machine's
+/// memory.
+const MAX_FILE_BYTES: u64 = 64 << 20;
+
+/// The text of the SVG file at `path`, refused if it is larger than is
+/// read.
+fn file_text(path: &FilePath) -> Result<String> {
+    let length = std::fs::metadata(path)
+        .map_err(|error| Error::io(path, error))?
+        .len();
+    if length > MAX_FILE_BYTES {
+        return Err(refuse(format!(
+            "{}: it is {} MB, more than the {} MB that is read",
+            path.display(),
+            length >> 20,
+            MAX_FILE_BYTES >> 20
+        )));
+    }
+    std::fs::read_to_string(path).map_err(|error| read_error(path, error))
 }
 
 /// The error for a file that could not be read as text: not there, or not
@@ -371,7 +397,7 @@ pub fn inspect(text: &str) -> Result<SvgInfo> {
 /// Reads the SVG file at `path` and inspects it; see [`inspect`].
 pub fn inspect_file(path: impl AsRef<FilePath>) -> Result<SvgInfo> {
     let path = path.as_ref();
-    let text = std::fs::read_to_string(path).map_err(|error| read_error(path, error))?;
+    let text = file_text(path)?;
     inspect(&text).map_err(|error| crate::name_the_file(error, path))
 }
 
@@ -394,7 +420,27 @@ fn plain_number(text: &str) -> Option<f64> {
     if !all_digits(whole) || fraction.is_some_and(|part| !all_digits(part)) {
         return None;
     }
-    text.parse().ok()
+    // Enough digits make a number too large to hold, which is no number.
+    text.parse().ok().filter(|value: &f64| value.is_finite())
+}
+
+/// Refuses an attribute that could change how the file is drawn. The form
+/// [`write()`] makes has `allowed` and nothing else; a file edited by hand
+/// may also carry an `id` or a `data-` attribute, which draw nothing. Any
+/// other (a `transform`, a `style`, a `fill-rule`, a namespace of its own)
+/// would make this reader's account of the file differ from what a viewer
+/// or xTool Studio draws from it.
+fn only_attributes(element: &xml::Element, place: &str, allowed: &[&str]) -> Result<()> {
+    match element.attributes.iter().find(|(name, _)| {
+        !allowed.contains(&name.as_str()) && name != "id" && !name.starts_with("data-")
+    }) {
+        Some((name, _)) => Err(refuse(format!(
+            "{place} has the attribute {name:?}, which {} does not write and which may change \
+             how the file is drawn",
+            ember_core::APP_NAME
+        ))),
+        None => Ok(()),
+    }
 }
 
 /// A colour written as `#RRGGBB`, returned in capitals.
@@ -418,6 +464,12 @@ fn parse(text: &str) -> Result<Parsed> {
             "its root element does not declare the SVG namespace",
         ));
     }
+
+    only_attributes(
+        &root,
+        "its root element",
+        &["xmlns", "width", "height", "viewBox"],
+    )?;
 
     // Millimetres on the root, and a viewBox that matches.
     let length = |name: &str| -> Result<f64> {
@@ -465,6 +517,11 @@ fn parse(text: &str) -> Result<Parsed> {
         if !element.children.is_empty() || element.has_text {
             return Err(refuse(format!("{place}, a path, has something inside it")));
         }
+        only_attributes(
+            element,
+            &place,
+            &["data-layer", "fill", "stroke", "stroke-width", "d"],
+        )?;
         let attribute = |name: &str| {
             element
                 .attribute(name)
@@ -490,6 +547,9 @@ fn parse(text: &str) -> Result<Parsed> {
         };
         let contours = contours(attribute("d")?)
             .map_err(|problem| refuse(format!("{place} has path data that {problem}")))?;
+        if contours.is_empty() {
+            return Err(refuse(format!("{place}, a path, draws nothing")));
+        }
         let path = Path::new(contours);
 
         match layers.last_mut() {
@@ -515,6 +575,14 @@ fn parse(text: &str) -> Result<Parsed> {
                 if colors.contains(&color) {
                     return Err(refuse(format!(
                         "the layer {name:?} has the same line colour, {color}, as another layer"
+                    )));
+                }
+                // As many as are ever written; it also keeps the two
+                // searches above short however long the file.
+                if layers.len() == LAYER_COLORS.len() {
+                    return Err(refuse(format!(
+                        "it has more than {} layers",
+                        LAYER_COLORS.len()
                     )));
                 }
                 layers.push(VectorLayer {
@@ -838,7 +906,73 @@ mod tests {
         art.layers[0].name = "bell\u{7}".to_owned();
         let error = write(&art).unwrap_err();
         assert_eq!(error.kind(), ErrorKind::Invalid);
-        assert!(error.to_string().contains("control character"), "{error}");
+        assert!(error.to_string().contains("cannot carry"), "{error}");
+    }
+
+    /// A file from anywhere may be handed to the reader. None of these may
+    /// crash it, hang it or take much memory; each is refused.
+    #[test]
+    fn a_hostile_file_is_refused_and_quickly() {
+        let root = "width=\"10mm\" height=\"10mm\" viewBox=\"0 0 10 10\"";
+        // Nested far deeper than the stack would bear.
+        let deep = file(
+            root,
+            &format!("{}{}", "<g>".repeat(100_000), "</g>".repeat(100_000)),
+        );
+        assert!(refusal(&deep).contains("nested more than 32 deep"));
+        // An element with a great many attributes.
+        let attributes: String = (0..100_000).map(|n| format!(" a{n}=\"\"")).collect();
+        let wide = file(root, &format!("<path{attributes}/>"));
+        assert!(refusal(&wide).contains("more than 64 attributes"));
+        // A layer for every path.
+        let paths: String = (0..100_000)
+            .map(|n| {
+                format!(
+                    "<path data-layer=\"L{n}\" fill=\"none\" stroke=\"#{n:06X}\" d=\"M 1 1 L 2 2\"/>"
+                )
+            })
+            .collect();
+        let started = std::time::Instant::now();
+        assert!(refusal(&file(root, &paths)).contains("more than 8 layers"));
+        assert!(started.elapsed() < std::time::Duration::from_secs(20));
+        // A number too long to be one.
+        let huge = format!(
+            "width=\"{}mm\" height=\"10mm\" viewBox=\"0 0 10 10\"",
+            "9".repeat(400)
+        );
+        assert!(refusal(&file(&huge, "")).contains("not a length in millimetres"));
+    }
+
+    /// What the reader says of a file must be what a viewer would draw from
+    /// it, so anything that changes the drawing is refused.
+    #[test]
+    fn an_attribute_that_changes_the_drawing_is_refused() {
+        let root = "width=\"10mm\" height=\"10mm\" viewBox=\"0 0 10 10\"";
+        let path = |extra: &str| {
+            format!(
+                "<path {extra} data-layer=\"A\" fill=\"none\" stroke=\"#000000\" d=\"M 1 1 L 2 2\"/>"
+            )
+        };
+        for extra in [
+            "transform=\"scale(10)\"",
+            "style=\"display:none\"",
+            "fill-rule=\"evenodd\"",
+            "xmlns=\"urn:x\"",
+            "opacity=\"0\"",
+        ] {
+            let said = refusal(&file(root, &path(extra)));
+            assert!(
+                said.contains("may change how the file is drawn"),
+                "{extra}: {said}"
+            );
+        }
+        let turned = format!("{root} transform=\"rotate(90)\"");
+        assert!(refusal(&file(&turned, &path(""))).contains("its root element has the attribute"));
+        // What draws nothing is passed over.
+        read(&file(root, &path("id=\"p\" data-note=\"x\""))).unwrap();
+        // A path with no data draws nothing, and the writer never makes one.
+        let empty = "<path data-layer=\"A\" fill=\"none\" stroke=\"#000000\" d=\"\"/>";
+        assert!(refusal(&file(root, empty)).contains("draws nothing"));
     }
 
     #[test]
