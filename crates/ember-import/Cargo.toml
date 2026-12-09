@@ -1,0 +1,22 @@
+[package]
+name = "ember-import"
+description = "Emberline readers: PNG and JPEG files into ember-core pictures"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ember-core = { workspace = true }
+libm = { workspace = true }
+png = { workspace = true }
+serde = { workspace = true }
+zune-jpeg = { workspace = true }
+
+[dev-dependencies]
+ember-fixtures = { workspace = true }
+serde_json = { workspace = true }
+
+[lints]
+workspace = true
