@@ -44,6 +44,32 @@ fn the_example_can_be_written_to_a_file() {
 }
 
 #[test]
+fn a_job_on_a_material_not_to_laser_is_checked_with_a_warning() {
+    let mut job = Job::example();
+    job.material.name = "Adhesive vinyl".to_owned();
+    let file = TempFile::new("vinyl-job.json", &job.to_json().unwrap());
+    let output = run(&["job", "check", file.arg()]);
+    // The job is a valid description; the warning is about the material.
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        stdout(&output)
+            .contains("DO NOT    laser this: its name is on the do-not-laser list (PVC and vinyl)"),
+        "{}",
+        stdout(&output)
+    );
+    let note = stderr(&output);
+    assert!(
+        note.starts_with("note: Adhesive vinyl is on the do-not-laser list (PVC and vinyl): "),
+        "{note}"
+    );
+
+    let output = run(&["job", "check", file.arg(), "--json"]);
+    let report: serde_json::Value = serde_json::from_str(&stdout(&output)).unwrap();
+    assert_eq!(report["do_not_laser"][0], "pvc");
+    assert!(stderr(&output).starts_with("note: "));
+}
+
+#[test]
 fn the_example_checks_clean() {
     let example = run(&["job", "example"]);
     let file = TempFile::new("example-job.json", &stdout(&example));

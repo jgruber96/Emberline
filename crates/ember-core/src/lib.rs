@@ -11,6 +11,7 @@
 //! | [`geometry`] | [`Size`] in millimetres, [`PixelSize`] in pixels |
 //! | [`machine`] | [`MachineProfile`] and its modules, riser and rotary |
 //! | [`material`] | [`Material`], [`MaterialFamily`] and [`BurnResult`] |
+//! | [`safety`] | the do-not-laser list, and the lookup that matches a material's name |
 //! | [`settings`] | [`LaserSettings`] and where each value came from |
 //! | [`tone`] | [`ToneCurve`], and the tone chain from picture to burn |
 //! | [`color`] | the sRGB curve between image files and linear light |
@@ -52,6 +53,7 @@ pub mod machine;
 pub mod material;
 pub mod object;
 pub mod raster;
+pub mod safety;
 pub mod settings;
 pub mod tone;
 pub mod units;

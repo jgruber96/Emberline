@@ -22,8 +22,10 @@ emberline-cli [--profile <FILE>] [--json] <COMMAND>
 | `profile show` | the machine profile in use | works |
 | `profile check <FILE>` | is this profile file valid? | works |
 | `materials` | the built-in materials | works |
+| `materials check <NAME>` | is a material of this name on the do-not-laser list? | works |
+| `materials do-not-laser` | the do-not-laser list, with its sources | works |
 | `job example` | an example job document; `--output` writes it to a file | works |
-| `job check <FILE>` | check a job against the machine; show its pixel grid | works |
+| `job check <FILE>` | check a job against the machine; show its pixel grid; warn if its material is on the do-not-laser list | works |
 
 ## Conventions
 

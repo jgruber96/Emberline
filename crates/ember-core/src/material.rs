@@ -164,8 +164,8 @@ impl fmt::Display for MaterialFamily {
 pub struct Material {
     /// Key the logbook files this material's entries under.
     pub id: MaterialId,
-    /// Display name. The do-not-laser list of brief section 5 is to match
-    /// against it; that list is not built yet (see `PLAN.md`).
+    /// Display name. The do-not-laser list of brief section 5 is matched
+    /// against it: [`Material::do_not_laser`], in [`crate::safety`].
     pub name: String,
     /// The family the material belongs to.
     pub family: MaterialFamily,
