@@ -148,6 +148,89 @@ is here because it stands in for one that is missing (decision 20 in
 - **Source.** article 2805, as above.
 - **Used by.** `ember_export::png` writes PNG, which is on the list.
 
+### Studio's own material test is a grid of power against speed
+
+Brief section 4.6 asks for this to be looked up before the calibration cards
+are designed, so that they do not duplicate it. The pages in this entry were
+read on 2026-12-09.
+
+- **Fact.** Studio has a "Material Test Array", under "Applications". From
+  one element that is already on the canvas, "available for both bitmap and
+  vector files", with its processing type and its other settings already
+  chosen, it makes a grid of copies of that element: "The X columns
+  represent power; here, you can set the maximum and minimum power, the
+  number of columns in the array, and the spacing between columns. The Y
+  rows represent speed", set the same way. The steps are equal. The grid
+  comes labelled with its values and a title, grouped, and each cell can be
+  changed after ungrouping. One page adds: "The available parameters vary
+  depending on the device, such as power, speed, and number of passes.
+  Select and set the parameters you wish to test." The result is judged by
+  eye: "Each grid = one combination of power and speed."
+- **What later versions added.** 1.5.8: bitmaps as well as vectors. 1.7.30:
+  the title can be changed. 1.10: "Other Fixed Parameters", to see and edit
+  the settings "outside the row and column variables, such as the number of
+  passes". 1.11, under the heading of another machine, the xTool X1:
+  "segment width, feathering jitter intensity, and feathering passes" as
+  further parameters to test.
+- **Reading a burned grid from a photo is not offered for the S1.** Since
+  1.9, "Test Matrix Smart Analysis" photographs a burned array with the
+  machine's own camera, recognises the power and speed of each cell and
+  recommends cells. Its page lists the machines: "M2, P3, P2S, P2, F2, F2
+  Ultra, F2 Ultra UV, F2 Ultra Single". It needs the internet.
+- **Sources.** "Material Test Array",
+  <https://support.xtool.com/article/2537> (Sep 4, 2025); "How to Perform an
+  Array Test on a Material", <https://support.xtool.com/article/2400> (Sep
+  4, 2025), which has the sentence about the available parameters; "How to
+  Understand the Results of a Material Grid Test",
+  <https://support.xtool.com/article/3389> (May 13, 2026); "Test Matrix
+  Smart Analysis", <https://support.xtool.com/article/3816> (Sep 18, 2026);
+  the release notes, <https://support.xtool.com/article/1773> (Nov 20,
+  2026), and those of 1.11, <https://support.xtool.com/article/4157> (Nov
+  20, 2026). The pages for the software under its former name say the same
+  of the grid: <https://support.xtool.com/article/872> (Dec 30, 2024) and
+  <https://support.xtool.com/article/1864> (Jan 2, 2025), both XCS.
+- **Limits of the sources.** No page lists the parameters the S1 offers as
+  the row and the column, and none says whether lines per cm can be one of
+  them. None says what the array does with a bitmap in "Passthrough" mode.
+- **What the array does not do**, on any reading of these pages: it repeats
+  one image, so it cannot show one picture dithered several ways, nor a
+  dithered image made afresh for each line interval, which is what a
+  pre-dithered image needs if it is to be engraved pixel for pixel; it
+  varies settings, not sizes, so it does not find the smallest text or the
+  thinnest line a material holds; and it measures nothing, so it gives no
+  tone curve.
+- **Used by.** `ember_sim::card`. Emberline makes **no grid of power
+  against speed**: Studio's array is that, and the owner finds a power and
+  a speed with it first. Emberline's four cards are then burned at that one
+  power and speed, and cover what the array does not:
+
+  | Card | What it answers that the array does not |
+  |---|---|
+  | Grey ramp, dithered and in power | How dark each share of dots, or each level of power, comes out: the tone curve and the dot-gain value, read back from a photo. |
+  | Dither methods | Which of Emberline's dithers suits the material: one picture, dithered each way, side by side. |
+  | Line intervals | Which interval suits a raster: the same patches made afresh for each interval, one file each, since a dithered image is only right at the interval it was made for. |
+  | Text and line widths | The smallest text, the thinnest line and the narrowest gap the material holds. |
+
+- **Left open, and what settles each.**
+  - *Can lines per cm be a row or a column of the array on the S1?* Opening
+    the array's panel with the S1 connected shows it. If it can, the array
+    also answers the question of the line interval for a **vector** fill,
+    which is why Emberline builds no line-interval card for vector fills.
+    For a raster the card is needed either way.
+  - *Does the "Grayscale" bitmap mode send each pixel's grey level to the
+    laser as power, unchanged?* The page on bitmap modes ("How to Set Bitmap
+    Mode", <https://support.xtool.com/article/2432>, Sep 4, 2025) says of it
+    only: "The darker the pixel, the deeper the craving" (the page's own
+    spelling), that it is the default, and that xTool recommends it for the
+    blue laser. The grey ramp in power is the card that shows it: engraved
+    in that mode, its steps should come out as even, distinct tones, with no
+    dots in them. This is the last row of the table under "Open" below,
+    which speaks of "a greyscale card".
+- This entry settles the last row of the table under "Assumed, not yet
+  sourced" at the end of this file. The row is left where it is, because
+  that table is shared between the workstreams; it can go when they are
+  merged.
+
 ### Bitmap modes, and "Passthrough"
 
 - **Fact.** Studio turns an image into dots itself, in one of seven modes:
