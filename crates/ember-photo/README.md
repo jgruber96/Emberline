@@ -23,20 +23,48 @@ Continuous tone to laser dots (brief section 4.2).
 
 ## Not in scope
 
-Decoding image files, writing PNG (`ember-export`), the burn preview and the
+Decoding image files (`ember-import`), writing PNG (`ember-export`), working
+out the warp for an object (`ember-geom`), the burn preview and the
 calibration cards (`ember-sim`), automatic subject detection (a later phase),
 and anything with a user interface.
 
 ## Interfaces
 
-- In: `ember_core::raster` images, the design size, and from the job layer
-  its `line_interval_mm` and `tone_curve`; from the material its
-  `burn_result`.
+- In: an `ember_core::raster::Picture` or the rasters in it, the design
+  size, a `Warp`, and from the job layer its `line_interval_mm` and
+  `tone_curve`; from the material its `burn_result`.
 - Out: `ember_core::raster::BurnRaster`, whose pixels say what the laser does
   (true or 255 is laser on) and whose pitch is the line interval.
 - The grid is snapped only through `LineInterval::grid_size`. Inversion goes
   only through `BurnResult::mark_for_luminance`. Tone correction asks the
   curve for `ToneCurve::burn_for`. See `ember_core::tone` for the chain.
+
+## What is already there
+
+Built in Phase 0.5, shared, and not to be written again here:
+
+- **The picture.** The `photo` subcommand reads its input with
+  `io::read_picture`, which gives a `Picture`: 8 or 16 bits, grey or colour,
+  with or without alpha, already the right way up. `Picture::luminance` is
+  the crossing to linear light; `luminance_over` lays a picture with alpha
+  over the untouched material.
+- **The one resample takes a warp.** `ember_core::warp::Warp` is a function
+  from a point of the output to the point of the design that lands there.
+  The raster has `interval.grid_size(warp.output_size())` pixels, and each
+  is sampled at `warp.design_point` of its centre; where that falls outside
+  the design, the pixel is blank. A flat job passes `Identity`. Geometry
+  makes the warp for a tumbler, and this crate never needs to know how.
+- **Line intervals.** Only whole lines per cm from 10 to 300 are offered:
+  `LineInterval::offered` and `all_offered`. `Job::validate` refuses any
+  other, and so does the PNG writer, which cannot record it.
+- **The file.** The subcommand writes the result with `io::write_burn`
+  (1-bit for dithered, black for laser on, the resolution recorded) and a
+  preview with `io::write_picture`.
+- **Budgets.** `ember_fixtures::ramps::synthetic_photo` makes a photo of any
+  size, and `ember_fixtures::alloc::Counting` measures memory;
+  `crates/ember-import/tests/budget.rs` is a budget test to copy from.
+- **Maths.** `libm` for halftone angles and anything else beyond arithmetic
+  and square roots; `cargo clippy` refuses the standard library's.
 
 ## Rules
 

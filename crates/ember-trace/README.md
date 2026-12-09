@@ -23,16 +23,36 @@ Raster to clean vector, for logos, clip art, silhouettes and hand drawings
 
 ## Not in scope
 
-Decoding image files, writing SVG (`ember-export`), fitting the result to an
-object (`ember-geom`), and anything with a user interface.
+Decoding image files (`ember-import`), writing SVG (`ember-export`), fitting
+the result to an object (`ember-geom`), and anything with a user interface.
 
 ## Interfaces
 
-- In: `ember_core::raster` images, the intended physical size, and the laser
-  module's effective spot (`LaserModule::effective_spot`).
+- In: an `ember_core::raster::Picture` or the rasters in it, the intended
+  physical size, and the laser module's effective spot
+  (`LaserModule::effective_spot`).
 - Out: `ember_core::vector::VectorArt` in millimetres. Outlines go in
   `FillEngrave` layers using the non-zero winding rule, holes running the
   opposite way to their outline; centrelines go in `Score` layers.
+
+## What is already there
+
+Built in Phase 0.5, shared, and not to be written again here:
+
+- **The picture.** The `trace` subcommand reads its input with
+  `io::read_picture`, which gives a `Picture`: a PNG or a JPEG, 8 or 16 bits,
+  grey or colour, with or without alpha, already the right way up.
+  `Picture::luminance` is the crossing to linear light, and `alpha` and
+  `luminance_over` are there for a logo on a transparent background.
+- **The file.** The subcommand writes the result with `io::write_art`:
+  millimetres, paths only, one colour per layer. An SVG holds at most eight
+  layers that have artwork.
+- **In tests.** `ember_export::svg::write` and `svg::inspect` hold a result
+  to the export contract without touching a disk. `ember_fixtures::jpeg::encode`
+  turns any fixture into a JPEG at a chosen quality, for clip art with JPEG
+  artifacts.
+- **Maths.** `libm` for anything beyond arithmetic and square roots;
+  `cargo clippy` refuses the standard library's.
 
 ## Rules
 

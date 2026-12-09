@@ -45,7 +45,7 @@ pub enum Command {
     Export(commands::export::Args),
     /// Show or check a machine profile
     Profile(commands::profile::Args),
-    /// List the built-in materials
+    /// List the built-in materials, or check a name against the do-not-laser list
     Materials(commands::materials::Args),
     /// Write an example job, or check a job file
     Job(commands::job::Args),

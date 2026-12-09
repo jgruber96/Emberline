@@ -27,6 +27,21 @@ anything with a user interface.
   layers using the non-zero winding rule. Quadratic font curves are raised to
   cubics with `Contour::quad_to`.
 
+## What is already there
+
+Built in Phase 0.5, shared, and not to be written again here:
+
+- **The file.** The `text` subcommand writes its result with
+  `io::write_art`: millimetres on the root, a matching viewBox, paths only,
+  one colour per layer. That is the "valid path-only SVG" of this crate's
+  "done when"; in tests, `ember_export::svg::write` and `svg::inspect` hold
+  a result to it without touching a disk. One file per name is one call per
+  name; `io::report` lists what was written.
+- **Maths.** `libm` for text on arcs and circles: results must be the same
+  on every platform, and `cargo clippy` refuses the standard library's.
+- **Fitting to an object** is not this crate's: geometry makes a `Warp` and
+  applies it to vector artwork.
+
 ## Rules
 
 - Font file parsing may use a third-party crate (plumbing); layout, outline

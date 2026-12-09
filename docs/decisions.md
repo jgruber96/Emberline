@@ -889,9 +889,11 @@ that no workstream owned it; the owner had it built in Phase 0.5, in
   list of materials to be careful with, not of materials to refuse; one
   university permits what the others forbid; one maker names a different
   gas for PVC than everyone who measured.
-- **What is on it.** A material that sources from at least two publishers
-  say not to laser, or to avoid. Where a reputable source allows what others
-  forbid, the entry says so and is listed all the same: the person decides.
+- **What is on it.** A material that published sources say not to laser, or
+  to avoid. Every entry rests on at least two sources from at least two
+  publishers, and a test holds the list to that. Where a reputable source
+  allows what others forbid, the entry says so and is listed all the same:
+  the person decides.
 - **It matches names**, as the brief says, as whole words whatever the
   capitals and punctuation. That makes it wrong both ways at the edges:
   "PVC-free" in a name still matches PVC, and an offcut with no label

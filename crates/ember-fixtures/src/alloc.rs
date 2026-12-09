@@ -130,3 +130,21 @@ unsafe impl GlobalAlloc for Counting {
         moved
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// This crate's own tests run on the system's allocator, as every
+    /// program does that has not installed this one. The counters then stay
+    /// at nothing, and a measurement says 0 rather than something made up.
+    /// `tests/alloc.rs` is where it is installed and held to known sizes.
+    #[test]
+    fn where_it_is_not_installed_it_counts_nothing() {
+        let (data, peak) = Counting::measure(|| vec![1u8; 1 << 16]);
+        assert_eq!(data.len(), 1 << 16);
+        assert_eq!(peak, 0);
+        assert_eq!(Counting::current(), 0);
+        assert_eq!(Counting::peak(), 0);
+    }
+}

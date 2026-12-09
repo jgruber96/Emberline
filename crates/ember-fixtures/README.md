@@ -49,7 +49,8 @@ artwork: a test that needs a JPEG makes it from a fixture. It writes files;
 reading them is `ember-import`, whose tests are what show the files are
 sound. A test with a memory budget lives alone in its own file under
 `tests/`, installs `alloc::Counting` as that program's allocator, and reads
-the peak from it; `crates/ember-import/tests/budget.rs` is the pattern.
+the peak from it; `crates/ember-import/tests/budget.rs` is the pattern. The
+counter is itself held to allocations of known size in `tests/alloc.rs`.
 
 ## Reproducible to the bit
 
