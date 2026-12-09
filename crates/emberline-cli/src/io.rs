@@ -23,16 +23,31 @@
 //! | a preview or any other picture, as PNG | [`write_picture`] |
 //! | a document, as JSON | [`write_document`] |
 //!
+//! | a list of names, or any other plain text | [`read_text`] | |
+//!
 //! Each writer returns a [`Written`]; a command collects them and hands them
-//! to [`report`], which prints one line a file, or JSON under `--json`. A
-//! command that reads one file and writes another calls [`keep_apart`]
-//! first, so that a slip of the keyboard cannot write the output over the
-//! input.
+//! to [`report`], which prints one line a file, or JSON under `--json`.
+//!
+//! # What is looked after for every subcommand
+//!
+//! - **No input is ever overwritten.** Every file read through this module,
+//!   the `--profile` file included, is remembered, and every writer refuses
+//!   to write onto one of them. A command that reads one file and writes
+//!   another should still call [`keep_apart`] first, so that the slip is
+//!   reported before the work is done and not after.
+//! - **A failure part of the way says what was already written.** Every
+//!   file written is remembered too; if the command then fails, the person
+//!   is told which files exist ([`written_so_far`], used by `main`). So a
+//!   command that writes many files, one per name in a list, simply writes
+//!   them one after another with `?`.
+//! - **A folder given where a file was meant** is refused by name, for
+//!   reading and for writing.
 //!
 //! If something is missing here, it is missing for every subcommand: say so
 //! instead of working round it (`CLAUDE.md`, "Working in parallel").
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use serde::Serialize;
 
@@ -47,11 +62,76 @@ use ember_import::Image;
 
 use crate::context::{Context, print_json};
 
+/// The files this run has read, each under its resolved name.
+static INPUTS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+/// The files this run has written, as they were named.
+static WRITTEN: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+fn locked<T>(list: &Mutex<T>) -> MutexGuard<'_, T> {
+    // The lists are only ever pushed to, so one left by a panic is whole.
+    list.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Notes that `path` is about to be read, so that nothing is written over
+/// it later, and refuses a folder. Every reader here begins with this; call
+/// it yourself only for a file that is read by other means.
+pub fn input(path: &Path) -> Result<()> {
+    if path.is_dir() {
+        return Err(Error::format(
+            path.display().to_string(),
+            "it is a folder, not a file",
+        ));
+    }
+    // A file that is not there has no resolved name; reading it reports
+    // that.
+    if let Ok(resolved) = std::fs::canonicalize(path) {
+        locked(&INPUTS).push(resolved);
+    }
+    Ok(())
+}
+
+fn is_the_input(output: &Path) -> Error {
+    Error::invalid(
+        "arguments",
+        "output",
+        format!(
+            "{} is the input; writing the result there would replace it",
+            output.display()
+        ),
+    )
+}
+
+/// Refuses to write to `path` if it is a folder or one of this run's
+/// inputs. Every writer here begins with this.
+fn output(path: &Path) -> Result<()> {
+    if path.is_dir() {
+        return Err(Error::invalid(
+            "arguments",
+            "output",
+            format!(
+                "{} is a folder; give the name of the file to write",
+                path.display()
+            ),
+        ));
+    }
+    match std::fs::canonicalize(path) {
+        Ok(resolved) if locked(&INPUTS).contains(&resolved) => Err(is_the_input(path)),
+        _ => Ok(()),
+    }
+}
+
+/// The files this run has written so far, as they were named. `main` tells
+/// the person about them when a command fails after writing some.
+pub fn written_so_far() -> Vec<String> {
+    locked(&WRITTEN).clone()
+}
+
 /// Reads a photo, a drawing or a logo: a PNG or a JPEG, whatever its name
 /// says. The picture comes back upright. If the person should know
 /// something about the file (its colour profile is not sRGB), they are told
 /// on standard error.
 pub fn read_picture(path: &Path, context: &Context) -> Result<Image> {
+    input(path)?;
     let image = ember_import::read(path)?;
     if let Some(warning) = image.info.color_profile.warning() {
         context.note(&format!("{}: {warning}", path.display()));
@@ -61,11 +141,13 @@ pub fn read_picture(path: &Path, context: &Context) -> Result<Image> {
 
 /// Reads vector artwork from an SVG file that Emberline wrote.
 pub fn read_art(path: &Path) -> Result<VectorArt> {
+    input(path)?;
     svg::read_file(path)
 }
 
 /// Reads a raster for the laser from a PNG file that Emberline wrote.
 pub fn read_burn(path: &Path) -> Result<BurnRaster> {
+    input(path)?;
     png::read_burn_file(path)
 }
 
@@ -79,45 +161,88 @@ pub enum Export {
 }
 
 /// Reads a file that Emberline wrote for xTool Studio, whichever of the two
-/// kinds it is: a file that begins as a PNG does is read as a raster for
-/// the laser, and anything else as an SVG. This is what "the actual output
-/// file" of brief section 4.5 is read with.
+/// kinds it is, told from how the file begins and not from its name: a PNG
+/// is read as a raster for the laser, and a file that begins as XML does as
+/// an SVG. Anything else is refused as neither. This is what "the actual
+/// output file" of brief section 4.5 is read with.
 pub fn read_export(path: &Path) -> Result<Export> {
-    if begins_as_png(path)? {
+    const PNG: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
+    input(path)?;
+    let start = start_of(path)?;
+    let text = start.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&start);
+    let first = text.iter().find(|byte| !byte.is_ascii_whitespace());
+    if start.starts_with(PNG) {
         read_burn(path).map(Export::Burn)
-    } else {
+    } else if first == Some(&b'<') {
         read_art(path).map(Export::Art)
+    } else {
+        Err(Error::format(
+            path.display().to_string(),
+            if first.is_none() {
+                "the file is empty"
+            } else {
+                "it is neither an SVG nor a PNG"
+            },
+        ))
     }
 }
 
 /// What is in an SVG file that Emberline wrote: its size, and its layers
 /// with their colours.
 pub fn inspect_art(path: &Path) -> Result<svg::SvgInfo> {
+    input(path)?;
     svg::inspect_file(path)
 }
 
-/// Whether the file at `path` begins with the eight bytes every PNG begins
-/// with.
-fn begins_as_png(path: &Path) -> Result<bool> {
+/// The first bytes of the file at `path`: enough to tell what kind it is.
+fn start_of(path: &Path) -> Result<Vec<u8>> {
     use std::io::Read;
-    const SIGNATURE: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
     let failed = |error| Error::io(path, error);
-    let mut file = std::fs::File::open(path).map_err(failed)?;
-    let mut start = [0u8; 8];
-    let mut filled = 0;
-    while filled < start.len() {
-        match file.read(&mut start[filled..]).map_err(failed)? {
-            0 => break,
-            count => filled += count,
-        }
-    }
-    Ok(start[..filled] == SIGNATURE[..])
+    let file = std::fs::File::open(path).map_err(failed)?;
+    let mut start = Vec::new();
+    file.take(64).read_to_end(&mut start).map_err(failed)?;
+    Ok(start)
+}
+
+/// Reads a file of plain text, such as a list of names: UTF-8, with or
+/// without a byte-order mark. A file that is not text is refused as such.
+pub fn read_text(path: &Path) -> Result<String> {
+    input(path)?;
+    let bytes = std::fs::read(path).map_err(|error| Error::io(path, error))?;
+    let text = String::from_utf8(bytes).map_err(|_| {
+        Error::format(
+            path.display().to_string(),
+            "it is not text; it may be a picture or another kind of file",
+        )
+    })?;
+    Ok(match text.strip_prefix('\u{feff}') {
+        Some(rest) => rest.to_owned(),
+        None => text,
+    })
 }
 
 /// Reads a document: a job, a machine profile, or any other type that is
 /// stored as JSON.
 pub fn read_document<T: Document>(path: &Path) -> Result<T> {
-    json::read_file(path)
+    let text = read_text(path)?;
+    if text.trim().is_empty() {
+        return Err(Error::format(
+            path.display().to_string(),
+            "the file is empty",
+        ));
+    }
+    // Say which file the trouble is in, as `json::read_file` does.
+    json::from_json(&text).map_err(|error| match error {
+        Error::Format { what, detail } => Error::Format {
+            what,
+            detail: format!("{}: {detail}", path.display()),
+        },
+        Error::Invalid { what, problems } => Error::Invalid {
+            what: format!("{what} in {}", path.display()),
+            problems,
+        },
+        other => other,
+    })
 }
 
 /// One file that a command wrote.
@@ -170,10 +295,9 @@ pub enum What {
 
 impl Written {
     fn new(path: &Path, what: What) -> Self {
-        Self {
-            path: path.display().to_string(),
-            what,
-        }
+        let path = path.display().to_string();
+        locked(&WRITTEN).push(path.clone());
+        Self { path, what }
     }
 
     /// The file in one line: `wrote name.svg: 100 x 62.5 mm, 2 layers, 3
@@ -213,6 +337,7 @@ pub fn write_art(path: &Path, art: &VectorArt) -> Result<Written> {
     // What is reported is what the file holds, which leaves out layers and
     // paths with nothing to draw.
     let info = svg::inspect(&text)?;
+    output(path)?;
     ember_export::save(path, text.as_bytes())?;
     Ok(Written::new(
         path,
@@ -226,6 +351,7 @@ pub fn write_art(path: &Path, art: &VectorArt) -> Result<Written> {
 
 /// Writes a raster for the laser as a PNG file for xTool Studio.
 pub fn write_burn(path: &Path, raster: &BurnRaster) -> Result<Written> {
+    output(path)?;
     png::write_burn_file(path, raster)?;
     Ok(Written::new(
         path,
@@ -244,6 +370,7 @@ pub fn write_burn(path: &Path, raster: &BurnRaster) -> Result<Written> {
 /// Writes a picture as an ordinary PNG: a preview, or anything else meant
 /// to be looked at.
 pub fn write_picture(path: &Path, picture: &Picture) -> Result<Written> {
+    output(path)?;
     png::write_picture_file(path, picture)?;
     Ok(Written::new(
         path,
@@ -256,28 +383,27 @@ pub fn write_picture(path: &Path, picture: &Picture) -> Result<Written> {
 
 /// Writes a document as JSON, in the wrapper every Emberline file has.
 pub fn write_document<T: Document>(path: &Path, value: &T) -> Result<Written> {
+    output(path)?;
     ember_export::save(path, json::to_json(value)?.as_bytes())?;
     Ok(Written::new(path, What::Document { format: T::FORMAT }))
 }
 
-/// Refuses to write `output` over `input`. Call it before doing the work,
-/// for each input a command has.
+/// Refuses to write `output` over `input`. The writers refuse this
+/// themselves; calling it first, for each input a command has, reports the
+/// slip before the work is done.
+///
+/// Two names for one file are told by resolving both. Two hard links to one
+/// file are not told apart from two files; no harm follows, because a file
+/// is written beside its destination and renamed onto it, never written in
+/// place.
 pub fn keep_apart(input: &Path, output: &Path) -> Result<()> {
-    // Two names for one file compare equal once both are resolved; an
-    // output that does not exist yet cannot be an input.
+    // An output that does not exist yet cannot be an input.
     let same = match (std::fs::canonicalize(input), std::fs::canonicalize(output)) {
         (Ok(input), Ok(output)) => input == output,
         _ => false,
     };
     if same {
-        Err(Error::invalid(
-            "arguments",
-            "output",
-            format!(
-                "{} is the input; writing the result there would replace it",
-                output.display()
-            ),
-        ))
+        Err(is_the_input(output))
     } else {
         Ok(())
     }
@@ -290,7 +416,7 @@ pub fn report(written: &[Written], context: &Context) -> Result<()> {
         print_json(&serde_json::json!({ "wrote": written }))
     } else {
         for file in written {
-            println!("{}", file.line());
+            crate::context::print_text(&format!("{}\n", file.line()));
         }
         Ok(())
     }
@@ -428,5 +554,73 @@ mod tests {
         results.2.unwrap();
         // A file that is not there is reported when it is read, not here.
         results.3.unwrap();
+    }
+
+    fn scratch(name: &str) -> PathBuf {
+        let folder =
+            std::env::temp_dir().join(format!("emberline-cli-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        folder
+    }
+
+    #[test]
+    fn a_writer_refuses_to_replace_anything_that_was_read() {
+        let folder = scratch("ledger");
+        let list = folder.join("names.txt");
+        std::fs::write(&list, "\u{feff}Ada\nGrace\n").unwrap();
+        // Read as text, with its byte-order mark taken off.
+        let text = read_text(&list);
+        // No writer will now write there, under any spelling of the name.
+        let picture = Picture::Gray8(ember_core::raster::Raster::new(2, 2, 0u8).unwrap());
+        let refused = write_picture(&folder.join(".").join("names.txt"), &picture);
+        let kept = std::fs::read_to_string(&list);
+        let elsewhere = write_picture(&folder.join("out.png"), &picture);
+        let onto_a_folder = write_picture(&folder, &picture);
+        let so_far = written_so_far();
+        std::fs::remove_dir_all(&folder).unwrap();
+
+        assert_eq!(text.unwrap(), "Ada\nGrace\n");
+        let error = refused.unwrap_err();
+        assert_eq!(error.kind(), ember_core::error::ErrorKind::Invalid);
+        assert!(error.to_string().contains("is the input"), "{error}");
+        assert_eq!(kept.unwrap(), "\u{feff}Ada\nGrace\n");
+        let written = elsewhere.unwrap();
+        assert!(so_far.contains(&written.path), "{so_far:?}");
+        assert!(!so_far.iter().any(|path| path.ends_with("names.txt")));
+        let error = onto_a_folder.unwrap_err();
+        assert!(error.to_string().contains("is a folder"), "{error}");
+    }
+
+    #[test]
+    fn what_is_not_the_kind_of_file_asked_for_is_named_for_what_it_is() {
+        let folder = scratch("kinds");
+        let binary = folder.join("photo.json");
+        std::fs::write(&binary, [0x89, b'P', b'N', b'G', 0xFF, 0xFE]).unwrap();
+        let empty = folder.join("empty.json");
+        std::fs::write(&empty, "  \n").unwrap();
+        let prose = folder.join("notes.svg");
+        std::fs::write(&prose, "not a drawing").unwrap();
+        let results = (
+            read_text(&folder).map(drop),
+            read_document::<ember_core::job::Job>(&binary).map(drop),
+            read_document::<ember_core::job::Job>(&empty).map(drop),
+            read_export(&prose).map(drop),
+            read_export(&empty).map(drop),
+        );
+        std::fs::remove_dir_all(&folder).unwrap();
+        let message = |result: Result<()>| {
+            let error = result.unwrap_err();
+            assert_eq!(
+                error.kind(),
+                ember_core::error::ErrorKind::Format,
+                "{error}"
+            );
+            error.to_string()
+        };
+        assert!(message(results.0).ends_with("it is a folder, not a file"));
+        assert!(message(results.1).contains("it is not text"));
+        assert!(message(results.2).ends_with("the file is empty"));
+        assert!(message(results.3).ends_with("it is neither an SVG nor a PNG"));
+        assert!(message(results.4).ends_with("the file is empty"));
     }
 }

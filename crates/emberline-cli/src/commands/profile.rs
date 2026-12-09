@@ -38,7 +38,7 @@ pub fn run(args: &Args, context: &Context) -> Result<()> {
             if context.json {
                 print!("{}", context.profile.to_json()?);
             } else {
-                print!("{}", describe(&context.profile));
+                crate::context::print_text(&describe(&context.profile));
             }
         }
         Action::Check { file } => {

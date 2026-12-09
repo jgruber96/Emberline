@@ -125,7 +125,7 @@ pub fn run(args: &Args, context: &Context) -> Result<()> {
     if context.json {
         print_json(&report)
     } else {
-        print!("{}", report.text());
+        crate::context::print_text(&report.text());
         Ok(())
     }
 }

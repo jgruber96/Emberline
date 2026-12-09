@@ -71,7 +71,7 @@ pub fn run(args: &Args, context: &Context) -> Result<()> {
             if context.json {
                 print_json(&report)
             } else {
-                print!("{}", report.text(&job));
+                crate::context::print_text(&report.text(&job));
                 Ok(())
             }
         }

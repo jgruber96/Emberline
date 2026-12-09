@@ -189,6 +189,8 @@ fn bad_calibration_arguments_are_invalid_input_and_write_nothing() {
         (&["--lines-per-cm", "9"][..], "9 is outside the 10 to 300"),
         (&["--size-mm", "0"][..], "must be greater than zero"),
         (&["--size-mm=-20"][..], "must be greater than zero"),
+        // Far more than the bed: refused, not attempted.
+        (&["--size-mm", "100000"][..], "more than the 1000 mm"),
         // A square too small to hold the raster's pattern.
         (
             &["--size-mm", "3", "--lines-per-cm", "10"][..],
@@ -289,7 +291,15 @@ fn a_file_that_is_not_for_studio_fails_its_check() {
     let output = run(&["export", "check", &words]);
     assert_eq!(output.status.code(), Some(1));
     assert!(
-        stderr(&output).contains("words.txt: it is not well-formed XML"),
+        stderr(&output).contains("words.txt: it is neither an SVG nor a PNG"),
+        "{}",
+        stderr(&output)
+    );
+    let broken = scratch.write("broken.svg", b"<svg><path></svg>");
+    let output = run(&["export", "check", &broken]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(
+        stderr(&output).contains("broken.svg: it is not well-formed XML"),
         "{}",
         stderr(&output)
     );
@@ -346,4 +356,25 @@ fn export_needs_to_be_told_what_to_do() {
             "`{action}` is not listed in:\n{help}"
         );
     }
+}
+
+/// A failure part of the way through says which files were already written.
+#[test]
+fn a_failure_part_of_the_way_names_what_was_written() {
+    let scratch = TempDir::new("export-partial");
+    let folder = scratch.file("cal");
+    // A folder where the third file should go.
+    std::fs::create_dir_all(std::path::Path::new(&folder).join("layers-scored.svg")).unwrap();
+    let output = calibration(&folder, &[]);
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    let said = stderr(&output);
+    assert!(said.contains("layers-scored.svg is a folder"), "{said}");
+    let note = said
+        .lines()
+        .find(|line| line.starts_with("note: written before the failure: "))
+        .unwrap_or_else(|| panic!("no note in: {said}"));
+    assert!(note.contains("square-100mm.svg"), "{note}");
+    assert!(note.contains("layers-filled.svg"), "{note}");
+    assert!(!note.contains("square-100mm.png"), "{note}");
+    assert_eq!(stdout(&output), "");
 }

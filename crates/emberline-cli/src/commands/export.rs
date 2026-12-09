@@ -57,11 +57,12 @@ enum Action {
         #[arg(short, long, value_name = "FOLDER")]
         output: PathBuf,
 
-        /// The side of the squares, in millimetres
+        /// The side of the squares, in millimetres, up to 1000
         #[arg(long, value_name = "MM", default_value_t = 100.0)]
         size_mm: f64,
 
-        /// The line interval of the PNG, in lines per cm
+        /// The line interval of the PNG: a whole number of lines per cm,
+        /// from 10 to 300
         #[arg(long, value_name = "N", default_value_t = 125)]
         lines_per_cm: u32,
     },
@@ -185,7 +186,7 @@ pub fn run(args: &Args, context: &Context) -> Result<()> {
             if context.json {
                 print_json(&checked)
             } else {
-                print!("{}", checked.text());
+                crate::context::print_text(&checked.text());
                 Ok(())
             }
         }
@@ -194,6 +195,15 @@ pub fn run(args: &Args, context: &Context) -> Result<()> {
             size_mm,
             lines_per_cm,
         } => {
+            // Twice the machine's bed, and a raster of that side at the
+            // finest interval is still one that fits in memory.
+            if *size_mm > MAX_SIZE_MM {
+                return Err(ember_core::error::Error::invalid(
+                    "arguments",
+                    "size-mm",
+                    format!("{size_mm} is more than the {MAX_SIZE_MM} mm that can be asked for"),
+                ));
+            }
             let side = Mm::new(*size_mm);
             let pitch = LineInterval::offered(*lines_per_cm)?;
             // Everything is made before anything is written, so that a bad
@@ -212,12 +222,19 @@ pub fn run(args: &Args, context: &Context) -> Result<()> {
             ];
             io::report(&written, context)?;
             if !context.json {
-                print!("{}", what_to_look_for(&names, *size_mm));
+                crate::context::print_text(&what_to_look_for(
+                    &names,
+                    *size_mm,
+                    raster.physical_size(),
+                ));
             }
             Ok(())
         }
     }
 }
+
+/// The largest square `export calibration` makes, in millimetres.
+const MAX_SIZE_MM: f64 = 1000.0;
 
 const FILLED: &str = "layers-filled.svg";
 const SCORED: &str = "layers-scored.svg";
@@ -240,11 +257,17 @@ impl Names {
 /// What to do with the calibration files, for the person who has Studio in
 /// front of them. The two settings named are xTool's own labels
 /// (`docs/xtool-facts.md` has where each was read).
-fn what_to_look_for(names: &Names, size_mm: f64) -> String {
+///
+/// `raster` is the size the PNG engraves at, which is the size asked for
+/// snapped to whole lines: that, and not the size asked for, is what the
+/// PNG should measure.
+fn what_to_look_for(names: &Names, size_mm: f64, raster: Size) -> String {
     let Names {
         square_svg,
         square_png,
     } = names;
+    let hundredths = |mm: Mm| (mm.get() * 100.0).round() / 100.0;
+    let (raster_width, raster_height) = (hundredths(raster.width), hundredths(raster.height));
     format!(
         "\n\
          Import each file into xTool Studio and compare:\n\
@@ -256,8 +279,8 @@ fn what_to_look_for(names: &Names, size_mm: f64) -> String {
          \x20     eight squares, black first. Each should be on a layer of its own. Engraved\n\
          \x20     as a fill, the black one should keep the hole in its middle.\n\
          \x20 {square_png}\n\
-         \x20     should measure {size_mm} x {size_mm} mm. Its three fine patches are lines\n\
-         \x20     and dots one pixel wide: engraved pixel for pixel (bitmap mode\n\
+         \x20     should measure {raster_width} x {raster_height} mm. Its three fine patches\n\
+         \x20     are lines and dots one pixel wide: engraved pixel for pixel (bitmap mode\n\
          \x20     \"Passthrough\") they come out even; resampled, they show bands.\n\
          Write down what you find in docs/xtool-facts.md, which lists each as open.\n"
     )
@@ -345,7 +368,16 @@ photo.png: a raster for xTool Studio, 1250 x 781 px, dithered, 1 bit a pixel
         let names = Names::new(100.0);
         assert_eq!(names.square_svg, "square-100mm.svg");
         assert_eq!(names.square_png, "square-100mm.png");
-        let text = what_to_look_for(&names, 100.0);
+        let text = what_to_look_for(&names, 100.0, Size::new(100.0, 100.0));
+        // A size that is not a whole number of lines: the PNG is the size
+        // of its grid, and that is the size to measure it against.
+        let odd = what_to_look_for(
+            &Names::new(33.3),
+            33.3,
+            Size::new(33.36, 33.360_000_000_000_01),
+        );
+        assert!(odd.contains("should measure 33.3 x 33.3 mm"), "{odd}");
+        assert!(odd.contains("should measure 33.36 x 33.36 mm"), "{odd}");
         for name in ["square-100mm.svg", FILLED, SCORED, "square-100mm.png"] {
             assert!(text.contains(name), "{name} is not mentioned in:\n{text}");
         }

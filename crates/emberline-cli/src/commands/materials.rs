@@ -43,11 +43,18 @@ pub fn run(args: &Args, context: &Context) -> Result<()> {
             if context.json {
                 print_json(&materials)
             } else {
-                print!("{}", table(&materials));
+                crate::context::print_text(&table(&materials));
                 Ok(())
             }
         }
         Some(Action::Check { name }) => {
+            if !name.chars().any(char::is_alphanumeric) {
+                return Err(ember_core::error::Error::invalid(
+                    "arguments",
+                    "name",
+                    "give the material's name, as it is written on its label",
+                ));
+            }
             let matches = safety::check(name);
             if context.json {
                 print_json(&Checked {
@@ -56,7 +63,7 @@ pub fn run(args: &Args, context: &Context) -> Result<()> {
                     matches,
                 })
             } else {
-                print!("{}", checked(name, &matches));
+                crate::context::print_text(&checked(name, &matches));
                 Ok(())
             }
         }
@@ -68,7 +75,7 @@ pub fn run(args: &Args, context: &Context) -> Result<()> {
                     sources: &safety::SOURCES,
                 })
             } else {
-                print!("{}", whole_list());
+                crate::context::print_text(&whole_list());
                 Ok(())
             }
         }

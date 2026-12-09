@@ -234,3 +234,26 @@ fn check_of_a_missing_or_malformed_file_is_a_failure() {
         stderr(&output)
     );
 }
+
+/// A name in a file is shown, but cannot send the terminal an escape
+/// sequence.
+#[test]
+fn control_characters_in_a_job_file_do_not_reach_the_terminal() {
+    let mut document: serde_json::Value =
+        serde_json::from_slice(&run(&["job", "example"]).stdout).unwrap();
+    document["data"]["material"]["name"] = "vinyl[1m sheet".into();
+    let file = TempFile::new("job-escape.json", &document.to_string());
+    let output = run(&["job", "check", file.arg()]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("do-not-laser"),
+        "{}",
+        stderr(&output)
+    );
+    for said in [&output.stdout, &output.stderr] {
+        assert!(!said.contains(&0x1b), "{}", String::from_utf8_lossy(said));
+    }
+    // Nor as JSON.
+    let output = run(&["job", "check", file.arg(), "--json"]);
+    assert!(!output.stdout.contains(&0x1b));
+}

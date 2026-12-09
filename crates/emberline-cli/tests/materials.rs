@@ -131,3 +131,17 @@ fn the_whole_list_is_shown_with_its_sources() {
         ember_core::safety::SOURCES.len()
     );
 }
+
+#[test]
+fn check_needs_a_name_with_something_in_it() {
+    for name in ["", "   ", "..."] {
+        let output = run(&["materials", "check", name]);
+        assert_eq!(output.status.code(), Some(2), "{name:?}");
+        assert_eq!(stdout(&output), "");
+        assert!(
+            stderr(&output).contains("give the material's name"),
+            "{}",
+            stderr(&output)
+        );
+    }
+}
