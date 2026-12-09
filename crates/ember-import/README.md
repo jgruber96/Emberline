@@ -39,14 +39,27 @@ the person who chose the file:
 
 - another kind of file, named where it can be told: HEIC (an iPhone's own
   format), WebP, GIF, TIFF and cameras' raw files, BMP, PDF, SVG;
-- a damaged or incomplete file. The JPEG decoder runs in its strict mode: in
-  its tolerant mode a file cut short comes back with the missing part filled
-  in grey and no word said;
+- a file that is plainly damaged or incomplete. The JPEG decoder runs in
+  its strict mode: in its tolerant mode a file cut short comes back with the
+  missing part filled in grey and no word said. **Not all damage can be
+  told**: a JPEG has no checksums, so flipped bits in its picture data often
+  still decode, to a wrong picture, and a file cut short and then given an
+  end marker reads as whole with its lower part blank. A PNG has checksums
+  and is refused. The preview is where the rest is caught;
 - the rare kinds of JPEG: CMYK, twelve bits a sample, arithmetic coding,
-  lossless, colour stored as plain RGB;
+  lossless, colour stored as plain RGB (or whose components are named R, G
+  and B, which the decoder takes as plain RGB whatever else the file says);
 - a picture that would take more than a gibibyte to open
   (`MAX_DECODED_BYTES`), refused from its header, before any memory is asked
-  for. A 45-megapixel photo is a seventh of that as 8-bit RGB.
+  for. A 45-megapixel photo is a seventh of that as 8-bit RGB. Opening a
+  colour JPEG holds two copies for a moment, so twice the limit is the most
+  that is ever held;
+- a file far too short for the picture it claims to hold (a JPEG cannot
+  hold more than 512 pixels a byte, nor a PNG more than 1032 bytes of
+  picture a byte), also before any memory is asked for.
+
+Where a file has two Exif blocks, the last is the one read, as the decoder
+does; other software reads the first. No camera writes two.
 
 ## Colour profiles
 

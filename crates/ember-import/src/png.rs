@@ -70,6 +70,15 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<(Picture, ImageInfo)> {
     let size = reader
         .output_buffer_size()
         .ok_or_else(|| damaged("PNG", "its size cannot be worked out".to_owned()))?;
+    // A PNG's compression cannot shrink data past 1032 to 1, so a file
+    // much shorter than that for the picture it claims is cut short or
+    // made up. Refused before memory is taken for it.
+    if size as u64 > (bytes.len() as u64).saturating_mul(1032) {
+        return Err(damaged(
+            "PNG",
+            "the file is far too short for the size of picture it says it holds".to_owned(),
+        ));
+    }
     let mut decoded = Vec::new();
     decoded.try_reserve_exact(size).map_err(|_| {
         Error::format(
@@ -88,6 +97,9 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<(Picture, ImageInfo)> {
     let tags = info
         .exif_metadata
         .as_deref()
+        // Some writers put the six bytes that begin the block in a JPEG
+        // here too, where they do not belong.
+        .map(|block| block.strip_prefix(b"Exif\0\0").unwrap_or(block))
         .map(exif::parse)
         .unwrap_or_default();
     let orientation = tags
@@ -202,6 +214,8 @@ fn describe(error: &png::DecodingError) -> String {
         png::DecodingError::LimitsExceeded => {
             "it needs more memory than a picture is allowed".to_owned()
         }
-        other => other.to_string(),
+        // The decoder's own words are for programmers, and change from
+        // one version of it to the next.
+        _ => "its data does not decode".to_owned(),
     }
 }

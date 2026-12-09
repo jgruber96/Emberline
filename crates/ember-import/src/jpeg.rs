@@ -7,11 +7,20 @@
 //!   software write. The rare kinds (twelve bits, arithmetic coding,
 //!   lossless, CMYK, colour stored as plain RGB) are recognized from the
 //!   file's header and refused in plain words, before the decoder is asked.
-//! - **A damaged file is refused.** The decoder is run in its strict mode,
-//!   in which a file that stops early or has damaged data is an error. In
-//!   its tolerant mode it would return such a picture with the missing part
-//!   filled in grey, and say nothing, which is no way to find out on a
-//!   finished tumbler.
+//! - **A file that is plainly damaged is refused.** The decoder is run in
+//!   its strict mode, in which a file that stops early or whose data does
+//!   not decode is an error. In its tolerant mode it would return such a
+//!   picture with the missing part filled in grey, and say nothing, which
+//!   is no way to find out on a finished tumbler.
+//!
+//!   **Not all damage can be told.** A JPEG has no checksums: flipped bits
+//!   in its picture data often still decode, to a wrong picture, and a file
+//!   cut short and then given an end marker reads as a whole one with its
+//!   lower part blank. A download that simply stopped has no end marker
+//!   and is refused. The preview is where the rest is caught.
+//! - **A file too short for the size it claims is refused** before memory
+//!   is taken for it: the format cannot hold more than 512 pixels in a
+//!   byte, so a few hundred bytes cannot ask for a gigabyte.
 //! - **The same bytes on every platform.** The decoder is built without its
 //!   processor-specific code (see the workspace's `Cargo.toml`) and is told
 //!   not to use any, so its arithmetic is plain integers everywhere, and a
@@ -53,6 +62,9 @@ struct Frame {
     /// Whether the file has a JFIF segment, which implies the usual colour
     /// transform.
     jfif: bool,
+    /// Whether the file carries an embedded colour profile, in one segment
+    /// or several.
+    icc: bool,
 }
 
 /// Reads the segments of a JPEG up to its first scan and returns what they
@@ -61,12 +73,16 @@ fn frame(bytes: &[u8]) -> Option<Frame> {
     let mut found: Option<Frame> = None;
     let mut adobe_transform = None;
     let mut jfif = false;
+    let mut icc = false;
     let mut at = 2;
     loop {
         // A marker is a byte of all ones and a byte that says which; any
-        // number of all-ones bytes may come before it as filling.
+        // number of all-ones bytes may come before it as filling. Stray
+        // bytes between segments are passed over here; whether they make
+        // the file unreadable is the decoder's to say.
         if *bytes.get(at)? != 0xFF {
-            return None;
+            at += 1;
+            continue;
         }
         while *bytes.get(at + 1)? == 0xFF {
             at += 1;
@@ -104,9 +120,11 @@ fn frame(bytes: &[u8]) -> Option<Frame> {
                     components,
                     adobe_transform: None,
                     jfif: false,
+                    icc: false,
                 });
             }
             0xE0 if body.starts_with(b"JFIF\0") => jfif = true,
+            0xE2 if body.starts_with(b"ICC_PROFILE\0") => icc = true,
             0xEE if body.starts_with(b"Adobe") && body.len() >= 12 => {
                 adobe_transform = Some(body[11]);
             }
@@ -117,6 +135,7 @@ fn frame(bytes: &[u8]) -> Option<Frame> {
     found.map(|frame| Frame {
         adobe_transform,
         jfif,
+        icc,
         ..frame
     })
 }
@@ -173,14 +192,14 @@ fn layout(frame: &Frame) -> Result<Layout> {
         3 => {
             // Colour in a JPEG is brightness and two colour differences
             // unless the file says otherwise. It says otherwise with an
-            // Adobe segment whose transform flag is 0, or, with neither
-            // that segment nor a JFIF one, by naming its components R, G
-            // and B.
+            // Adobe segment whose transform flag is 0, or by naming its
+            // components R, G and B. The decoder takes components so named
+            // as plain RGB whatever else the file says, so a file that
+            // names them so and also claims the usual transform (with a
+            // JFIF segment, say) contradicts itself, and is refused with
+            // the rest: there is no telling which half to believe.
             let named_rgb = frame.components == *b"RGB";
-            let stored_as_rgb = match frame.adobe_transform {
-                Some(flag) => flag == 0,
-                None => !frame.jfif && named_rgb,
-            };
+            let stored_as_rgb = named_rgb || frame.adobe_transform == Some(0);
             if stored_as_rgb {
                 Err(not_read(format!(
                     "it is a JPEG that stores its colour as plain red, green and blue, a rare \
@@ -205,7 +224,9 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<(Picture, ImageInfo)> {
     let Some(frame) = frame(bytes) else {
         return Err(damaged(
             "JPEG",
-            "it has no picture header where one should be".to_owned(),
+            "it has no picture header where one should be; or it is a kind of JPEG that is \
+             not read"
+                .to_owned(),
         ));
     };
     let layout = layout(&frame)?;
@@ -215,6 +236,15 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<(Picture, ImageInfo)> {
         Layout::Color => 3,
     };
     check_size(width, height, channels)?;
+    // The least a JPEG can spend is a bit on each block of 64 pixels, so a
+    // file holds at most 512 pixels a byte. One that claims more is cut
+    // short or made up, and is refused before memory is taken for it.
+    if u64::from(width) * u64::from(height) > MAX_PIXELS_PER_BYTE * bytes.len() as u64 {
+        return Err(damaged(
+            "JPEG",
+            "the file is far too short for the size of picture it says it holds".to_owned(),
+        ));
+    }
 
     let options = DecoderOptions::default()
         // A file that is damaged or stops early is an error, not a picture
@@ -264,6 +294,9 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<(Picture, ImageInfo)> {
     // An embedded profile says more than the camera's tags do.
     let color_profile: ColorProfile = match decoder.icc_profile() {
         Some(profile) => color::from_icc(&profile),
+        // A profile is there, in pieces the decoder could not put together:
+        // that is a profile that cannot be read, not the absence of one.
+        None if frame.icc => color::from_icc(&[]),
         None => color::from_exif(tags.color),
     };
     // The decoder is done with; what it held is freed before the one copy
@@ -308,10 +341,16 @@ fn failed(error: &DecodeErrors) -> Error {
                 ember_core::APP_NAME
             ));
         }
-        other => format!("{other:?}").trim_matches('"').to_owned(),
+        // The decoder's own words are for programmers, and change from
+        // one version of it to the next.
+        _ => "its picture data does not decode".to_owned(),
     };
     damaged("JPEG", detail)
 }
+
+/// The most pixels a JPEG can hold in a byte of file: a block of 64 pixels
+/// costs at least one bit.
+const MAX_PIXELS_PER_BYTE: u64 = 512;
 
 #[cfg(test)]
 mod tests {
@@ -373,6 +412,7 @@ mod tests {
                 components: vec![1, 2, 3],
                 adobe_transform: None,
                 jfif: true,
+                icc: false,
             })
         );
     }
@@ -431,10 +471,32 @@ mod tests {
         ]))
         .unwrap();
         assert_eq!(layout(&adobe_ycc).unwrap(), Layout::Color);
-        // Components named R, G and B in a file with a JFIF segment are
-        // still brightness and colour differences: JFIF says so.
+        // Components named R, G and B in a file with a JFIF segment: the
+        // names say plain RGB and the segment says not, and the decoder
+        // would go by the names. Refused, as plain RGB is.
         let jfif_rgb = frame(&header(&[jfif(), (0xC0, start_of_frame(8, 4, 4, b"RGB"))])).unwrap();
-        assert_eq!(layout(&jfif_rgb).unwrap(), Layout::Color);
+        let error = layout(&jfif_rgb).unwrap_err();
+        assert!(
+            error.to_string().contains("plain red, green and blue"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn stray_bytes_between_segments_do_not_hide_the_header() {
+        let mut bytes = vec![0xFF, 0xD8, 0x00, 0x41];
+        bytes.extend_from_slice(&header(&[(0xC0, start_of_frame(8, 4, 4, &[1]))])[2..]);
+        let found = frame(&bytes).unwrap();
+        assert_eq!((found.width, found.height), (4, 4));
+        // And a profile's segments are noticed.
+        let mut profile = b"ICC_PROFILE\0".to_vec();
+        profile.extend_from_slice(&[1, 3, 0, 0]);
+        let with = frame(&header(&[
+            (0xE2, profile),
+            (0xC0, start_of_frame(8, 4, 4, &[1])),
+        ]));
+        assert!(with.unwrap().icc);
+        assert!(!found.icc);
     }
 
     #[test]

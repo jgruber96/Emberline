@@ -25,6 +25,13 @@ pub use orient::Orientation;
 /// limit is there for the file that is not what it seems: a few hundred
 /// bytes can claim to be a picture of a hundred thousand pixels a side, and
 /// the claim is refused before any memory is asked for.
+///
+/// It is the size of the opened picture, not of the work of opening it:
+/// while a colour JPEG is being opened there are two copies, the decoder's
+/// and the upright one, so the most that is ever held is twice this. A
+/// file is also refused, before memory is taken, when it is far too short
+/// to hold the picture it claims, so reaching that takes a file of
+/// megabytes, not of bytes.
 pub const MAX_DECODED_BYTES: u64 = 1 << 30;
 
 /// The largest file that is read at all. No PNG or JPEG of a picture within

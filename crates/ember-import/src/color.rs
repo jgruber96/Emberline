@@ -265,8 +265,10 @@ impl<'a> Icc<'a> {
     /// `None` if there is no such curve or it cannot be read.
     fn curve_is_srgb(&self, signature: &[u8; 4]) -> Option<bool> {
         let curve = Curve::new(self.element(signature)?)?;
-        // Checked in the shadows, the middle and the highlights.
-        for code in [16_384u16, 32_768, 49_152] {
+        // Checked at fifteen points from the deep shadows to the
+        // highlights, so that a curve that agrees in the middle alone is
+        // not taken for sRGB's.
+        for code in (1..=15u16).map(|step| step * 4096) {
             let input = f64::from(code) / 65_535.0;
             let expected = srgb16_to_linear(code);
             if (curve.at(input)? - expected).abs() > CURVE_TOLERANCE {

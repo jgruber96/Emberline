@@ -864,6 +864,12 @@ fn a_jpeg_cut_short_is_refused() {
             "{message}"
         );
     }
+    // Cut at any point of the last tenth: still refused, save for the
+    // file's closing bytes, which hold nothing of the picture.
+    let refused = (whole.len() * 9 / 10..whole.len() - 8)
+        .filter(|&length| decode(&whole[..length]).is_err())
+        .count();
+    assert_eq!(refused, whole.len() - 8 - whole.len() * 9 / 10);
     // Cut inside its header, before the picture's size is even stated.
     let message = refusal(&whole[..30]);
     assert!(
@@ -883,6 +889,101 @@ fn a_jpeg_cut_short_is_refused() {
         message.contains("damaged or incomplete JPEG file"),
         "{message}"
     );
+}
+
+/// A few hundred bytes that claim to be an enormous picture are refused
+/// before memory is taken for them, in both formats.
+#[test]
+fn a_file_far_too_short_for_what_it_claims_is_refused() {
+    let mut small = jpeg_file(&Pixels::Gray(photo(16, 16)), &Options::default());
+    // The frame header: marker FF C0, a length, the precision, then the
+    // height and the width.
+    let at = small
+        .windows(2)
+        .position(|pair| pair == [0xFF, 0xC0])
+        .unwrap();
+    small[at + 5..at + 7].copy_from_slice(&18_000u16.to_be_bytes());
+    small[at + 7..at + 9].copy_from_slice(&18_000u16.to_be_bytes());
+    let started = std::time::Instant::now();
+    let message = refusal(&small);
+    assert!(started.elapsed() < std::time::Duration::from_secs(1));
+    assert!(
+        message.contains("far too short for the size of picture"),
+        "{message}"
+    );
+
+    // A PNG of 16 000 pixels a side in under a hundred bytes.
+    let header = [
+        &16_000u32.to_be_bytes()[..],
+        &16_000u32.to_be_bytes(),
+        &[8, 0, 0, 0, 0],
+    ]
+    .concat();
+    let mut file = b"\x89PNG\r\n\x1a\n".to_vec();
+    file.extend(chunk(b"IHDR", &header));
+    file.extend(chunk(b"IDAT", &zlib_stored(&[0; 8])));
+    file.extend(chunk(b"IEND", &[]));
+    let started = std::time::Instant::now();
+    let message = refusal(&file);
+    assert!(started.elapsed() < std::time::Duration::from_secs(1));
+    assert!(
+        message.contains("far too short for the size of picture"),
+        "{message}"
+    );
+}
+
+/// Files with bytes changed at random: whatever comes of each, it is a
+/// picture or a plain refusal, at once, and never a crash.
+#[test]
+fn damaged_files_are_read_or_refused_and_never_crash() {
+    let originals = [
+        jpeg_file(&Pixels::Rgb(color_photo(48, 32)), &Options::default()),
+        jpeg_file(
+            &Pixels::Rgb(color_photo(48, 32)),
+            &Options {
+                progressive: true,
+                exif: Some(jpeg_fixture::exif_with_orientation(6)),
+                ..Options::default()
+            },
+        ),
+        png_file(
+            48,
+            32,
+            png::ColorType::Rgb,
+            png::BitDepth::Eight,
+            &rgb_bytes(&color_photo(48, 32)),
+            |_| {},
+        ),
+    ];
+    let mut state = 0x2545_F491_4F6C_DD1Du64;
+    let mut next = move || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state
+    };
+    let started = std::time::Instant::now();
+    for original in &originals {
+        for _ in 0..400 {
+            let mut file = original.clone();
+            for _ in 0..1 + next() % 4 {
+                let at = (next() % file.len() as u64) as usize;
+                file[at] = next() as u8;
+            }
+            if next() % 5 == 0 {
+                file.truncate((next() % file.len() as u64) as usize);
+            }
+            if let Err(error) = decode(&file) {
+                assert_eq!(error.kind(), ErrorKind::Format, "{error}");
+                let message = error.to_string();
+                assert!(
+                    !message.contains("ChunkType") && !message.contains("0x"),
+                    "{message}"
+                );
+            }
+        }
+    }
+    assert!(started.elapsed() < std::time::Duration::from_secs(60));
 }
 
 #[test]
