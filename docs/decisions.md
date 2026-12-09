@@ -231,11 +231,75 @@ fixture reads ENGRAVING.
 
 ## 14. Continuous integration
 
-Two jobs, each on Windows and Linux: the engine (format, lint, tests,
-performance budgets, documentation) and the app (types, build, front-end
-tests, lint and tests of the shell, and on Windows a smoke test that starts
-the real app). The toolchain is pinned in `rust-toolchain.toml`, so a new
-Rust release cannot break the lint overnight; bump it on purpose.
+Two jobs do the checking, each on Windows and Linux: the engine (format,
+lint, tests, performance budgets, documentation) and the app (format, types,
+build, front-end tests, lint and tests of the shell, and on Windows a smoke
+test that starts the real app). The toolchain is pinned in
+`rust-toolchain.toml`, so a new Rust release cannot break the lint
+overnight; bump it on purpose.
+
+### A job runs only for a change that can affect it
+
+The owner asked for this in Phase 0.5. The repository is private, so Actions
+minutes are paid for, and a Windows runner costs about 1.7 times a Linux one
+(GitHub's billing page gives $0.010 and $0.006 a minute for the standard
+two-core runners; "GitHub Actions billing", read 2026-12-08). The app job on
+Windows, which builds the shell and starts it, is the dearest of the four.
+
+| Job | Runs when the change touches |
+|---|---|
+| engine | a crate (`crates/`), the test data (`testdata/`), `docs/do-not-laser.md` (a test in `ember-core` reads it), or anything shared |
+| app | the app (`app/`), `ember-core` (the one crate the app is built from today), or anything shared |
+| shared | the workspace's manifests and build settings (`Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `rustfmt.toml`, `clippy.toml`, `.cargo/`, `.gitattributes`) and the workflow itself (`.github/`) |
+
+A change to documents alone runs neither. An engine workstream runs the
+engine jobs and not the app's; the app workstream runs the app's and not the
+engine's.
+
+The rules are three lines of `.github/scripts/changed-areas.sh`, which
+carries examples of them and checks itself against the examples at the start
+of every run. Two things keep the rules true as the code changes: a test in
+the app crate (`the_ci_rules_name_every_crate_the_app_is_built_from`) fails
+when the app comes to depend on a crate its rule does not name, as it will
+in Phase 2; and a test that reads a file outside these paths has to add the
+file to the engine's line, as `docs/do-not-laser.md` was.
+
+When in doubt everything runs: a manual run, the first push of a branch, an
+event the script does not know, and a comparison that cannot be made all get
+both jobs.
+
+### How, and why a skipped job cannot keep a pull request from merging
+
+GitHub can filter a workflow by path itself (`on.pull_request.paths`). That
+was not used, because it skips the whole workflow, and GitHub's
+documentation says what then becomes of a check that merging requires: it
+stays pending and blocks the merge ("Troubleshooting required status
+checks", section "Handling skipped but required checks", read 2026-12-08).
+The same page says a *job* skipped by a condition reports success, and
+"Using conditions to control job execution" adds that such a job "will not
+prevent a pull request from merging, even if it is a required check".
+
+So the workflow always runs, and the skipping is done by conditions inside
+it:
+
+1. `changes` compares the change with what it would be merged into (for a
+   pull request, the merge commit with its first parent; for a push, the
+   new commit with the one before) and says which jobs are needed.
+2. `engine` and `app` each run only if they are needed.
+3. `result` always runs, last. It passes only if every job that was needed
+   succeeded and every job that was not needed was skipped; anything else,
+   a cancelled job or a needed one that was skipped for some other reason
+   included, fails it.
+
+**If a status check is ever made a condition of merging, require "CI
+result" and no other.** It reports on every run and stands for all of them.
+The engine and app jobs each run on two systems, and GitHub's documentation
+does not say what a skipped job of that kind reports under each system's
+name, so they are not safe to require one by one.
+
+The two extra jobs run on Linux and take seconds.
+
+### The smoke test
 
 The smoke test looks into the running app through its web view's debugging
 port. How it gets one was settled by three failed runs on the Windows runner:
@@ -265,12 +329,8 @@ usually not one that can be looked at; that printout is what showed the cause
 above.
 
 Performance budgets are tests marked `#[ignore]` and named `perf_*`, run in a
-release build by their own step. There are none yet; the step is there so
-that workstream 2 does not have to edit the workflow.
-
-The repository is private, so Actions minutes are metered, and GitHub bills
-Windows runners at a higher rate than Linux ones. The app job on Windows is
-the expensive one.
+release build by their own step. The first is the reader's (decision 18);
+workstream 2 adds the dither's without editing the workflow.
 
 ## 15. Dependencies in use
 

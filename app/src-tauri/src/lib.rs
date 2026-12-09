@@ -473,4 +473,82 @@ mod tests {
     fn the_bundle_identifier_follows_the_owners_convention() {
         assert_eq!(config()["identifier"], "us.darkstardev.emberline");
     }
+
+    /// The workspace crates a manifest depends on: the `ember-*` names in
+    /// its `[dependencies]` table. Crates used only by tests do not count.
+    fn workspace_dependencies(manifest: &str) -> Vec<String> {
+        let mut found = Vec::new();
+        let mut in_dependencies = false;
+        for line in manifest.lines().map(str::trim) {
+            if line.starts_with('[') {
+                in_dependencies = line == "[dependencies]";
+            } else if in_dependencies
+                && let Some((name, _)) = line.split_once('=')
+                && name.trim().starts_with("ember-")
+            {
+                found.push(name.trim().to_owned());
+            }
+        }
+        found
+    }
+
+    /// CI runs the app's jobs only for a change to something the app is
+    /// built from (`.github/scripts/changed-areas.sh`; decision 14). That
+    /// list has to name every workspace crate the app depends on, directly
+    /// or through another, or a change to one of them would not be checked
+    /// here. Phase 2 will wire the app to the whole engine; this is what
+    /// reminds it to widen the rule.
+    #[test]
+    fn the_ci_rules_name_every_crate_the_app_is_built_from() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let read = |path: std::path::PathBuf| {
+            std::fs::read_to_string(&path)
+                .unwrap_or_else(|error| panic!("{}: {error}", path.display()))
+        };
+        let script = read(root.join(".github/scripts/changed-areas.sh"));
+        let rule = script
+            .lines()
+            .find(|line| line.starts_with("APP=("))
+            .expect("the script has a line that begins APP=(");
+        assert!(rule.contains("'app/*'"), "{rule}");
+
+        let mut needed = std::collections::BTreeSet::new();
+        let mut to_visit = workspace_dependencies(include_str!("../Cargo.toml"));
+        while let Some(name) = to_visit.pop() {
+            if needed.insert(name.clone()) {
+                let manifest = read(root.join("crates").join(&name).join("Cargo.toml"));
+                to_visit.extend(workspace_dependencies(&manifest));
+            }
+        }
+        assert!(
+            needed.contains("ember-core"),
+            "the app is built on ember-core: {needed:?}"
+        );
+        for name in &needed {
+            assert!(
+                rule.contains(&format!("'crates/{name}/*'")) || rule.contains("'crates/*'"),
+                "the app depends on {name}, which the app's CI rule does not name: {rule}"
+            );
+        }
+    }
+
+    #[test]
+    fn workspace_dependencies_are_read_from_the_dependencies_table_alone() {
+        let manifest = "\
+[package]
+name = \"x\"
+
+[dependencies]
+ember-core = { workspace = true }
+ember-export={ workspace = true }
+serde = { workspace = true }
+
+[dev-dependencies]
+ember-fixtures = { workspace = true }
+";
+        assert_eq!(
+            workspace_dependencies(manifest),
+            ["ember-core", "ember-export"]
+        );
+    }
 }
