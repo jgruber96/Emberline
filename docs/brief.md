@@ -73,8 +73,10 @@ should say so once and remind the owner about laser safety glasses.
 
 ## 3. What the owner makes
 
-Everything below is in scope for v1. All four source types must work on all
-four material families.
+Everything below is in scope for v1. All four source types must work on
+powder coat, wood, slate/stone/glass, leather and acrylic, and each of those
+needs a finished end-to-end job. Bare and anodized metal and plastics on the
+infrared module are supported by the data but are not required for v1.
 
 **Starts from**
 
@@ -264,12 +266,13 @@ emberline/
 - **App shell: Tauri 2 + React + TypeScript**, the same stack as Marklet.
   The UI calls the engine through Tauri commands and never reimplements logic.
 - **Look and feel: the Aurora theme**, matching Marklet and SSH Manager
-  (dark and light modes, the same fonts and accent presets). Reuse tokens from
-  the Marklet repo; do not invent a new palette.
+  (dark and light modes only, the same fonts, no accent presets). Reuse tokens
+  from the Marklet repo; do not invent a new palette.
 - **Write the core algorithms in-house.** Tracing, dithering, warping and the
   preview are the point of the project. Third-party crates are fine for
   plumbing only: image decoding and encoding, font file parsing, PDF writing,
-  argument parsing. Do not copy code from GPL projects (notably potrace);
+  argument parsing, JSON (`serde`, `serde_json`) and cross-platform maths
+  (`libm`). Do not copy code from GPL projects (notably potrace);
   implementing a published algorithm from its paper is fine.
 - Long operations run off the UI thread and report progress. A 45-megapixel
   photo must stay interactive: preview at screen resolution, full resolution
@@ -312,6 +315,14 @@ Workspace scaffold, `ember-core` shared types, CLI skeleton, CI, fixture
 generator, CLAUDE.md with the rules from this brief, and the empty Tauri app
 that launches on Windows with the Aurora theme. Everything after this depends
 on the shared types, so they are reviewed before fan-out.
+
+### Phase 0.5: shared plumbing (one session, before fan-out)
+
+The pieces no workstream owns, built before the shared code is frozen:
+reading image files, the SVG and PNG writers brought forward from
+`ember-export`, the do-not-laser list, the shared warp type, `libm`, and
+build checks that skip jobs a change cannot affect. The owner's answers to
+the questions Phase 0 raised are recorded in `docs/decisions.md` here.
 
 ### Phase 1: six parallel workstreams
 
@@ -371,3 +382,8 @@ file output if the format proves safe to write, more machine profiles.
 4. Final name.
 5. Where should the logbook folder live by default, and should it sync
    between the Windows PC and the Mac?
+6. In Studio's lines-per-cm field: is a fraction such as 166.67 accepted, and
+   is a value above 300 accepted? Until answered, Emberline offers whole
+   numbers from 10 to 300 only.
+7. Does an imported PNG land on Studio's canvas at the size its recorded
+   resolution says?
