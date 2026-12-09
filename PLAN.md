@@ -161,11 +161,15 @@ Details and reasons are in `docs/decisions.md`, section 16 and as noted.
     measuring the running app, which showed that Tauri's navigation guard
     lets the request out before it refuses, and that WebView2 calls a server
     of its own. Say if you would rather not have either.
-12. **A fault in WebView2 worth reporting** (decision 17): when the app
-    refuses a navigation from outside the page, WebView2's own process
-    sometimes ends, about one first refusal in twenty here. The page's own
-    guard keeps the app clear of it in practice. It has not been reported to
-    Microsoft or to Tauri.
+12. **RivaTuner on the development PC can take the web view down**
+    (decision 17): when the app refuses a navigation that comes from outside
+    the page, the web view's process sometimes ends there, about one first
+    refusal in twenty, with an access violation inside RivaTuner's hook
+    library (`RTSSHooks64.dll`, installed with MSI Afterburner). It is not a
+    fault of the app, Tauri or WebView2. The page's own guard keeps the app
+    clear of it in normal use, and the smoke test says so and tries again
+    when it meets it. Whether to exclude the app in RivaTuner is yours to
+    decide; nothing on the PC was changed.
 
 The brief's own open questions (section 10) stand: the riser's real clearance
 at each base plate position, the rotary stack heights, whether Studio splits

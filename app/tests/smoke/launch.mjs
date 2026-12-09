@@ -599,11 +599,13 @@ async function main() {
     // which WebView2 sends without waiting for the answer, must arrive
     // nowhere.
     //
-    // A refusal of this kind now and then costs WebView2 its own process: it
-    // ends, leaving the app with a dead window. That is a fault of WebView2's
-    // that was measured and is described in decision 17; it is why the page
-    // refuses first. When it happens here it is said, and the attempt is
-    // made again on a fresh start. Three times running would be news.
+    // On a PC where an overlay tool hooks itself into other programs, a
+    // refusal of this kind now and then ends the web view's own process and
+    // leaves the app with a dead window. On the PC this was written on it is
+    // RivaTuner, about one run in twenty; decision 17 has the counts and the
+    // crash reports. The fault is not the app's, so when it happens here it
+    // is said, and the attempt is made again on a fresh start. Three times
+    // running would be news.
     for (let tries = 1; stillOnTheApp; tries++) {
       const attempt = await beyondThePage(page, there("127.0.0.1", "outside"));
       if (!attempt.webViewEnded) {
@@ -611,7 +613,7 @@ async function main() {
         check("a navigation the page cannot stop is refused by the app", stillOnTheApp, attempt);
         break;
       }
-      console.log(`  note  the web view's own process ended as the app refused (try ${tries} of 3; see decision 17)`);
+      console.log(`  note  the web view's own process ended as the app refused (try ${tries} of 3; decision 17 says what is known to cause it)`);
       if (tries === 3) {
         stillOnTheApp = false;
         check("a navigation the page cannot stop is refused by the app", false, "the web view's process ended three times running");

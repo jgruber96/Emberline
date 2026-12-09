@@ -11,8 +11,9 @@
  * from outside, and on Windows whatever the web view sends through its proxy
  * arrives nowhere: see src-tauri/src/lib.rs.
  * Decision 17 in docs/decisions.md says why this one comes first: a refusal
- * from outside is too late to keep the request in, and now and then it costs
- * the web view its life.
+ * from outside is too late to keep the request in, and on a PC where an
+ * overlay tool has hooked itself into the web view it has been seen to end
+ * the web view.
  */
 
 /** The part of a navigation event (the browser's Navigation API) used here. */

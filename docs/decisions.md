@@ -379,11 +379,11 @@ ends at once in `ERR_PROXY_CONNECTION_FAILED` and a server on the same
 machine hears nothing, while the app starts and runs as before. The web
 view's own calls go by the proxy too, as the logging one showed.
 
-**Refusing a navigation from outside can cost WebView2 its life.** The first
-time in a session that the app's guard refused a navigation, WebView2's own
-browser process sometimes ended, leaving a crash report and a window with
-nothing in it, while the app's process lived on. Counted over fresh starts of
-the app:
+**On this PC, refusing a navigation from outside sometimes ends the web
+view.** The first time in a session that the app's guard refused a
+navigation, the web view's own browser process sometimes ended, leaving a
+crash report and a window with nothing in it, while the app's process lived
+on. Counted over fresh starts of the app:
 
 | Conditions | Web view ended |
 |---|---|
@@ -391,14 +391,24 @@ the app:
 | guard, proxy, debugger disconnected before the attempt | 1 of 70 |
 | guard, no proxy, debugger attached | 1 of 70 |
 | guard and proxy, later refusals in one session | 0 of 79 |
-| no guard, with or without the proxy (the window then goes where it is sent) | 0 of 200 |
+| no guard, with or without the proxy (the window then leaves the app) | 0 of 200 |
 
 Neither waiting six seconds before the attempt nor an already used data
-folder made a difference. With no guard but with the proxy, two runs of a
-hundred left a crash report from another of the web view's processes, with
-the web view still running. The fault is WebView2's to fix. The guard is
-still right to have: without it the window is lost every time, not one time
-in twenty.
+folder made a difference.
+
+Four of the crash reports were opened, and all four say the same: an access
+violation inside `RTSSHooks64.dll`. That is the hook library of RivaTuner
+Statistics Server, the overlay tool that comes with MSI Afterburner. Both
+were running on this PC, and the library loads itself into other programs'
+processes. So the fault is not WebView2's, Tauri's or the app's, and there
+is no reason to expect it on a machine without that tool; that has not been
+tried, and why the refusal in particular sets it off is not known. It
+matters all the same: tools of that kind are common on the PCs of people who
+would use this app, and a web view that ends leaves an empty window. The
+guard is still right to have: without it the window is lost every time, not
+one time in twenty. (With no guard but with the proxy, two runs of a hundred
+left a crash report while the web view kept running. Those two were not
+opened.)
 
 **The page can refuse first, and then nothing is begun.** With the guard
 taken out and the proxy switched off, so that nothing else stood in the way,
@@ -417,9 +427,9 @@ What is covered by a test and what is not:
   that a server on the same machine, which all of them aim at, hears
   nothing. Unit tests hold the policy, the capabilities, the guard's rule,
   the page's rule and the web view's arguments.
-- The check of the navigation from outside provokes the fault above in about
-  one run in twenty. The test says so when it happens and makes the attempt
-  again on a fresh start; three times running fails it.
+- The check of the navigation from outside is the one that, on this PC, ends
+  the web view in about one run in twenty. The test says so when it happens
+  and makes the attempt again on a fresh start; three times running fails it.
 - That the web view's own calls end at the proxy was measured by hand, once,
   as above. No test watches for it: they come when the web view chooses.
 
@@ -455,5 +465,8 @@ Details that follow:
 **For the owner:** numbers 2 and 5 go beyond what the brief asks of Phase 0.
 Number 5 is `browser_arguments` and the lines in `run` that use it, with one
 unit test and the smoke test's check that the server hears nothing. Number 2
-is `stay.ts`, its call in `main.tsx` and its tests. The fault in WebView2 has
-not been reported to Microsoft or to Tauri; that is yours to decide.
+is `stay.ts`, its call in `main.tsx` and its tests. As for RivaTuner on this
+PC: it has profiles per program, and one that tells it to leave the app and
+`msedgewebview2.exe` alone should take them out of what it hooks. That has
+not been tried, nothing on the PC has been changed, and nothing has been
+reported to anyone; all three are yours to decide.

@@ -87,8 +87,9 @@ fn may_navigate(scheme: &str, host: &str, dev: bool) -> bool {
 /// It is the second line, behind the page's own refusal
 /// (`app/src/lib/stay.ts`), and on Windows it is the weaker one: WebView2
 /// lets the request go while it waits for the answer here, which is why
-/// `browser_arguments` sees to it that the request arrives nowhere; and a
-/// refusal here now and then ends WebView2's own process (decision 17).
+/// `browser_arguments` sees to it that the request arrives nowhere. And on a
+/// PC with an overlay tool hooked into the web view, a refusal here has been
+/// seen to end the web view (decision 17).
 fn navigation_guard<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
     tauri::plugin::Builder::new("navigation-guard")
         .on_navigation(|_webview, url| {
