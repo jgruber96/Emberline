@@ -1,0 +1,17 @@
+[package]
+name = "ember-trace"
+description = "Emberline tracing: thresholding, cleanup, outline and centreline tracing"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ember-core = { workspace = true }
+
+[dev-dependencies]
+ember-fixtures = { workspace = true }
+
+[lints]
+workspace = true

@@ -1,0 +1,45 @@
+import { readFileSync } from "node:fs";
+import react from "@vitejs/plugin-react";
+import { defineConfig } from "vitest/config";
+
+const host = process.env.TAURI_DEV_HOST;
+
+// The product name is written in two places only: `APP_NAME` in ember-core,
+// for everything in Rust, and `productName` in tauri.conf.json, which Tauri
+// reads as static JSON. A test in src-tauri fails if they differ. The front
+// end takes it from the JSON here, so it never spells the name itself.
+const tauriConfig = JSON.parse(readFileSync(new URL("./src-tauri/tauri.conf.json", import.meta.url), "utf8")) as { productName: string };
+const appName = tauriConfig.productName;
+
+// https://v2.tauri.app/start/frontend/vite/
+export default defineConfig({
+  plugins: [
+    react(),
+    {
+      name: "app-name",
+      transformIndexHtml: (html) => html.replaceAll("%APP_NAME%", appName),
+    },
+  ],
+  define: {
+    __APP_NAME__: JSON.stringify(appName),
+  },
+  clearScreen: false,
+  server: {
+    // Marklet's dev server uses 1420; a different port lets both run at once.
+    port: 1430,
+    strictPort: true,
+    host: host || false,
+    hmr: host ? { protocol: "ws", host, port: 1431 } : undefined,
+    watch: { ignored: ["**/src-tauri/**"] },
+  },
+  build: {
+    target: ["es2022", "chrome111", "safari16"],
+  },
+  test: {
+    environment: "jsdom",
+    include: ["tests/**/*.test.{ts,tsx}"],
+    // Without this the test runner replaces every style sheet with an empty
+    // one, and tests/tokens.test.ts has nothing to read.
+    css: true,
+  },
+});

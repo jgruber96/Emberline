@@ -1,0 +1,85 @@
+# Emberline workspace. See docs/brief.md section 6 for what each crate is for.
+#
+# `cargo build` / `cargo test` / `cargo clippy` without `--workspace` act on
+# `default-members`: the engine, the CLI and the fixture generator. The Tauri
+# shell (app/src-tauri) is a member so it shares this lockfile and ships the
+# dependency versions the engine was tested with, but it is left out of the
+# defaults because it needs the platform web view to build. Reach it with
+# `-p emberline-app` or `--workspace`.
+[workspace]
+resolver = "3"
+members = [
+    "crates/ember-core",
+    "crates/ember-trace",
+    "crates/ember-photo",
+    "crates/ember-geom",
+    "crates/ember-text",
+    "crates/ember-sim",
+    "crates/ember-export",
+    "crates/ember-fixtures",
+    "crates/emberline-cli",
+    "app/src-tauri",
+]
+default-members = [
+    "crates/ember-core",
+    "crates/ember-trace",
+    "crates/ember-photo",
+    "crates/ember-geom",
+    "crates/ember-text",
+    "crates/ember-sim",
+    "crates/ember-export",
+    "crates/ember-fixtures",
+    "crates/emberline-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+authors = ["DarkstarDEV"]
+repository = "https://github.com/jgruber96/Emberline"
+publish = false
+
+[workspace.dependencies]
+# The engine.
+ember-core = { path = "crates/ember-core" }
+ember-trace = { path = "crates/ember-trace" }
+ember-photo = { path = "crates/ember-photo" }
+ember-geom = { path = "crates/ember-geom" }
+ember-text = { path = "crates/ember-text" }
+ember-sim = { path = "crates/ember-sim" }
+ember-export = { path = "crates/ember-export" }
+# Test support only: never a normal dependency of a shipped crate.
+ember-fixtures = { path = "crates/ember-fixtures" }
+
+# Third-party plumbing. docs/decisions.md lists each one and why it is here;
+# ask the owner before adding to this list (docs/brief.md section 9).
+clap = { version = "4.6", features = ["derive"] }
+png = "0.18"
+serde = { version = "1", features = ["derive"] }
+# float_roundtrip: without it a number read back from a file can differ from
+# the one written by one unit in the last place, and saved settings and tone
+# curves would not reproduce exactly.
+serde_json = { version = "1", features = ["float_roundtrip"] }
+# The app shell only (app/src-tauri); the brief names Tauri 2.
+tauri = { version = "2.13", features = [] }
+tauri-build = { version = "2.8", features = [] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+# No leftovers: unfinished work is an explicit error listed in PLAN.md, never
+# a panic waiting in the code.
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
+# Engine crates have no UI and must not print; the two binaries opt back in.
+print_stdout = "warn"
+print_stderr = "warn"
+
+# The fixture generator renders every test image during `cargo test`. Build it
+# optimised even in debug so the suite stays quick.
+[profile.dev.package.ember-fixtures]
+opt-level = 3

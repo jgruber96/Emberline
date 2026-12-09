@@ -1,0 +1,186 @@
+# Emberline — working rules for Claude Code
+
+Emberline is a desktop app that turns a photo, drawing, logo or name into a
+file that engraves well on the first try. It prepares artwork; xTool Studio
+runs the laser. Read [`docs/brief.md`](docs/brief.md) in full before doing
+anything: it is the specification. This file is the short list of rules and
+conventions to work by. [`PLAN.md`](PLAN.md) says what is done and what is
+next.
+
+## The owner's rules (brief section 9)
+
+1. **One feature branch per workstream.** Open a pull request to `main`; the
+   owner merges. Never push to `main` directly.
+2. **Keep `PLAN.md` current:** what is done, what is next, how to test it.
+3. **Every feature ships with tests** and a line in the testing checklist in
+   `PLAN.md`.
+4. **Facts about xTool Studio or the S1 are looked up, not remembered.** When
+   a file-format behaviour, layer handling or settings range matters, find it
+   in xTool's current support documentation and record the source in
+   [`docs/xtool-facts.md`](docs/xtool-facts.md) before code depends on it.
+   That file also lists what is assumed and not yet sourced.
+5. **Ask before adding any dependency** outside the plumbing categories of
+   brief section 6: image decoding and encoding, font file parsing, PDF
+   writing, argument parsing. `docs/decisions.md` lists every dependency in
+   use and why.
+6. **No network calls in the shipped app. No analytics.**
+
+## The quality bar
+
+- Think the design through before writing code. Quality matters more than
+  speed here.
+- Run the full test suite before every commit (commands below).
+- Never weaken or skip a test to make it pass. If a test is wrong, say why in
+  the commit that changes it.
+- Leave no stub or TODO without listing it in `PLAN.md`. `todo!()`,
+  `unimplemented!()` and `dbg!()` fail the lint; a stub is an explicit error
+  (`Error::unsupported`) that is listed.
+- Before opening a pull request, review your own diff as a strict reviewer
+  would, and fix what you find.
+
+## Rules that come from the rest of the brief
+
+- **The algorithms are written here** (section 6). Tracing, dithering, warping
+  and the preview are the point of the project. Do not copy code from GPL
+  projects, potrace in particular; implementing a published algorithm from
+  its paper is fine, and say which paper.
+- **Engine crates have no UI and no platform code.** They build and test on
+  Windows, macOS and Linux, and they do not print.
+- **The command line is a product.** Every engine feature is reachable from
+  `emberline-cli`; that is what makes headless testing possible.
+- **The interface holds no logic.** It calls the engine through Tauri
+  commands and never reimplements anything.
+- **Never ship an invented power or speed** (section 5). A built-in starting
+  point comes from xTool's published settings, with the source beside the
+  value; where nothing is published the field stays empty. `LaserSettings`
+  makes this the only thing that can be expressed.
+- **No third-party artwork in the repository** (section 7). Test images are
+  drawn by `ember-fixtures`.
+- **Appearance: dark and light only.** The owner decided on 2026-12-08 that
+  there are no accent presets or other theme options, which overrides the
+  "accent presets" wording in brief section 6. Colours are Aurora's, copied
+  from Marklet (`docs/aurora-theme.md`); never invent one, and write none
+  outside `app/src/styles/theme.css`.
+- **The app is kept off the network by five guards, and each is tested**
+  (decision 17 in `docs/decisions.md`). Do not loosen the content security
+  policy, the capabilities, the page's or the app's navigation guard, or the
+  web view's arguments to make something work. The interface never links or
+  navigates to anything outside the app. If a feature seems to need the
+  network, stop and ask.
+
+## Commands
+
+Run from the repository root. The Rust toolchain is pinned in
+`rust-toolchain.toml` and installs itself on first use.
+
+| What | Command |
+|---|---|
+| Format | `cargo fmt --all` (CI checks with `--check`) |
+| Lint the engine | `cargo clippy --all-targets -- -D warnings` |
+| Test the engine | `cargo test` |
+| Performance budgets | `cargo test --release --lib --bins --tests -- --ignored` |
+| Docs build clean | `cargo doc --no-deps` with `RUSTDOCFLAGS=-D warnings` |
+| Regenerate fixtures | `cargo fixtures` (verify with `cargo fixtures --check`) |
+| Run the command line | `cargo run -p emberline-cli -- --help` |
+| App: install | `npm ci` in `app/` |
+| App: types, build, tests | `npm run build` and `npm test` in `app/` |
+| App: lint and test the shell | `cargo clippy -p emberline-app --all-targets -- -D warnings` and `cargo test -p emberline-app` |
+| App: run it | `npm run tauri dev` in `app/` |
+| App: smoke test (Windows) | `npm run smoke` in `app/` |
+
+Plain `cargo test`, `cargo clippy` and `cargo build` act on the engine, the
+command line and the fixture generator. The Tauri shell is in the workspace
+but outside its default members; reach it with `-p emberline-app`. "The full
+test suite" is the engine tests for an engine workstream, plus the app rows
+above for anyone who touches `app/`.
+
+## Layout
+
+```
+crates/ember-core       shared types; everything else depends on it
+crates/ember-trace      } empty until Phase 1; each has a README
+crates/ember-photo      } stating its scope, interfaces and
+crates/ember-geom       } "done when"
+crates/ember-text       }
+crates/ember-sim        }
+crates/ember-export     empty until Phase 2
+crates/ember-fixtures   test support: draws the fixtures; never shipped
+crates/emberline-cli    the command line; one file per subcommand
+app/                    Tauri 2 + React + TypeScript shell
+testdata/fixtures       generated test images (do not edit by hand)
+docs/                   the brief, decisions, shared types, xTool facts, theme
+```
+
+## Working in parallel without collisions
+
+A Phase 1 workstream touches only:
+
+- its own crate under `crates/`;
+- its subcommand, `crates/emberline-cli/src/commands/<name>.rs`, and that
+  subcommand's tests, `crates/emberline-cli/tests/<name>.rs` (replace the
+  stub and its stub tests);
+- its own section of `PLAN.md`;
+- test data: golden files under `testdata/golden/<crate>/`, and fixtures it
+  adds (see below);
+- documents the brief asks it to write under `docs/`.
+
+**If you need a change to `ember-core`, stop and describe it** instead of
+making it: six sessions build on those types at once.
+
+Test images: build what a test needs from the `ember-fixtures` library inside
+your own tests whenever you can; it is already a dev-dependency of every
+engine crate, and that way no shared file is touched. You may add a fixture
+to the committed set (`crates/ember-fixtures/README.md` says how). Another
+workstream may do the same, so expect a small conflict in `catalog.rs` and
+`manifest.json`: keep both entries, run `cargo fixtures`, and commit.
+
+Dependencies you have been allowed to add go in your own crate's
+`Cargo.toml`, not the root's. `Cargo.lock` will conflict when two branches
+add dependencies; resolve it by taking `main`'s copy and running
+`cargo check`, never by hand.
+
+## Conventions set in Phase 0
+
+`docs/shared-types.md` is the reference; `docs/decisions.md` has the reasons.
+
+- **Units.** Physical quantities are millimetres: `Mm` for scalars at API
+  boundaries, bare `f64` millimetres for path coordinates. Angles at
+  boundaries are degrees.
+- **Axes.** `x` right, `y` down, for rasters and vectors alike. A raster row
+  is one laser scan line.
+- **The machine grid.** A raster for the machine has a pixel pitch equal to
+  its layer's line interval. Snap sizes to the grid only through
+  `LineInterval::pixel_count` / `grid_size`; never resample a `BurnRaster`.
+- **Tone.** Luminance (the picture), mark (the material) and burn (what the
+  laser is asked for) are three things, all in linear light; see
+  `ember_core::tone`. Inversion for light-burning materials happens only in
+  `BurnResult::mark_for_luminance`. In a `BurnRaster`, `true` or 255 means
+  laser on.
+- **Image values.** An image file's 8-bit values are sRGB, not linear light.
+  Cross between the two only through `ember_core::color`, so that every crate
+  crosses the same way.
+- **Vectors.** Lines and cubic Béziers only; filled layers use the non-zero
+  winding rule, with holes running the opposite way to their outline. A
+  vector layer and the job layer that holds its settings are paired by name.
+- **JSON.** `snake_case` keys; a key ending in `_mm` holds millimetres;
+  unknown keys are an error. Files use the wrapper in `ember_core::json`.
+- **Errors.** Return `ember_core::Result`. Validation reports every problem
+  at once, by field, through `Problems`. An I/O error always names its path.
+  A file that is not the kind expected is `Error::Format`; one of the right
+  kind with contents that do not read is `Error::Invalid`.
+- **Reproducible output.** The same input must give the same bytes on
+  Windows, macOS and Linux, or golden files cannot be checked in CI. The
+  standard library's `sin`, `cos`, `exp`, `ln`, `powf` and friends differ in
+  their last bits between platforms: keep them out of any path that feeds a
+  threshold, a dither or a golden file. See decision 10 in
+  `docs/decisions.md` for what to use instead.
+- **Performance budgets** are tests marked `#[ignore]` and named `perf_*`; CI
+  runs them in a release build.
+- **The product name** is written once in code, `ember_core::APP_NAME`.
+
+## If the build misbehaves on this machine
+
+`rustc` has twice crashed here mid-build with `STATUS_ACCESS_VIOLATION`. A
+retry succeeds, but a crash can leave the incremental cache damaged, which
+shows up as a link error about unresolved `anon.*.llvm.*` symbols. Fix:
+`cargo clean -p <the crate that failed>`, then build again.

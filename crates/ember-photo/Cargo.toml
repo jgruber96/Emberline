@@ -1,0 +1,17 @@
+[package]
+name = "ember-photo"
+description = "Emberline photo pipeline: tone, resampling to the machine grid, dithering, dot gain"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ember-core = { workspace = true }
+
+[dev-dependencies]
+ember-fixtures = { workspace = true }
+
+[lints]
+workspace = true

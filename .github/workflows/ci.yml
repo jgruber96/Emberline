@@ -1,0 +1,106 @@
+# Checks every pull request and every push to main: format, lint and the full
+# test suite, on Windows and Linux (docs/brief.md section 7).
+#
+# Two jobs, each on both systems:
+# - engine: the Rust workspace's default members (the engine crates, the
+#   command line and the fixture generator). No platform libraries needed.
+# - app: the Tauri shell and its front end. On Windows it also starts the real
+#   app and checks its window (app/tests/smoke/launch.mjs).
+#
+# The Rust toolchain is the one pinned in rust-toolchain.toml; nothing here
+# names a version, so bumping it is a change to that file alone.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# A newer push to the same branch or pull request replaces the run in
+# progress.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  engine:
+    name: Engine (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: engine
+      # Formatting needs no build, so this covers the app's Rust code as well.
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Lint
+        run: cargo clippy --all-targets -- -D warnings
+      # Includes the check that testdata/fixtures is exactly what the
+      # generator makes, which is also what proves the fixtures come out the
+      # same on both systems.
+      - name: Test
+        run: cargo test
+      # Performance budgets are tests marked #[ignore] and named perf_*: they
+      # mean nothing in a debug build, so they run here, optimized.
+      - name: Performance budgets
+        run: cargo test --release --lib --bins --tests -- --ignored
+      - name: Documentation
+        run: cargo doc --no-deps
+        env:
+          RUSTDOCFLAGS: -D warnings
+
+  app:
+    name: App (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+      - name: Install the libraries Tauri needs on Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: app
+      - run: npm ci
+      - name: Types and production build
+        run: npm run build
+      - name: Front-end tests
+        run: npm test
+      - name: Lint the shell
+        run: cargo clippy -p emberline-app --all-targets -- -D warnings
+      - name: Test the shell
+        run: cargo test -p emberline-app
+      - name: Smoke test (starts the real app)
+        if: runner.os == 'Windows'
+        run: npm run smoke
