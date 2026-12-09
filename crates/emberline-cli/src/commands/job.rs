@@ -9,11 +9,11 @@ use serde::Serialize;
 use ember_core::error::Result;
 use ember_core::geometry::{PixelSize, Size};
 use ember_core::job::{Job, JobLayer, Operation};
-use ember_core::json;
 use ember_core::machine::MachineProfile;
 use ember_core::settings::LaserSettings;
 
 use crate::context::{Context, print_json};
+use crate::io;
 
 /// The arguments of `job`.
 #[derive(Debug, clap::Args)]
@@ -25,11 +25,16 @@ pub struct Args {
 #[derive(Debug, clap::Subcommand)]
 enum Action {
     /// Print an example job document, as a starting point for writing one
-    Example,
+    Example {
+        /// Write the document to this file instead of printing it
+        #[arg(short, long, value_name = "FILE")]
+        output: Option<PathBuf>,
+    },
     /// Check a job file against the machine profile
     ///
     /// Reports every problem found. For a valid job, shows what it describes
     /// and, for each raster layer, the exact pixel grid it will be made on.
+    /// Warns if the material's name is on the do-not-laser list.
     Check {
         /// The job file to check
         file: PathBuf,
@@ -39,20 +44,34 @@ enum Action {
 /// Runs `job`.
 pub fn run(args: &Args, context: &Context) -> Result<()> {
     match &args.action {
-        Action::Example => {
+        Action::Example { output: None } => {
             // A document, whether or not --json was given: it is meant to be
             // saved to a file.
             print!("{}", Job::example().to_json()?);
             Ok(())
         }
+        Action::Example {
+            output: Some(output),
+        } => {
+            let written = io::write_document(output, &Job::example())?;
+            io::report(&[written], context)
+        }
         Action::Check { file } => {
-            let job: Job = json::read_file(file)?;
+            let job: Job = io::read_document(file)?;
             job.validate(&context.profile)?;
             let report = Report::new(&job, &context.profile)?;
+            // Said on standard error as well, so that it is seen whichever
+            // way the result is read.
+            for entry in job.material.do_not_laser() {
+                context.note(&format!(
+                    "{} is on the do-not-laser list ({}): {}",
+                    job.material.name, entry.name, entry.danger
+                ));
+            }
             if context.json {
                 print_json(&report)
             } else {
-                print!("{}", report.text(&job));
+                crate::context::print_text(&report.text(&job));
                 Ok(())
             }
         }
@@ -135,6 +154,9 @@ struct Report {
     module: String,
     /// Whether a photo is inverted for this material before it is burned.
     inverts_photo: bool,
+    /// The keys of the entries of the do-not-laser list that the material's
+    /// name matches. A job with any is one not to run.
+    do_not_laser: Vec<&'static str>,
     layers: Vec<LayerReport>,
 }
 
@@ -151,6 +173,12 @@ impl Report {
             name: job.name.clone(),
             module: module.name.clone(),
             inverts_photo: job.material.burn_result.inverts_photo(),
+            do_not_laser: job
+                .material
+                .do_not_laser()
+                .iter()
+                .map(|entry| entry.id)
+                .collect(),
             layers,
         })
     }
@@ -177,6 +205,15 @@ impl Report {
                 }
             ),
         );
+        for entry in job.material.do_not_laser() {
+            line(
+                "DO NOT",
+                format!(
+                    "laser this: its name is on the do-not-laser list ({})",
+                    entry.name
+                ),
+            );
+        }
         line("Module", format!("{} ({})", self.module, job.module));
         let object = match job.rotary_mode {
             Some(mode) => format!("{}, on the rotary in {mode} mode", job.object.label()),
@@ -255,6 +292,25 @@ Photo on a wooden coaster: valid
     }
 
     #[test]
+    fn a_material_on_the_do_not_laser_list_is_called_out() {
+        let mut job = Job::example();
+        job.material.name = "White vinyl".to_owned();
+        let report = Report::new(&job, &MachineProfile::default()).unwrap();
+        assert_eq!(report.do_not_laser, ["pvc"]);
+        let text = report.text(&job);
+        assert!(
+            text.contains(
+                "  DO NOT    laser this: its name is on the do-not-laser list (PVC and vinyl)\n"
+            ),
+            "{text}"
+        );
+        // The example job's wood is not on the list.
+        let report = Report::new(&Job::example(), &MachineProfile::default()).unwrap();
+        assert!(report.do_not_laser.is_empty());
+        assert!(!report.text(&Job::example()).contains("DO NOT"));
+    }
+
+    #[test]
     fn settings_state_follows_the_settings() {
         let mut settings = LaserSettings::empty();
         assert_eq!(SettingsState::of(&settings), SettingsState::Empty);
@@ -279,6 +335,7 @@ Photo on a wooden coaster: valid
                 "name": "Photo on a wooden coaster",
                 "module": "20 W blue diode",
                 "inverts_photo": false,
+                "do_not_laser": [],
                 "layers": [{
                     "name": "Photo",
                     "operation": "dither_engrave",

@@ -1,11 +1,28 @@
 # Checks every pull request and every push to main: format, lint and the full
 # test suite, on Windows and Linux (docs/brief.md section 7).
 #
-# Two jobs, each on both systems:
+# Four jobs:
+# - changes: works out which of the next two a change can affect. Seconds, on
+#   Linux.
 # - engine: the Rust workspace's default members (the engine crates, the
 #   command line and the fixture generator). No platform libraries needed.
 # - app: the Tauri shell and its front end. On Windows it also starts the real
 #   app and checks its window (app/tests/smoke/launch.mjs).
+# - result: says whether the run as a whole passed.
+#
+# Why engine and app do not always run: the repository is private, so every
+# job is paid for by the minute, and the Windows ones at a higher rate. A
+# change to a document cannot break the engine, and a change to one engine
+# crate cannot break the app unless the app is built from it. The rules are in
+# .github/scripts/changed-areas.sh, with examples it checks itself against.
+#
+# Why that cannot leave a pull request unable to merge: the workflow itself
+# always runs, and `result` always reports. A job that was skipped because
+# nothing it checks changed counts as passed there; one that was wanted and
+# did not succeed fails it. If a status check is ever made a condition of
+# merging, the one to require is "CI result" and no other: the engine and
+# app jobs have no result of their own to give on a run where they are
+# skipped. docs/decisions.md, decision 14, has the reasoning.
 #
 # The Rust toolchain is the one pinned in rust-toolchain.toml; nothing here
 # names a version, so bumping it is a change to that file alone.
@@ -17,11 +34,12 @@ on:
   pull_request:
   workflow_dispatch:
 
-# A newer push to the same branch or pull request replaces the run in
-# progress.
+# A newer push to a pull request replaces the run in progress. A run on main
+# is never cancelled: each one checks only what its own push changed, so a
+# cancelled one would leave its change unchecked there.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -30,8 +48,32 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  changes:
+    name: What changed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      engine: ${{ steps.areas.outputs.engine }}
+      app: ${{ steps.areas.outputs.app }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The commit and its parents: for a pull request that is the merge
+          # and the base it would be merged into, which is all the comparison
+          # needs.
+          fetch-depth: 2
+      - name: Check the rules against their examples
+        run: bash .github/scripts/changed-areas.sh --self-test
+      - name: Decide which jobs this change needs
+        id: areas
+        run: bash .github/scripts/changed-areas.sh
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+
   engine:
     name: Engine (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.engine == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -45,14 +87,17 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: engine
-      # Formatting needs no build, so this covers the app's Rust code as well.
+      # Formatting needs no build, so this covers the app's Rust code as
+      # well; the app job checks it too, for a change that touches only the
+      # app.
       - name: Format
         run: cargo fmt --all --check
       - name: Lint
         run: cargo clippy --all-targets -- -D warnings
       # Includes the check that testdata/fixtures is exactly what the
       # generator makes, which is also what proves the fixtures come out the
-      # same on both systems.
+      # same on both systems, and the fingerprints of decoded photos, which
+      # prove the same of the reader.
       - name: Test
         run: cargo test
       # Performance budgets are tests marked #[ignore] and named perf_*: they
@@ -66,6 +111,8 @@ jobs:
 
   app:
     name: App (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -92,6 +139,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: app
+      # The engine job checks formatting too, but it does not run for a
+      # change that touches only the app.
+      - name: Format
+        run: cargo fmt --all --check
       - run: npm ci
       - name: Types and production build
         run: npm run build
@@ -104,3 +155,43 @@ jobs:
       - name: Smoke test (starts the real app)
         if: runner.os == 'Windows'
         run: npm run smoke
+
+  # The one check that always reports, and the only one that should ever be
+  # required for merging.
+  result:
+    name: CI result
+    needs: [changes, engine, app]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed, or was skipped because nothing it checks changed
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          WANT_ENGINE: ${{ needs.changes.outputs.engine }}
+          WANT_APP: ${{ needs.changes.outputs.app }}
+          ENGINE: ${{ needs.engine.result }}
+          APP: ${{ needs.app.result }}
+        run: |
+          failed=0
+          if [ "$CHANGES" != "success" ]; then
+            echo "::error::working out what changed did not succeed ($CHANGES)"
+            failed=1
+          fi
+          check() {
+            name="$1"; wanted="$2"; result="$3"
+            if [ "$wanted" = "true" ]; then
+              expected="success"
+            else
+              expected="skipped"
+            fi
+            if [ "$result" = "$expected" ]; then
+              echo "$name: $result"
+            else
+              echo "::error::$name: $result, where $expected was expected"
+              failed=1
+            fi
+          }
+          check "engine" "$WANT_ENGINE" "$ENGINE"
+          check "app" "$WANT_APP" "$APP"
+          exit "$failed"

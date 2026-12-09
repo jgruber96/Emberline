@@ -31,10 +31,34 @@ final export files (`ember-export`), and anything with a user interface.
 ## Interfaces
 
 - In: `ember_core::raster::BurnRaster` or `ember_core::vector::VectorArt`,
-  the `Material` (its `burn_result`), and the laser module's effective spot.
+  the `Material` (its `burn_result`), and the laser module's effective spot;
+  for a read-back, a `Picture` of the burned card.
 - Out: preview images as `ember_core::raster::RgbImage`; cards as `BurnRaster`
   and `VectorArt`; tone curves as `ember_core::tone::ToneCurve`.
 - Logbook files use the document wrapper of `ember_core::json`.
+
+## What is already there
+
+Built in Phase 0.5, shared, and not to be written again here:
+
+- **The actual output file.** The `sim` subcommand reads what another
+  subcommand wrote with `io::read_burn` (a PNG, with its line interval) and
+  `io::read_art` (an SVG), so the preview is rendered from the file that
+  goes to Studio, as brief section 4.5 asks.
+- **Pictures in and out.** `io::read_picture` reads the photo of a burned
+  card, upright, and `Picture::luminance` is its crossing to linear light.
+  A preview is written with `io::write_picture`; an `RgbImage` becomes a
+  `Picture` with `.into()`.
+- **Cards go out like any other artwork**, through `io::write_burn` and
+  `io::write_art`. `ember_export::calibration` is a small example of test
+  artwork built from the shared types. The line-interval card chooses from
+  `LineInterval::all_offered`: whole lines per cm from 10 to 300.
+- **The do-not-laser list** is `ember_core::safety`; `Material::do_not_laser`
+  is the lookup, if a card or a logbook entry should carry the warning.
+- **Maths.** `libm` for anything beyond arithmetic and square roots;
+  `cargo clippy` refuses the standard library's.
+- **What is known of Studio's bitmap modes**, "Passthrough" among them, is
+  in `docs/xtool-facts.md`.
 
 ## Rules
 

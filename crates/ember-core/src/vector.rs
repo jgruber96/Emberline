@@ -542,9 +542,15 @@ pub struct VectorArt {
 }
 
 /// How far outside its page a path may stray before [`VectorArt::validate`]
-/// objects: a millionth of a millimetre, to forgive rounding and nothing
-/// else.
-const PAGE_TOLERANCE_MM: f64 = 1e-6;
+/// objects: a thousandth of a millimetre.
+///
+/// That forgives rounding, including the rounding of a file: an SVG keeps
+/// four decimals, which can move a curve that touches the edge of its page
+/// by a twentieth of this, and artwork that was valid before it was written
+/// must still be valid when it is read back. It forgives nothing a laser
+/// could show (its finest spot is thirty times this), and nothing like the
+/// mistake the check exists for, artwork left in the wrong unit.
+const PAGE_TOLERANCE_MM: f64 = 1e-3;
 
 impl VectorArt {
     /// The artwork with `map` applied to every defining point and the page
@@ -1126,6 +1132,10 @@ mod tests {
         };
         on_edge(0.0).validate().unwrap();
         on_edge(1e-12).validate().unwrap();
+        // What four decimals in a file can do: the far corner, at 2 mm,
+        // lands a few ten-thousandths of a millimetre past the edge.
+        on_edge(2e-4).validate().unwrap();
+        // Two thousandths of a millimetre past it is past the tolerance.
         assert!(on_edge(1e-3).validate().is_err());
     }
 }

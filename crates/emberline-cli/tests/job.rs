@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{TempFile, run, stderr, stdout};
+use common::{TempDir, TempFile, run, stderr, stdout};
 use ember_core::geometry::Size;
 use ember_core::id::ModuleId;
 use ember_core::job::Job;
@@ -16,6 +16,57 @@ fn example_prints_a_job_document_that_is_valid() {
     let job = Job::from_json(&stdout(&output)).unwrap();
     assert_eq!(job, Job::example());
     job.validate(&MachineProfile::default()).unwrap();
+}
+
+#[test]
+fn the_example_can_be_written_to_a_file() {
+    let scratch = TempDir::new("job-example");
+    let path = scratch.file("jobs/coaster.json");
+    let output = run(&["job", "example", "--output", &path]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        stdout(&output).ends_with("coaster.json: emberline.job\n"),
+        "{}",
+        stdout(&output)
+    );
+    assert!(stdout(&output).starts_with("wrote "), "{}", stdout(&output));
+    // The file is the document that is otherwise printed, and checks clean.
+    let printed = run(&["job", "example"]);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), stdout(&printed));
+    let checked = run(&["job", "check", &path]);
+    assert_eq!(checked.status.code(), Some(0), "{}", stderr(&checked));
+
+    // With --json, what was written is reported as JSON.
+    let output = run(&["job", "example", "-o", &path, "--json"]);
+    let report: serde_json::Value = serde_json::from_str(&stdout(&output)).unwrap();
+    assert_eq!(report["wrote"][0]["kind"], "document");
+    assert_eq!(report["wrote"][0]["format"], "emberline.job");
+}
+
+#[test]
+fn a_job_on_a_material_not_to_laser_is_checked_with_a_warning() {
+    let mut job = Job::example();
+    job.material.name = "Adhesive vinyl".to_owned();
+    let file = TempFile::new("vinyl-job.json", &job.to_json().unwrap());
+    let output = run(&["job", "check", file.arg()]);
+    // The job is a valid description; the warning is about the material.
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        stdout(&output)
+            .contains("DO NOT    laser this: its name is on the do-not-laser list (PVC and vinyl)"),
+        "{}",
+        stdout(&output)
+    );
+    let note = stderr(&output);
+    assert!(
+        note.starts_with("note: Adhesive vinyl is on the do-not-laser list (PVC and vinyl): "),
+        "{note}"
+    );
+
+    let output = run(&["job", "check", file.arg(), "--json"]);
+    let report: serde_json::Value = serde_json::from_str(&stdout(&output)).unwrap();
+    assert_eq!(report["do_not_laser"][0], "pvc");
+    assert!(stderr(&output).starts_with("note: "));
 }
 
 #[test]
@@ -182,4 +233,27 @@ fn check_of_a_missing_or_malformed_file_is_a_failure() {
         "{}",
         stderr(&output)
     );
+}
+
+/// A name in a file is shown, but cannot send the terminal an escape
+/// sequence.
+#[test]
+fn control_characters_in_a_job_file_do_not_reach_the_terminal() {
+    let mut document: serde_json::Value =
+        serde_json::from_slice(&run(&["job", "example"]).stdout).unwrap();
+    document["data"]["material"]["name"] = "vinyl[1m sheet".into();
+    let file = TempFile::new("job-escape.json", &document.to_string());
+    let output = run(&["job", "check", file.arg()]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("do-not-laser"),
+        "{}",
+        stderr(&output)
+    );
+    for said in [&output.stdout, &output.stderr] {
+        assert!(!said.contains(&0x1b), "{}", String::from_utf8_lossy(said));
+    }
+    // Nor as JSON.
+    let output = run(&["job", "check", file.arg(), "--json"]);
+    assert!(!output.stdout.contains(&0x1b));
 }

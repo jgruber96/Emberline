@@ -11,6 +11,9 @@
 //! `tests/`. A workstream fills in its subcommand by editing those two files
 //! and nothing else here.
 //!
+//! Files are read and written in one place, [`io`], which every subcommand
+//! uses and none goes round.
+//!
 //! # Conventions
 //!
 //! - Results go to standard output, messages and errors to standard error.
@@ -25,6 +28,7 @@ mod cli;
 mod commands;
 mod context;
 mod exit;
+mod io;
 
 use std::process::ExitCode;
 
@@ -37,6 +41,7 @@ use ember_core::error::{Error, Result};
 fn run(cli: &Cli) -> Result<()> {
     let context = Context::from_cli(cli)?;
     match &cli.command {
+        Command::Import(args) => commands::import::run(args, &context),
         Command::Trace(args) => commands::trace::run(args, &context),
         Command::Photo(args) => commands::photo::run(args, &context),
         Command::Geom(args) => commands::geom::run(args, &context),
@@ -54,15 +59,45 @@ fn report(error: &Error, json: bool) {
         // An error always serializes; fall back to plain text all the same.
         match serde_json::to_string(error) {
             Ok(text) => eprintln!("{text}"),
-            Err(_) => eprintln!("error: {error}"),
+            Err(_) => eprintln!("error: {}", context::plain(&error.to_string())),
         }
     } else {
-        eprintln!("error: {error}");
+        eprintln!("error: {}", context::plain(&error.to_string()));
+    }
+    // A command that failed part of the way may have left files behind.
+    let written = io::written_so_far();
+    if !written.is_empty() {
+        eprintln!(
+            "note: written before the failure: {}",
+            context::plain(&written.join(", "))
+        );
     }
 }
 
+/// Whether the command line asks for JSON, read from the arguments as they
+/// were typed: it is needed when they could not be parsed.
+fn asks_for_json() -> bool {
+    std::env::args_os()
+        .skip(1)
+        .take_while(|argument| argument != "--")
+        .any(|argument| argument == "--json")
+}
+
 fn main() -> ExitCode {
-    let matches = cli::command().get_matches();
+    let matches = match cli::command().try_get_matches() {
+        Ok(matches) => matches,
+        // A command line that could not be understood, under --json: the
+        // error is JSON like any other. Help and the version are not
+        // errors, and without --json the parser's own message is the best
+        // there is.
+        Err(error) if error.use_stderr() && asks_for_json() => {
+            let message = error.to_string();
+            let message = message.strip_prefix("error: ").unwrap_or(&message).trim();
+            report(&Error::invalid("command line", "arguments", message), true);
+            return ExitCode::from(exit::INVALID_INPUT);
+        }
+        Err(error) => error.exit(),
+    };
     let cli = match Cli::from_arg_matches(&matches) {
         Ok(cli) => cli,
         // Reached only if the definition and the matches disagree, which is

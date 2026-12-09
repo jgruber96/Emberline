@@ -10,6 +10,7 @@
 resolver = "3"
 members = [
     "crates/ember-core",
+    "crates/ember-import",
     "crates/ember-trace",
     "crates/ember-photo",
     "crates/ember-geom",
@@ -22,6 +23,7 @@ members = [
 ]
 default-members = [
     "crates/ember-core",
+    "crates/ember-import",
     "crates/ember-trace",
     "crates/ember-photo",
     "crates/ember-geom",
@@ -42,6 +44,7 @@ publish = false
 [workspace.dependencies]
 # The engine.
 ember-core = { path = "crates/ember-core" }
+ember-import = { path = "crates/ember-import" }
 ember-trace = { path = "crates/ember-trace" }
 ember-photo = { path = "crates/ember-photo" }
 ember-geom = { path = "crates/ember-geom" }
@@ -54,7 +57,18 @@ ember-fixtures = { path = "crates/ember-fixtures" }
 # Third-party plumbing. docs/decisions.md lists each one and why it is here;
 # ask the owner before adding to this list (docs/brief.md section 9).
 clap = { version = "4.6", features = ["derive"] }
+# Maths that gives the same result on every platform, which the standard
+# library's sin, cos, exp, ln and powf do not (decision 10). For any engine
+# code whose output must be reproducible; clippy.toml turns the standard ones
+# away. Its default "arch" feature only swaps in the processor's own square
+# root and fused multiply-add, which are exact by definition.
+libm = "0.2"
 png = "0.18"
+# JPEG decoding, for ember-import. Without its default features, so that none
+# of its processor-specific code is even compiled: the plain code is the same
+# arithmetic on every platform, which is what makes a decoded photo, and
+# everything made from it, reproducible (decision 18).
+zune-jpeg = { version = "0.5", default-features = false, features = ["std"] }
 serde = { version = "1", features = ["derive"] }
 # float_roundtrip: without it a number read back from a file can differ from
 # the one written by one unit in the last place, and saved settings and tone

@@ -12,8 +12,10 @@
 //!   `[dev-dependencies]` and draw what its tests need: a fixture with its
 //!   ground truth ([`catalog::build`]), a shape or a line of text at any size
 //!   ([`shapes`], [`font`]), a 45-megapixel synthetic photo
-//!   ([`ramps::synthetic_photo`]), or the picture of a traced result to
-//!   compare with its input ([`render::rasterize`]).
+//!   ([`ramps::synthetic_photo`]), the picture of a traced result to compare
+//!   with its input ([`render::rasterize`]), a JPEG file of any of those
+//!   ([`jpeg::encode`]), or a count of the memory a piece of code takes
+//!   ([`alloc::Counting`]).
 //!
 //! This crate is never a normal dependency of shipped code.
 //!
@@ -26,8 +28,10 @@
 //! and everything else from arithmetic and square roots, which are exact
 //! everywhere.
 
+pub mod alloc;
 pub mod catalog;
 pub mod font;
+pub mod jpeg;
 pub mod math;
 pub mod paper;
 pub mod png_io;

@@ -21,8 +21,9 @@ next.
    That file also lists what is assumed and not yet sourced.
 5. **Ask before adding any dependency** outside the plumbing categories of
    brief section 6: image decoding and encoding, font file parsing, PDF
-   writing, argument parsing. `docs/decisions.md` lists every dependency in
-   use and why.
+   writing, argument parsing, JSON (`serde`, `serde_json`) and
+   cross-platform maths (`libm`). Decision 15 in `docs/decisions.md` lists
+   every dependency in use and why.
 6. **No network calls in the shipped app. No analytics.**
 
 ## The quality bar
@@ -98,14 +99,17 @@ above for anyone who touches `app/`.
 
 ```
 crates/ember-core       shared types; everything else depends on it
+crates/ember-import     shared: reads PNG and JPEG files into pictures
+crates/ember-export     shared: writes SVG and PNG, and reads them back;
+                        the job sheet comes in Phase 2
 crates/ember-trace      } empty until Phase 1; each has a README
 crates/ember-photo      } stating its scope, interfaces and
 crates/ember-geom       } "done when"
 crates/ember-text       }
 crates/ember-sim        }
-crates/ember-export     empty until Phase 2
 crates/ember-fixtures   test support: draws the fixtures; never shipped
-crates/emberline-cli    the command line; one file per subcommand
+crates/emberline-cli    the command line; one file per subcommand, and
+                        src/io.rs, the one place files are read and written
 app/                    Tauri 2 + React + TypeScript shell
 testdata/fixtures       generated test images (do not edit by hand)
 docs/                   the brief, decisions, shared types, xTool facts, theme
@@ -124,8 +128,30 @@ A Phase 1 workstream touches only:
   adds (see below);
 - documents the brief asks it to write under `docs/`.
 
-**If you need a change to `ember-core`, stop and describe it** instead of
-making it: six sessions build on those types at once.
+**The shared code is `ember-core`, `ember-import`, `ember-export` and the
+command line's `src/io.rs`. If you need a change to any of it, stop and
+describe it** instead of making it: six sessions build on it at once.
+
+**No workstream writes a reader or a writer of its own** (decision 23). A
+subcommand reads its inputs and writes its outputs through
+`crates/emberline-cli/src/io.rs`, and nowhere else:
+
+| To read | Call | To write | Call |
+|---|---|---|---|
+| a photo, drawing or logo (PNG, JPEG) | `io::read_picture` | vector artwork, as SVG | `io::write_art` |
+| vector artwork Emberline wrote | `io::read_art` | a raster for the laser, as PNG | `io::write_burn` |
+| a raster for the laser Emberline wrote | `io::read_burn` | a preview or other picture, as PNG | `io::write_picture` |
+| a job, a profile, any JSON document | `io::read_document` | a JSON document | `io::write_document` |
+| a list of names, any plain text | `io::read_text` | | |
+
+Each writer returns what it wrote; hand the list to `io::report`, which
+prints it as text or under `--json`. No writer will write onto a file that
+was read; check `io::keep_apart(input, output)` first all the same, so the
+slip is reported before the work is done. Print text for a person with
+`context::print_text`, and say what they should know that is not the result
+with `Context::note`. The `import` and `export` subcommands show all of it
+in use. Engine crates never open or write a file: they take and return the
+types in `ember-core`.
 
 Test images: build what a test needs from the `ember-fixtures` library inside
 your own tests whenever you can; it is already a dev-dependency of every
@@ -151,14 +177,25 @@ add dependencies; resolve it by taking `main`'s copy and running
 - **The machine grid.** A raster for the machine has a pixel pitch equal to
   its layer's line interval. Snap sizes to the grid only through
   `LineInterval::pixel_count` / `grid_size`; never resample a `BurnRaster`.
+- **Line intervals.** Emberline offers whole numbers of lines per cm from 10
+  to 300 only (decision 20). Build an interval a person may choose with
+  `LineInterval::offered` or list `all_offered`; check one you are handed
+  with `check_offered`. `Job::validate` refuses any other.
 - **Tone.** Luminance (the picture), mark (the material) and burn (what the
   laser is asked for) are three things, all in linear light; see
   `ember_core::tone`. Inversion for light-burning materials happens only in
   `BurnResult::mark_for_luminance`. In a `BurnRaster`, `true` or 255 means
   laser on.
-- **Image values.** An image file's 8-bit values are sRGB, not linear light.
-  Cross between the two only through `ember_core::color`, so that every crate
-  crosses the same way.
+- **Image values.** An image file's values are sRGB, not linear light. A
+  file arrives as an `ember_core::raster::Picture`, upright; cross to linear
+  light only through `ember_core::color` or `Picture::luminance`, so that
+  every crate crosses the same way.
+- **The warp.** Artwork for an object that is not flat is redrawn through an
+  `ember_core::warp::Warp`: geometry implements it, the photo resample and
+  vector artwork take one, and a flat job uses `Identity` (decision 21).
+- **Do not laser.** `ember_core::safety` holds the list; show its warning
+  wherever a material is named. It warns, it does not refuse, and a name
+  that matches nothing has not been cleared (decision 22).
 - **Vectors.** Lines and cubic Béziers only; filled layers use the non-zero
   winding rule, with holes running the opposite way to their outline. A
   vector layer and the job layer that holds its settings are paired by name.
@@ -166,14 +203,16 @@ add dependencies; resolve it by taking `main`'s copy and running
   unknown keys are an error. Files use the wrapper in `ember_core::json`.
 - **Errors.** Return `ember_core::Result`. Validation reports every problem
   at once, by field, through `Problems`. An I/O error always names its path.
-  A file that is not the kind expected is `Error::Format`; one of the right
+  A file that is not the kind expected is `Error::Format`, and so is a
+  picture, an SVG or a PNG that is damaged; a document (JSON) of the right
   kind with contents that do not read is `Error::Invalid`.
 - **Reproducible output.** The same input must give the same bytes on
   Windows, macOS and Linux, or golden files cannot be checked in CI. The
   standard library's `sin`, `cos`, `exp`, `ln`, `powf` and friends differ in
-  their last bits between platforms: keep them out of any path that feeds a
-  threshold, a dither or a golden file. See decision 10 in
-  `docs/decisions.md` for what to use instead.
+  their last bits between platforms, so `cargo clippy` refuses them
+  (`clippy.toml`) and names the `libm` function to use instead; add
+  `libm = { workspace = true }` to your crate. See decision 10 in
+  `docs/decisions.md`.
 - **Performance budgets** are tests marked `#[ignore]` and named `perf_*`; CI
   runs them in a release build.
 - **The product name** is written once in code, `ember_core::APP_NAME`.
@@ -184,3 +223,7 @@ add dependencies; resolve it by taking `main`'s copy and running
 retry succeeds, but a crash can leave the incremental cache damaged, which
 shows up as a link error about unresolved `anon.*.llvm.*` symbols. Fix:
 `cargo clean -p <the crate that failed>`, then build again.
+
+A release build has also failed here at the link step with `LNK1201` or
+`LNK1104`, a file it could not write or open, with plenty of disk free.
+Running the same command again has always succeeded.

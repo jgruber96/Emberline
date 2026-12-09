@@ -54,3 +54,66 @@ impl Drop for TempFile {
         let _ = std::fs::remove_file(&self.0);
     }
 }
+
+/// A scratch folder that is deleted, with everything in it, when the test
+/// ends, pass or fail.
+pub struct TempDir(PathBuf);
+
+impl TempDir {
+    /// Creates an empty folder. `name` must be unique among the tests, which
+    /// run side by side.
+    pub fn new(name: &str) -> Self {
+        let path =
+            std::env::temp_dir().join(format!("emberline-cli-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&path);
+        std::fs::create_dir_all(&path).expect("a scratch folder can be made");
+        TempDir(path)
+    }
+
+    /// The path of `name` inside the folder, as text for an argument.
+    pub fn file(&self, name: &str) -> String {
+        self.0
+            .join(name)
+            .to_str()
+            .expect("the scratch path is valid Unicode")
+            .to_owned()
+    }
+
+    /// Writes `bytes` to `name` inside the folder and returns its path.
+    pub fn write(&self, name: &str, bytes: &[u8]) -> String {
+        let path = self.file(name);
+        std::fs::write(&path, bytes).expect("a scratch file can be written");
+        path
+    }
+
+    /// The names of the files in the folder, sorted.
+    pub fn names(&self) -> Vec<String> {
+        names_in(&self.0)
+    }
+}
+
+/// The names of the files in `folder`, sorted.
+pub fn names_in(folder: impl AsRef<Path>) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(folder)
+        .expect("the folder can be listed")
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// The path of a committed fixture image, such as `shapes/star`.
+pub fn fixture(id: &str) -> String {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../testdata/fixtures")
+        .join(format!("{id}.png"))
+        .to_str()
+        .expect("the fixture path is valid Unicode")
+        .to_owned()
+}

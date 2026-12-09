@@ -2,10 +2,14 @@
 //! linear light.
 //!
 //! The tone chain ([`crate::tone`]) is in linear light, and image files are
-//! not: their 8-bit values follow the sRGB curve of IEC 61966-2-1. Every
-//! crate that reads a picture or shows one has to cross between the two, and
-//! they must all cross the same way, or the preview would disagree with the
-//! pipeline it previews.
+//! not: their values, 8-bit or 16-bit, follow the sRGB curve of IEC
+//! 61966-2-1. Every crate that reads a picture or shows one has to cross
+//! between the two, and they must all cross the same way, or the preview
+//! would disagree with the pipeline it previews.
+//!
+//! A file's values are taken as sRGB whatever colour profile the file
+//! declares; `docs/decisions.md` (decision 18) says why, and the reader
+//! reports the declaration so that a person can be told.
 //!
 //! They must also cross identically on every platform. The curve has a power
 //! of 2.4 in it, and the standard library's `powf` differs in its last bits
@@ -49,6 +53,17 @@ fn decode_table() -> &'static [f64; 256] {
     TABLE.get_or_init(|| std::array::from_fn(|code| decode(code as f64 / 255.0)))
 }
 
+/// Linear light for each of the 65 536 codes of a 16-bit sample. Half a
+/// megabyte, built the first time a 16-bit picture is met.
+fn decode_table_16() -> &'static [f64] {
+    static TABLE: OnceLock<Vec<f64>> = OnceLock::new();
+    TABLE.get_or_init(|| {
+        (0..=u16::MAX)
+            .map(|code| decode(f64::from(code) / 65_535.0))
+            .collect()
+    })
+}
+
 /// The linear value at which the nearest code changes from `c` to `c + 1`,
 /// for each `c` from 0 to 254: the decoding of the half-way code.
 fn threshold_table() -> &'static [f64; 255] {
@@ -68,6 +83,23 @@ fn threshold_table() -> &'static [f64; 255] {
 /// ```
 pub fn srgb_to_linear(code: u8) -> f64 {
     decode_table()[usize::from(code)]
+}
+
+/// The linear-light value, from 0 to 1, of a 16-bit sRGB code.
+///
+/// A 16-bit code that is an 8-bit code repeated in both bytes (`c * 257`)
+/// gives exactly [`srgb_to_linear`] of that 8-bit code, so a picture saved at
+/// either depth is the same picture.
+///
+/// ```
+/// use ember_core::color::{srgb_to_linear, srgb16_to_linear};
+///
+/// assert_eq!(srgb16_to_linear(0), 0.0);
+/// assert_eq!(srgb16_to_linear(65_535), 1.0);
+/// assert_eq!(srgb16_to_linear(128 * 257), srgb_to_linear(128));
+/// ```
+pub fn srgb16_to_linear(code: u16) -> f64 {
+    decode_table_16()[usize::from(code)]
 }
 
 /// The 8-bit sRGB code nearest to a linear-light value. Values outside 0 to
@@ -95,21 +127,46 @@ pub fn luminance(rgb: [u8; 3]) -> f64 {
     if r == g && g == b {
         return srgb_to_linear(r);
     }
-    0.2126 * srgb_to_linear(r) + 0.7152 * srgb_to_linear(g) + 0.0722 * srgb_to_linear(b)
+    weigh(srgb_to_linear(r), srgb_to_linear(g), srgb_to_linear(b))
+}
+
+/// [`luminance`] for a 16-bit sRGB pixel, with the same weights and the same
+/// exactness for a grey one.
+pub fn luminance16(rgb: [u16; 3]) -> f64 {
+    let [r, g, b] = rgb;
+    if r == g && g == b {
+        return srgb16_to_linear(r);
+    }
+    weigh(
+        srgb16_to_linear(r),
+        srgb16_to_linear(g),
+        srgb16_to_linear(b),
+    )
+}
+
+/// The BT.709 weighting of linear red, green and blue.
+fn weigh(red: f64, green: f64, blue: f64) -> f64 {
+    0.2126 * red + 0.7152 * green + 0.0722 * blue
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// The curve as the standard writes it, with the platform's `powf`. Only
-    /// tests may use it, and only with a tolerance.
+    /// The platform's `powf`, whose last bits differ between systems. Only
+    /// tests may use it, and only to compare within a tolerance.
+    #[allow(clippy::disallowed_methods)]
+    fn powf_for_comparison(base: f64, exponent: f64) -> f64 {
+        base.powf(exponent)
+    }
+
+    /// The curve as the standard writes it, with the platform's `powf`.
     fn reference(code: u8) -> f64 {
         let encoded = f64::from(code) / 255.0;
         if encoded <= 0.040_45 {
             encoded / 12.92
         } else {
-            ((encoded + 0.055) / 1.055).powf(2.4)
+            powf_for_comparison((encoded + 0.055) / 1.055, 2.4)
         }
     }
 
@@ -134,7 +191,7 @@ mod tests {
     fn the_power_is_accurate_across_its_range() {
         for step in 0..=1000 {
             let x = f64::from(step) / 1000.0;
-            let expected = x.powf(2.4);
+            let expected = powf_for_comparison(x, 2.4);
             assert!(
                 (pow_2_4(x) - expected).abs() <= 4.0 * f64::EPSILON * expected.max(1e-300),
                 "{x}: {} vs {expected}",
@@ -209,5 +266,60 @@ mod tests {
         for code in 0..=255u8 {
             assert_eq!(luminance([code, code, code]), srgb_to_linear(code));
         }
+    }
+
+    #[test]
+    fn sixteen_bits_have_exact_ends_and_rise_with_every_code() {
+        assert_eq!(srgb16_to_linear(0), 0.0);
+        assert_eq!(srgb16_to_linear(u16::MAX), 1.0);
+        for code in 1..=u16::MAX {
+            assert!(
+                srgb16_to_linear(code) > srgb16_to_linear(code - 1),
+                "code {code} is not brighter than the one before"
+            );
+        }
+    }
+
+    /// The same picture saved at 8 and at 16 bits is the same picture: an
+    /// 8-bit value written as 16 bits is that byte twice.
+    #[test]
+    fn sixteen_bits_agree_exactly_with_eight() {
+        for code in 0..=255u8 {
+            let wide = u16::from(code) * 257;
+            assert_eq!(srgb16_to_linear(wide), srgb_to_linear(code), "code {code}");
+            assert_eq!(
+                luminance16([wide, wide, wide]),
+                luminance([code, code, code])
+            );
+        }
+        assert_eq!(
+            luminance16([200 * 257, 30 * 257, 90 * 257]),
+            luminance([200, 30, 90])
+        );
+    }
+
+    #[test]
+    fn sixteen_bits_agree_with_the_standard_curve() {
+        let mut worst: f64 = 0.0;
+        for code in (0..=u16::MAX).step_by(97).chain([u16::MAX]) {
+            let encoded = f64::from(code) / 65_535.0;
+            let expected = if encoded <= 0.040_45 {
+                encoded / 12.92
+            } else {
+                powf_for_comparison((encoded + 0.055) / 1.055, 2.4)
+            };
+            worst = worst.max((srgb16_to_linear(code) - expected).abs());
+        }
+        assert!(worst < 1e-15, "worst difference {worst:e}");
+    }
+
+    #[test]
+    fn luminance16_weighs_the_channels() {
+        let full = u16::MAX;
+        assert_eq!(luminance16([0, 0, 0]), 0.0);
+        assert_eq!(luminance16([full, full, full]), 1.0);
+        assert!((luminance16([full, 0, 0]) - 0.2126).abs() < 1e-15);
+        assert!((luminance16([0, full, 0]) - 0.7152).abs() < 1e-15);
+        assert!((luminance16([0, 0, full]) - 0.0722).abs() < 1e-15);
     }
 }

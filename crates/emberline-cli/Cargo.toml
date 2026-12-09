@@ -15,6 +15,7 @@ path = "src/main.rs"
 # subcommand does not have to touch this file.
 [dependencies]
 ember-core = { workspace = true }
+ember-import = { workspace = true }
 ember-trace = { workspace = true }
 ember-photo = { workspace = true }
 ember-geom = { workspace = true }
