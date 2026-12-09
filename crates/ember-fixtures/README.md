@@ -41,13 +41,32 @@ let redrawn = rasterize(&traced, RasterizeOptions {
 | `paper` | a drawing "photographed": perspective, shadow, soft focus, noise |
 | `rng`, `math` | repeatable random numbers, and sine and cosine that agree on every platform |
 | `png_io` | read and write 8-bit grey and RGB PNG, for dumping a picture while debugging |
+| `jpeg` | a JPEG file of any of these pictures, to test reading on: at a chosen quality (the block artifacts a tracer must cope with), with the colour subsampled or not, baseline or progressive, with restart markers, an orientation tag or an embedded colour profile |
+| `alloc` | a counting allocator, for a test with a memory budget |
+
+The JPEG encoder is here because the repository holds no third-party
+artwork: a test that needs a JPEG makes it from a fixture. It writes files;
+reading them is `ember-import`, whose tests are what show the files are
+sound. A test with a memory budget lives alone in its own file under
+`tests/`, installs `alloc::Counting` as that program's allocator, and reads
+the peak from it; `crates/ember-import/tests/budget.rs` is the pattern.
 
 ## Reproducible to the bit
 
 A fixture must be identical on Windows, macOS and Linux, or CI could not
 check the committed files. Nothing here uses the standard library's `sin`,
 `cos`, `exp`, `ln` or `powf`, whose last bits vary by platform. Keep it that
-way: use `rng::Rng` for randomness and `math::sin_cos` for rotation.
+way: use `rng::Rng` for randomness and `math::sin_cos` for rotation. The
+workspace's `clippy.toml` refuses the standard functions outright.
+
+## One `unsafe`
+
+Everything that ships forbids `unsafe` code. An allocator cannot be written
+without it, so this crate, which never ships, denies it instead and allows
+the one implementation in `src/alloc.rs` by name. That is why its
+`Cargo.toml` writes the workspace's lints out instead of inheriting them;
+`tests/lints.rs` fails if the two drift apart, or if a second allowance
+appears.
 
 ## Adding a fixture
 

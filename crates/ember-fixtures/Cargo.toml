@@ -14,5 +14,21 @@ png = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 
-[lints]
-workspace = true
+# The workspace's lints, written out instead of inherited, because one line
+# differs: `unsafe_code` is "deny" here and "forbid" everywhere else. The
+# counting allocator in src/alloc.rs is how memory budgets are measured, and
+# an allocator cannot be written without `unsafe`; "deny" lets that one
+# implementation be allowed by name, where "forbid" allows nothing. This crate
+# never ships. tests/lints.rs fails if these tables and the workspace's drift
+# apart in any other way.
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
+print_stdout = "warn"
+print_stderr = "warn"
