@@ -16,8 +16,9 @@
 //! | [`color`] | the sRGB curve between image files and linear light |
 //! | [`object`] | [`ObjectShape`]: flat, cylinder or tapered tumbler |
 //! | [`job`] | [`Job`], [`JobLayer`], [`Operation`], [`SourceKind`] |
-//! | [`raster`] | [`Raster`] and the machine-ready [`BurnRaster`] |
+//! | [`raster`] | [`Raster`], a [`Picture`] as read from a file, and the machine-ready [`BurnRaster`] |
 //! | [`vector`] | [`VectorArt`] and its paths |
+//! | [`warp`] | [`Warp`]: where the design goes on an object that is not flat |
 //! | [`json`] | the document form files are stored in |
 //! | [`error`] | [`Error`], [`Result`] and the [`Problems`] collector |
 //! | [`id`] | [`ModuleId`] and [`MaterialId`] |
@@ -55,6 +56,7 @@ pub mod settings;
 pub mod tone;
 pub mod units;
 pub mod vector;
+pub mod warp;
 
 pub use error::{Error, ErrorKind, Problem, Problems, Result};
 pub use geometry::{PixelSize, Size};
@@ -63,11 +65,14 @@ pub use job::{Job, JobLayer, Operation, SourceKind};
 pub use machine::{LaserKind, LaserModule, MachineProfile, RotaryMode};
 pub use material::{BurnResult, Material, MaterialFamily};
 pub use object::ObjectShape;
-pub use raster::{BitImage, BurnPixels, BurnRaster, GrayImage, Raster, RgbImage, RgbaImage};
+pub use raster::{
+    BitImage, BurnPixels, BurnRaster, GrayImage, LinearImage, Picture, Raster, RgbImage, RgbaImage,
+};
 pub use settings::{LaserSettings, Setting, SettingOrigin};
 pub use tone::ToneCurve;
 pub use units::{LineInterval, Mm, Px};
 pub use vector::VectorArt;
+pub use warp::Warp;
 
 /// The product's display name.
 ///
