@@ -148,8 +148,12 @@ decide() {
       ;;
   esac
 
+  # --no-renames: a file that was moved is listed under its old path as well
+  # as its new one, so moving a file out of a crate still counts as a change
+  # to the crate. quotePath off: a name with letters outside ASCII is listed
+  # as it is, not in quotes with escapes that no pattern would match.
   local changed
-  if ! changed="$(git diff --name-only "$base" "$head" 2>/dev/null)"; then
+  if ! changed="$(git -c core.quotePath=false diff --name-only --no-renames "$base" "$head" 2>/dev/null)"; then
     echo "the change could not be compared with $base: everything runs" >&2
     everything
     return

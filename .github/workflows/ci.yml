@@ -34,11 +34,12 @@ on:
   pull_request:
   workflow_dispatch:
 
-# A newer push to the same branch or pull request replaces the run in
-# progress.
+# A newer push to a pull request replaces the run in progress. A run on main
+# is never cancelled: each one checks only what its own push changed, so a
+# cancelled one would leave its change unchecked there.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
