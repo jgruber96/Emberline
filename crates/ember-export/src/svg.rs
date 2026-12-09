@@ -71,13 +71,14 @@ impl LayerColor {
 
 /// The colours layers are given, in the order they are taken.
 ///
-/// xTool Studio has eight preset layer colours and puts an imported line on
-/// the layer whose colour is closest to its own; its documentation names the
-/// eight (black, red, orange, yellow, green, cyan, blue, purple) and gives
-/// no values for them (`docs/xtool-facts.md`). These are the plain forms of
-/// those eight names, ordered so that the first few, which are all most jobs
-/// use, are as far apart as colours get. Whether Studio keeps all eight
-/// apart is one of the things the calibration files are for.
+/// xTool Studio has eight preset layer colours. xTool's documentation for
+/// the software under its former name lists them (black, red, orange,
+/// yellow, green, cyan, blue, purple) and says an imported line is put on
+/// the layer whose colour is closest to its own; no page gives their values
+/// (`docs/xtool-facts.md`). These are the plain forms of those eight names,
+/// ordered so that the first few, which are all most jobs use, are as far
+/// apart as colours get. Whether Studio keeps all eight apart is one of the
+/// things the calibration files are for.
 pub const LAYER_COLORS: [LayerColor; 8] = [
     LayerColor {
         name: "black",
