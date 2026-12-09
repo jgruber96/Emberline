@@ -364,7 +364,25 @@ about the rotary's axes and what is only inferred. Spheres and rings are not
 in version 1: the advisor may name those modes, and no geometry is built for
 them. Derive the taper maths in `docs/geometry.md` first.
 
-- Not started.
+**In progress.** Pushed after each milestone; the pull request is opened
+when the "done when" condition is met.
+
+- [x] Notices (what a check has to say), quarter turns of a page, the
+      surface of a cylinder or a tapered tumbler, and `RotaryWarp`, the
+      crate's implementation of `ember_core::warp::Warp`, tested against the
+      worked examples and the round trip.
+- [ ] `docs/geometry.md`: the derivation and the worked examples the tests
+      use. The code's comments already point to it.
+- [ ] The rotary plan: wrap, handle zone, taper compensation for chuck and
+      roller, tilt, focus error.
+- [ ] Flat placement and the margin check.
+- [ ] The fit check and the rotary mode advisor.
+- [ ] Warping vector artwork through any warp.
+- [ ] `emberline-cli geom`, replacing the stub.
+- [ ] What xTool documents about the rotary, the riser's levels and depth of
+      focus, recorded in `docs/xtool-facts.md`.
+
+How to test it so far: `cargo test -p ember-geom`.
 
 ### Workstream 4 — text (`ws-text`, `ember-text`)
 
