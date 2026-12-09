@@ -1,6 +1,6 @@
 [package]
 name = "ember-export"
-description = "Emberline writers: SVG, PNG and the job sheet"
+description = "Emberline writers: SVG and PNG for xTool Studio, with their read-back and contract checks; the job sheet in Phase 2"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
@@ -9,9 +9,12 @@ publish.workspace = true
 
 [dependencies]
 ember-core = { workspace = true }
+png = { workspace = true }
+serde = { workspace = true }
 
 [dev-dependencies]
 ember-fixtures = { workspace = true }
+serde_json = { workspace = true }
 
 [lints]
 workspace = true

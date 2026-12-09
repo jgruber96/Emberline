@@ -1,46 +1,127 @@
 # ember-export
 
-The files Emberline hands over: SVG, PNG and the job sheet (brief section
-4.7).
+The files Emberline hands over: SVG and PNG for xTool Studio, and in Phase 2
+the job sheet (brief section 4.7).
 
-**Status: empty.** Built in Phase 2, by the integration session, after the six
-Phase 1 workstreams are merged.
+**Status: the two writers are built (Phase 0.5); the job sheet is not (Phase
+2).** This is a shared crate, like `ember-core`: the Phase 1 workstreams use
+it and do not change it. If it lacks something, stop and describe what.
 
-## Scope
+```rust,no_run
+use ember_core::raster::{BurnRaster, Picture};
+use ember_core::vector::VectorArt;
+use ember_export::{png, svg};
 
-- SVG for vector work: millimetre units on the root element, a viewBox that
-  matches, paths only, no text objects, no embedded fonts, no filters, and one
-  colour per intended Studio layer.
-- PNG for raster work: exact pixel dimensions for the machine grid, 1-bit for
-  dithered output, with the resolution written into the file so Studio sizes
-  it correctly.
-- The job sheet, as a PDF or printable page: thumbnail, physical size,
-  placement, rotary mode and object dimensions, module, and the settings to
-  enter in Studio, with logbook settings marked as proven and generic starting
-  points marked as untested.
+fn hand_over(art: &VectorArt, raster: &BurnRaster, preview: &Picture) -> ember_core::Result<()> {
+    svg::write_file("name.svg", art)?; // vector artwork
+    png::write_burn_file("photo.png", raster)?; // the raster for the laser
+    png::write_picture_file("preview.png", preview)?; // a picture to look at
 
-## Not in scope
+    // And back again, for the next step or for the preview.
+    let _art: VectorArt = svg::read_file("name.svg")?;
+    let _raster: BurnRaster = png::read_burn_file("photo.png")?;
+    Ok(())
+}
+```
 
-Producing the artwork (the other engine crates), and anything with a user
-interface.
+## SVG, from `VectorArt`
+
+`svg::write` gives the text of the file; `svg::write_file` saves it.
+
+- **Millimetres on the root and a viewBox that matches**: one unit of the
+  drawing is one millimetre.
+- **Paths only**: the root element and `path` elements, nothing else. No
+  text, groups, styles or transforms. One `Path` of the artwork, holes
+  included, is one `path` element.
+- **One colour per layer, as the colour of the line.** xTool Studio sorts
+  imported vectors into layers by the colour of their lines and has eight
+  preset colours (`docs/xtool-facts.md`). Every path carries its layer's
+  colour as `stroke`; a filled layer has it as `fill` too, a scored layer has
+  `fill="none"`. The colours are `svg::LAYER_COLORS`, taken in order by the
+  layers that have artwork: black, red, blue, green, yellow, cyan, purple,
+  orange. A ninth layer is refused.
+- **Four decimals**, a tenth of a micrometre. The artwork is rounded to that
+  first and checked with `VectorArt::validate` second, so nothing invalid is
+  written and what is checked is exactly what is written.
+- Layers and paths with nothing to draw are left out.
+- Each path names its layer in a `data-layer` attribute, for reading back.
+
+## PNG, from `BurnRaster`
+
+`png::write_burn` gives the file's bytes; `png::write_burn_file` saves it.
+
+- **Exact pixel size**: one pixel of the raster is one pixel of the file.
+- **Black means laser on.** A `BurnRaster` says what the laser does; the
+  file says it as an image for engraving does.
+- **One bit a pixel for dithered output**; eight for power-modulated output,
+  where black is full power.
+- **The resolution is written into the file**, as whole pixels per metre.
+  Every interval Emberline offers is a whole number of them (125 lines per
+  cm is 12 500). A pitch that is not is refused, not rounded: a rounded
+  resolution is a file that claims a size it does not have.
+- Nothing about colour is written, so no importer has a reason to adjust
+  values that are instructions to a laser.
+
+`png::write_picture` writes any `Picture` as an ordinary PNG marked as sRGB:
+previews, and anything else meant to be looked at.
+
+## Reading back
+
+`svg::read` and `png::read_burn` read the two files above back into the
+types they were written from, so that one subcommand's output can be the
+next one's input, and so that the preview can be made "from the actual
+output file" (brief section 4.5). They read Emberline's own files and
+nothing else: `svg::read` is not an SVG importer, and takes only the form
+`svg::write` makes. Other people's image files are `ember-import`'s.
+
+## The export contract
+
+Brief section 7: "Every SVG parses, declares millimetres, contains only
+paths, and has the stated physical size. Every PNG has the stated pixel size
+and resolution."
+
+- `svg::inspect` and `png::inspect` are the checks: each reads a file whole,
+  refuses one that breaks the contract with the reason, and otherwise says
+  what is in it (size, layers and their colours; pixel size, layout and
+  resolution). Use them in tests of anything that writes a file.
+- `tests/contract.rs` holds the contract against every fixture that knows
+  the artwork it was drawn from, and checks each file a second way that
+  shares nothing with this crate's reader: a scan of the text for tags, and
+  the fixtures' rasterizer drawing what was written and what was read back.
+- The SVG reader is this crate's own (`src/xml.rs`), written from the XML
+  specification rather than to suit the writer, because an XML parser from
+  elsewhere is outside the dependencies the brief allows.
+- Checked once outside the repository, on 2026-12-08: .NET's XML parser read
+  four fixture SVGs as well-formed, and Microsoft Edge drew three of them to
+  within a third of a grey level, on average, of the fixtures' own pictures
+  of the same artwork, holes and nested shapes included.
+
+## Saving
+
+`save(path, bytes)` writes a file whole or not at all: to a temporary file
+beside the destination, then renamed onto it. A failure part of the way
+leaves the old file or none, never half of one for Studio to open. The
+`*_file` functions above all go through it.
+
+## Not built yet: the job sheet
+
+A PDF or printable page with the thumbnail, physical size, placement, rotary
+mode and object dimensions, module, and the settings to enter in Studio, with
+logbook settings marked as proven and generic starting points marked as
+untested. It is Phase 2's, and so is exporting a whole job in one step.
 
 ## Interfaces
 
-- In: `ember_core::vector::VectorArt`, `ember_core::raster::BurnRaster`, and
-  the `Job` with its `MachineProfile`.
-- Out: file bytes.
-- A `BurnRaster` says what the laser does, so it is written with black meaning
-  laser on, and its `pitch` becomes the file's resolution.
+- In: `ember_core::vector::VectorArt`, `ember_core::raster::BurnRaster`,
+  `ember_core::raster::Picture`.
+- Out: file text or bytes, or a saved file.
+- Engine crates produce those types and never write files themselves; the
+  command line and the app call this crate.
 
 ## Rules
 
 - Image encoding and PDF writing may use third-party crates (plumbing); ask
-  before adding any dependency.
+  before adding any other dependency. In use: `png`.
 - When a fact about how Studio reads a file matters, look it up in xTool's
-  current documentation and record the source in `docs/`.
-
-## Done when
-
-The export contract of brief section 7 holds: every SVG parses, declares
-millimetres, contains only paths and has the stated physical size; every PNG
-has the stated pixel size and resolution.
+  current documentation and record the source in `docs/xtool-facts.md`. What
+  this crate relies on is there, with what is still only assumed.
