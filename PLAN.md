@@ -131,8 +131,8 @@ Everything that is deliberately unfinished. Nothing else is.
 Details and reasons are in `docs/decisions.md`, section 16 and as noted.
 
 1. **Review the shared types** in `docs/shared-types.md`, in particular the
-   ones beyond the brief's list: rasters, vectors, the tone curve, settings
-   with their origin (decision 3).
+   ones beyond the brief's list: rasters, vectors, the tone curve, the sRGB
+   crossing, settings with their origin (decision 3).
 2. **`serde` and `serde_json`** are in use and are outside the brief's four
    plumbing categories (decision 15).
 3. **`libm`** for trigonometry and powers that give the same result on every
@@ -158,9 +158,10 @@ Details and reasons are in `docs/decisions.md`, section 16 and as noted.
 11. **Two guards against network calls go beyond the brief** (decision 17):
     the page cancels any navigation that would leave the app, and on Windows
     the web view is started with a proxy that leads nowhere. Both came from
-    measuring the running app, which showed that Tauri's navigation guard
-    lets the request out before it refuses, and that WebView2 calls a server
-    of its own. Say if you would rather not have either.
+    measuring the running app, which showed that on Windows a navigation's
+    request has gone out by the time the app's guard refuses the page, and
+    that WebView2 calls a server of its own. Say if you would rather not
+    have either.
 12. **RivaTuner on the development PC can take the web view down**
     (decision 17): when the app refuses a navigation that comes from outside
     the page, the web view's process sometimes ends there, about one first
