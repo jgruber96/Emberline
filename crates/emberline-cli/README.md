@@ -67,8 +67,15 @@ it, and none has a reader or a writer of its own:
 | a preview or any other picture, as PNG | `io::write_picture` |
 | a document, as JSON | `io::write_document` |
 
-`io::keep_apart(input, output)` refuses to write a result over its own input;
-call it before the work. `io::report` prints what was written.
+`io::read_text` reads a list of names or any other plain text. `io::report`
+prints what was written.
+
+No writer will write onto a file that was read through `io`, the
+`--profile` file included; `io::keep_apart(input, output)` says so before
+the work is done. If a command fails after writing some of its files, the
+person is told which. Text for a person is printed with
+`context::print_text`, so that a name from a file cannot send the terminal
+an escape sequence.
 
 That is how a photo is upright and its colour profile noticed whoever reads
 it, an SVG has millimetres on its root and one colour per layer whoever

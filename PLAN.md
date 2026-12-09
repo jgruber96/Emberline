@@ -175,6 +175,13 @@ cargo run -p emberline-cli -- materials do-not-laser
 
 | Feature | Proved by |
 |---|---|
+| An interval that counts as offered is the offered one bit for bit, however it was reached, so the grid is the same in every crate | `units::tests::an_interval_that_counts_as_offered_is_the_offered_one_exactly`, `the_tolerance_is_a_part_in_a_thousand_million` |
+| A do-not-laser name matches however it is written (P.V.C., plurals, one word or two, accents), and EVA foam is not vinyl | `safety::tests::a_name_matches_however_it_is_written`, `eva_foam_is_not_vinyl` |
+| A file far too short for the picture it claims is refused before memory is taken; files damaged at random are read or refused and never crash | `ember-import` `tests::a_file_far_too_short_for_what_it_claims_is_refused`, `damaged_files_are_read_or_refused_and_never_crash` |
+| A hostile SVG (nested tags, a great many attributes or layers) is refused quickly; an attribute that changes the drawing is refused | `ember-export` `svg::tests::a_hostile_file_is_refused_and_quickly`, `an_attribute_that_changes_the_drawing_is_refused`; `xml::tests::nesting_and_attributes_have_limits`, `what_the_specification_forbids_is_refused` |
+| Saves at the same moment do not trip over each other | `ember-export` `tests::saves_at_the_same_moment_do_not_trip_over_each_other` |
+| The profile in use, like every input, is never written over; a failure part of the way names what was written | `emberline-cli` `tests/cli.rs`, `the_profile_in_use_is_never_written_over`; `tests/export.rs`, `a_failure_part_of_the_way_names_what_was_written`; `io::tests` |
+| Under `--json` a usage error is JSON; a name in a file cannot send the terminal an escape sequence | `tests/cli.rs`, `with_json_a_usage_error_is_json_too`; `tests/job.rs`, `control_characters_in_a_job_file_do_not_reach_the_terminal` |
 | Only whole lines per cm from 10 to 300 are offered; any other interval is named with the nearest that is | `ember-core` `units::tests`, `offered_intervals_are_whole_lines_per_cm_from_10_to_300` to `the_refusal_says_what_is_offered_and_what_is_nearest` |
 | A job with an interval that is not offered is refused, layer by layer | `job::tests::a_line_interval_must_be_one_that_is_offered` |
 | A module's starting interval is always an offered one | `machine::tests::the_spot_matched_interval_is_always_one_that_is_offered` |
@@ -267,6 +274,8 @@ else is.
 | No golden files yet | `testdata/golden/` does not exist | Phase 1 and 2 |
 | No JSON migration yet | `ember_core::json::from_json` refuses older versions | the first format change |
 | Colour profiles are reported, not converted | `ember-import` (decision 18) | only if real jobs come out wrong for it |
+| Not all damage to a JPEG is told: flipped bits often still decode, and a file cut short and given an end marker reads as whole with its lower part blank | `ember-import` (decision 18); the format has no checksums | the preview, where the picture is seen; a check inside the decoder if it ever proves needed |
+| Artwork between 0.9 and 1 thousandth of a millimetre outside its page is valid and can still be refused by the SVG writer, once rounded | `ember_export::svg::write` | nothing planned: such artwork is already off its page |
 | Pictures are always read at full size | `ember-import` has no reduced-size read for a quick preview | Phase 2, when the app is wired to the engine |
 | Only PNG and JPEG are read; HEIC and the rest are refused by name | `ember-import` | the owner's decision ("For the owner", 4) |
 | Line intervals are limited to whole lines per cm from 10 to 300 | `LineInterval::OFFERED_LINES_PER_CM` (decision 20) | the owner's trial in Studio |

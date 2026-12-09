@@ -142,10 +142,13 @@ subcommand reads its inputs and writes its outputs through
 | vector artwork Emberline wrote | `io::read_art` | a raster for the laser, as PNG | `io::write_burn` |
 | a raster for the laser Emberline wrote | `io::read_burn` | a preview or other picture, as PNG | `io::write_picture` |
 | a job, a profile, any JSON document | `io::read_document` | a JSON document | `io::write_document` |
+| a list of names, any plain text | `io::read_text` | | |
 
 Each writer returns what it wrote; hand the list to `io::report`, which
-prints it as text or under `--json`. Check `io::keep_apart(input, output)`
-before overwriting. Say what a person should know that is not the result
+prints it as text or under `--json`. No writer will write onto a file that
+was read; check `io::keep_apart(input, output)` first all the same, so the
+slip is reported before the work is done. Print text for a person with
+`context::print_text`, and say what they should know that is not the result
 with `Context::note`. The `import` and `export` subcommands show all of it
 in use. Engine crates never open or write a file: they take and return the
 types in `ember-core`.
@@ -200,7 +203,8 @@ add dependencies; resolve it by taking `main`'s copy and running
   unknown keys are an error. Files use the wrapper in `ember_core::json`.
 - **Errors.** Return `ember_core::Result`. Validation reports every problem
   at once, by field, through `Problems`. An I/O error always names its path.
-  A file that is not the kind expected is `Error::Format`; one of the right
+  A file that is not the kind expected is `Error::Format`, and so is a
+  picture, an SVG or a PNG that is damaged; a document (JSON) of the right
   kind with contents that do not read is `Error::Invalid`.
 - **Reproducible output.** The same input must give the same bytes on
   Windows, macOS and Linux, or golden files cannot be checked in CI. The

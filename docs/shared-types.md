@@ -137,7 +137,14 @@ interval.check_offered()?                   // an error that says which is neare
 - `Job::validate` is where the rule is enforced: a layer with any other
   interval is a problem at `layers[n].line_interval_mm`.
 - An interval a few last bits away from a whole number, as 25.4 divided by
-  317.5 DPI is from 0.08 mm, counts as that number.
+  254 DPI is from 0.1 mm, counts as that number and **is that number
+  exactly**: `from_mm`, which every constructor and JSON go through, makes
+  it so. Two offered intervals that print alike are equal and give the same
+  grid.
+- An interval prints to five decimals (`0.06667 mm (150 lines/cm)`), which
+  is not enough to type it back. In a job file write it in full, as 10
+  divided by the lines per cm (`0.06666666666666667`); a refusal names the
+  nearest offered interval that way.
 - Every offered interval is a whole number of pixels per metre, which is
   what a PNG can record. `ember-export` refuses to write a raster whose
   pitch is not.
@@ -216,7 +223,10 @@ matches[0].sources() // the published pages that say so: publisher, title, url, 
   vinyl first; `safety::SOURCES` are the fourteen pages it rests on, and
   [`do-not-laser.md`](do-not-laser.md) sets out what each says.
 - A name matches an entry when it contains one of the entry's names as a
-  whole word or phrase, whatever its capitals and punctuation.
+  whole word or phrase, compared leniently: capitals, punctuation, accents
+  and full-width letters make no difference, a plural matches its singular,
+  and a longer name matches as one word or several ("P.V.C.", "vinyls" and
+  "fibre glass" all match). `DoNotLaser::matches` has the rules.
 - **It warns; it does not refuse.** Nothing in `ember-core` rejects a job
   because of it. Show the warning wherever a material is named: the command
   line does in `materials check`, `materials do-not-laser` and `job check`.
@@ -431,8 +441,12 @@ pub struct Identity { .. }                          // Identity::new(size): a fl
   Where the output page is wider than the warped design, `design_point`
   returns a point outside the design page, and that part of the output is
   left blank.
+- Both functions answer for any point, on the page or off it, and never
+  panic. Treat a `design_point` that is not within the design page, one
+  that is not finite included, as blank.
 - Take one as `&dyn Warp`, or as `W: Warp + ?Sized` where a call per pixel
-  should cost nothing. `&W` and `Box<W>` are warps too.
+  should cost nothing. `&W` and `Box<W>` are warps too. Every warp is
+  `Send + Sync`, so rows can be resampled on several threads.
 - An implementation gives the same result on every platform: `libm`, not the
   standard library's maths.
 
@@ -534,12 +548,22 @@ Every subcommand reads its inputs and writes its outputs through
 | a raster for the laser Emberline wrote | `io::read_burn(path)` | a preview or other picture | `io::write_picture(path, &picture)` |
 | either of those two | `io::read_export(path)` | a JSON document | `io::write_document(path, &value)` |
 | a job, a profile, any JSON document | `io::read_document(path)` | | |
+| a list of names, any plain text | `io::read_text(path)` | | |
 
 Each writer returns a `Written` (the path and what the file holds);
 `io::report(&written, context)` prints the list, as lines of text or as a
-`wrote` array under `--json`. `io::keep_apart(input, output)` refuses to
-write a result over its input. `read_picture` tells the person, through
+`wrote` array under `--json`. `read_picture` tells the person, through
 `Context::note`, when a file's colour profile is not sRGB.
+
+Looked after for every subcommand:
+
+- **No input is overwritten.** Whatever was read through `io`, the
+  `--profile` file included, no writer will write onto.
+  `io::keep_apart(input, output)` reports the slip before the work is done.
+- **A failure part of the way** through writing several files tells the
+  person which were written. Write them in turn with `?`.
+- **Print text for a person with `context::print_text`**, which keeps a
+  name taken from a file from sending the terminal an escape sequence.
 
 ## What each workstream takes from here
 

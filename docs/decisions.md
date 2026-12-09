@@ -632,6 +632,25 @@ in grey and nothing said, and refused by the strict mode. The strict mode is
 used: a photo cut short in transfer should be found out when it is opened,
 not on a finished tumbler.
 
+Not all damage can be told, and the documents say so. A JPEG has no
+checksums. An independent review changed bytes at random in JPEGs and found
+that about three in ten still decoded, to a wrong picture; and a file cut
+short and then given the two bytes of an end marker reads as a whole picture
+with its lower part blank, because the decoder takes the marker at its word.
+A download that stopped has no such marker and is refused. Telling the rest
+would mean checking the decoder's work inside its own loop. The preview
+shows what was read, and is where such a file is caught. A PNG checks every
+chunk and is refused.
+
+A JPEG whose three components are named R, G and B is refused with the
+files that store plain RGB, whatever else it says of itself: the decoder
+goes by the names, so a file that also claims the usual colour transform
+would be read one way by its names and another by its claim.
+
+The decoders' own messages are not passed on. They are written for
+programmers and change between versions; the person is told the file is
+damaged, or that it ends early, and no more.
+
 **The same bytes on every platform** (decision 10). A decoded photo is the
 start of everything made from it. `zune-jpeg` is built without its
 processor-specific code, so that none of it is even compiled, and is told
@@ -673,7 +692,13 @@ gives the sentence to show a person when it is another space.
 gibibyte once opened (`MAX_DECODED_BYTES`), which is seven 45-megapixel
 photos in 8-bit RGB. A few hundred bytes can claim to be a picture of a
 hundred thousand pixels a side; the claim is refused from the header, before
-any memory is asked for.
+any memory is asked for. A claim under the limit is held against the file's
+own length before memory is taken: a JPEG cannot hold more than 512 pixels
+in a byte (a block of 64 costs at least a bit), nor a PNG more than 1032
+bytes of picture in a byte (the most its compression can do), so a file of
+a few hundred bytes cannot ask for a gigabyte. The limit is on the opened
+picture; opening a colour JPEG holds two copies for a moment (the budget
+below), so twice the limit is the most ever held.
 
 **The budget.** A 45-megapixel colour JPEG (8192 x 5464, a 20 MB file) that
 was stored on its side, so that it must be turned as well as decoded, opens
@@ -768,14 +793,26 @@ shares nothing with the crate's own reader. "Every SVG parses" needs an XML
 parser, and one from elsewhere would be a dependency outside what the brief
 allows, so a small one is written here, from the XML specification rather
 than to suit the writer; it refuses what it does not handle instead of
-skipping it. Once, outside the repository, on 2026-12-08: .NET's XML parser
+skipping it. The readers may be handed any file a person picks, so they
+have limits a file Emberline wrote never meets: elements nested 32 deep, 64
+attributes on one, 8 layers, 64 MB of SVG, and for a PNG a gibibyte of
+pixels and a length plausible for its size. An independent review found
+that without them a 7 KB file of nested tags ended the program and a file
+of a megabyte kept it busy for half a minute. `svg::inspect` and `read`
+also refuse any attribute that could change how the file is drawn (a
+`transform`, a `style`, a `fill-rule`), since what they say of a file must
+be what a viewer draws from it; `id` and `data-` attributes draw nothing
+and pass. Once, outside the repository, on 2026-12-08: .NET's XML parser
 read four fixture SVGs as well-formed, and Microsoft Edge drew three of them
 to within a third of a grey level, on average, of the fixtures' own pictures
 of the same artwork, holes and shapes nested three deep included.
 
 **A file is written whole or not at all** (`save`): to a temporary file
 beside the destination, then renamed onto it, so a failure leaves the old
-file or none, never half of one for Studio to open.
+file or none, never half of one for Studio to open. The bytes are handed to
+the disk before the rename, the temporary file's name is used by no other
+save in this program or another, and it is never a file that was already
+there; the app saves from more than one thread.
 
 **Calibration artwork.** The brief asks for a 100 mm square to import once
 (section 4.7), and leaves two questions to "a file Emberline generates"
@@ -806,8 +843,17 @@ per cm is and most other spacings are not.
 - `LineInterval::offered(n)` makes one of the offered intervals,
   `all_offered()` lists them, and `offered_lines_per_cm()`, `is_offered()`,
   `nearest_offered()` and `check_offered()` judge any other. An interval a
-  few last bits away from a whole number, as 25.4 divided by 317.5 DPI is
-  from 0.08 mm, counts as that number.
+  few last bits away from a whole number, as 25.4 divided by 254 DPI is
+  from 0.1 mm, counts as that number, **and is made that number exactly**
+  when it is built (`LineInterval::from_mm`, which every way of making one
+  goes through). Otherwise two crates holding "143 lines per cm" reached
+  two ways could build rasters a pixel apart; an independent review found
+  lengths where they did. The tolerance is a part in a thousand million.
+- The refusal names the nearest offered interval in lines per cm and in
+  millimetres in full. Five decimals, which is how an interval is shown,
+  are not enough to type one back: 0.06667 mm is not 150 lines per cm. In a
+  job file an interval is written as 10 divided by its lines per cm, in
+  full, which is how Emberline writes it.
 - `Job::validate` refuses a layer whose interval is not offered, and says
   which offered one is nearest. That is the one place the rule is enforced;
   everything that lets a person choose an interval builds it with
@@ -857,6 +903,17 @@ approved that, with the function's shape pinned in `ember-core`.
   that applies a warp skip the work, provided it gives the same result
   either way.
 
+- **Outside the pages.** Both functions answer for any point and never
+  panic: a raster's last pixel centres can lie half a pixel outside the
+  output page, since its size is rounded to whole lines. Where nothing of
+  the design lands, `design_point` returns a point outside the design page,
+  which may be far away or not finite; whoever applies the warp treats any
+  point not within the design page as blank.
+- **`Send` and `Sync`.** Rows can then be resampled on several threads and
+  the app can keep a warp between commands. A warp is plain numbers, so it
+  costs an implementation nothing, and it could not be added once the trait
+  is frozen.
+
 It is a trait, so that geometry implements it for whatever it works out and
 `ember-core` knows nothing of tumblers. It can be used as an object
 (`&dyn Warp`) or generically. Implementations must give the same result on
@@ -894,10 +951,17 @@ that no workstream owned it; the owner had it built in Phase 0.5, in
   publishers, and a test holds the list to that. Where a reputable source
   allows what others forbid, the entry says so and is listed all the same:
   the person decides.
-- **It matches names**, as the brief says, as whole words whatever the
-  capitals and punctuation. That makes it wrong both ways at the edges:
-  "PVC-free" in a name still matches PVC, and an offcut with no label
-  matches nothing.
+- **It matches names**, as the brief says, as whole words, and leniently,
+  because a warning missed costs more than one too many: capitals,
+  punctuation, accents and full-width letters make no difference ("P.V.C."
+  is PVC), letters and digits run together are taken apart, a plural
+  matches its singular, and a name of eight letters or more matches written
+  as one word or several. A short name such as "abs" must stand as a word
+  of its own. That makes it wrong both ways at the edges: "PVC-free" in a
+  name still matches PVC, a glass milk bottle matches the plastic kind, and
+  an offcut with no label matches nothing. One false alarm is taken out by
+  name: ethylene-vinyl acetate (EVA foam), which is commonly lasered and is
+  not vinyl.
 - **It is a warning, not a lock, and not a list of what is safe.** Nothing
   refuses a job because of it. A name that matches nothing has not been
   cleared, and the best advice in the sources, not to laser a material you
@@ -923,10 +987,26 @@ its own. It is `crates/emberline-cli/src/io.rs`:
 | a job, a profile, any document | `read_document` | | |
 
 Each writer returns what it wrote, and `report` prints it: one line a file,
-or a `wrote` list under `--json`. `keep_apart(input, output)` refuses to
-write a result over its own input. `Context::note` tells a person what they
+or a `wrote` list under `--json`. `Context::note` tells a person what they
 should know that is neither the result nor an error, such as a colour
-profile that is not sRGB, on standard error.
+profile that is not sRGB, on standard error. `read_text` reads a list of
+names or any other plain text.
+
+Three things the layer does for every subcommand, so that none has to
+remember them (an independent review found each missing):
+
+- **No input is overwritten.** Every file read through it is remembered,
+  the `--profile` file included, and every writer refuses to write onto
+  one. `keep_apart(input, output)` says so before the work is done.
+- **A failure part of the way says what was written.** A subcommand that
+  writes a file per name just writes them in turn; if one fails, the person
+  is told which files exist.
+- **Text for a person cannot carry an escape sequence** from a name in a
+  file: it goes through `context::print_text`, and notes and errors
+  likewise.
+
+A command line that cannot be parsed is an error in JSON under `--json`,
+like any other.
 
 Two subcommands were built on it so that all of it is used before six
 sessions depend on it: `import`, which is the reader from the command line,
