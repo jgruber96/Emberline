@@ -494,7 +494,7 @@ mod tests {
         let variance = photo
             .as_slice()
             .iter()
-            .map(|&v| (f64::from(v) - mean).powi(2))
+            .map(|&v| (f64::from(v) - mean) * (f64::from(v) - mean))
             .sum::<f64>()
             / count;
         assert!((mean - 127.5).abs() < 0.5, "mean {mean}");

@@ -67,7 +67,10 @@ mod tests {
         assert_eq!(sin_cos(0.0), (0.0, 1.0));
     }
 
+    // The one place the platform's own sine and cosine may be called: to
+    // compare with, within a tolerance.
     #[test]
+    #[allow(clippy::disallowed_methods)]
     fn agrees_with_the_standard_library() {
         // The comparison has a tolerance because the standard functions are
         // the ones that vary by platform.
