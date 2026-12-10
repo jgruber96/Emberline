@@ -209,6 +209,7 @@ function roundGeometry(draft: JobDraft, shape: Exclude<ObjectShape, { shape: "fl
   const bottom = shape.shape === "cylinder" ? shape.diameter_mm : shape.bottom_diameter_mm;
   const width = design?.width ?? 0;
   const height = design?.height ?? 0;
+  if (!(Number.isFinite(draft.round.from_top_mm) && draft.round.from_top_mm >= 0)) problems.push({ field: "round.from_top_mm", message: "must be zero or greater" });
   const fromTop = Math.max(0, draft.round.from_top_mm);
   // A cylinder has no height of its own here, so it is drawn a little longer than the design needs.
   const length = shape.shape === "tapered" ? shape.height_mm : fromTop + height + Math.max(fromTop, 0.35 * height, 10);
@@ -229,9 +230,10 @@ function roundGeometry(draft: JobDraft, shape: Exclude<ObjectShape, { shape: "fl
     problems.push({ field: "round.from_top_mm", message: `the design ends ${plain(fromTop + height)} mm from the top, and the object is ${plain(length)} mm tall` });
   }
 
-  // The handle, measured round the object where it is widest under the design.
+  // The handle, measured round the object where it is narrowest under the design.
   let handle: RoundGeometry["handle"] = null;
-  if (draft.round.handle_width_mm !== null) {
+  if (draft.round.handle_width_mm !== null && !positive(draft.round.handle_width_mm)) problems.push({ field: "round.handle_width_mm", message: "must be greater than zero" });
+  else if (draft.round.handle_width_mm !== null) {
     const widthDeg = (draft.round.handle_width_mm / (Math.PI * narrowest)) * 360;
     const centre = ((draft.round.center_deg % 360) + 360) % 360;
     const clear = Math.min(centre, 360 - centre) - widthDeg / 2 - wrap.deg / 2;

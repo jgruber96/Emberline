@@ -1,0 +1,333 @@
+/*
+ * What each screen lays out for itself. Colours come from theme.css; none is
+ * written here.
+ */
+
+/* Settings: the machine on the left, everything else beside it. */
+
+.settings {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(280px, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+/* The rotary's modes: one to a row, with its two diameters. */
+.mode-table {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mode-row {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  align-items: end;
+  min-height: 30px;
+}
+
+.mode-row > .check {
+  align-self: end;
+  height: 30px;
+}
+
+.mode-row > .muted {
+  grid-column: 2 / 4;
+  align-self: center;
+}
+
+@media (max-width: 1100px) {
+  .settings {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The first step: four kinds of source, side by side. */
+
+.kind-cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.kind-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-height: 116px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bar);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.kind-card .icon {
+  color: var(--accent);
+}
+
+.kind-card strong {
+  font-weight: 600;
+}
+
+.kind-card span {
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.kind-card:hover {
+  border-color: var(--accent);
+}
+
+.kind-card.active {
+  border-color: transparent;
+  box-shadow: 0 0 0 2px var(--accent);
+  background: var(--selected);
+}
+
+/* What the reader found out about a picture: a small copy, and the facts. */
+.picture-facts {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.thumbnail {
+  flex: none;
+  width: auto;
+  max-width: 200px;
+  height: auto;
+  max-height: 200px;
+  border-radius: 6px;
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+/* A material's name, with its mark if it is on the do-not-laser list. */
+.material-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.do-not-laser {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sources summary {
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.sources ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+}
+
+.sources .mono {
+  display: block;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.pick-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pick-list.materials {
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.bullets {
+  margin: 0;
+  padding-left: 18px;
+  line-height: 1.6;
+}
+
+/* The checklist: one card for each thing to do. */
+
+.checklist {
+  max-width: 860px;
+}
+
+.checklist-item.done {
+  border-color: color-mix(in srgb, var(--ok) 45%, var(--border));
+}
+
+.checklist-item.done .nav-badge {
+  box-shadow: none;
+  background: color-mix(in srgb, var(--ok) 22%, transparent);
+  color: var(--ok);
+}
+
+.card-head h2 .row {
+  gap: 8px;
+}
+
+.import-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 10px 0;
+  border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+}
+
+.import-check p {
+  margin-top: 2px;
+}
+
+.written li {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 0;
+}
+
+/* The bed from above. */
+.bed {
+  flex: none;
+  width: 220px;
+  height: auto;
+}
+
+.bed-area {
+  fill: var(--code-bg);
+  stroke: var(--border);
+  stroke-width: 2;
+}
+
+.bed-design {
+  fill: color-mix(in srgb, var(--accent) 30%, transparent);
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.bed-design.outside {
+  fill: color-mix(in srgb, var(--pop-pink) 30%, transparent);
+  stroke: var(--pop-pink);
+}
+
+/* The object in 3D, with what the engine says of it beside it. */
+.object-view {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.tumbler {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: none;
+  width: 260px;
+}
+
+.tumbler.large {
+  flex: 1;
+  width: auto;
+  min-height: 0;
+}
+
+.tumbler-frame {
+  position: relative;
+  height: 300px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: radial-gradient(80% 70% at 50% 40%, color-mix(in srgb, var(--glow-2) 10%, var(--code-bg)), var(--code-bg));
+  box-shadow: inset 0 0 0 1px var(--border);
+  cursor: grab;
+  touch-action: none;
+}
+
+.tumbler.large .tumbler-frame {
+  flex: 1;
+  height: auto;
+  min-height: 320px;
+}
+
+.tumbler-frame:active {
+  cursor: grabbing;
+}
+
+.tumbler-frame.unavailable {
+  cursor: default;
+}
+
+.tumbler-frame canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.tumbler-fallback {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 100%;
+  padding: 16px;
+  box-sizing: border-box;
+  text-align: center;
+}
+
+.tumbler-fallback img {
+  max-width: 100%;
+  max-height: 60%;
+  border-radius: 4px;
+}
+
+.tumbler-tools {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.tumbler-angle {
+  min-width: 70px;
+  font-variant-numeric: tabular-nums;
+}
+
+.advisor h3 {
+  margin: 0 0 4px;
+}
+
+.advisor li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (max-width: 1100px) {
+  .kind-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .columns.wide-right {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (forced-colors: active) {
+  .kind-card.active {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}

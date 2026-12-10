@@ -3,7 +3,8 @@
  *
  * Every value here is copied from Marklet's src/styles/theme.css (see
  * docs/aurora-theme.md for the exact revision); no colour was chosen for
- * Emberline. Two things were left out on purpose:
+ * Emberline. (The last block of the light theme, from --scrim to --knob, is
+ * from Marklet's src/styles/app.css.) Two things were left out on purpose:
  * - the accent presets: Emberline has dark and light and nothing else to
  *   choose, by the owner's decision;
  * - the Markdown and syntax-highlighting colours, which have no use here.
@@ -54,6 +55,18 @@
   --pop-pink: #d6247a;
   --pop-cyan: #0b84a8;
   --ok: #12915d;
+
+  /*
+   * What lies over or under a surface: the veil behind a dialog, shadows,
+   * and the knob of a switch. Marklet writes these out where it uses them
+   * (src/styles/app.css); here they are tokens, like every other colour, and
+   * the same in light and dark as they are there.
+   */
+  --scrim: color-mix(in srgb, #0b0a14 55%, transparent);
+  --shadow-strong: rgb(0 0 0 / 55%);
+  --shadow: rgb(0 0 0 / 30%);
+  --shadow-soft: rgb(0 0 0 / 20%);
+  --knob: #fff;
 
   --font-ui: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Menlo, monospace;

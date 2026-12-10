@@ -155,7 +155,8 @@ describe("the machine profile", () => {
 
     const reset = await engine.profileReset();
     expect(reset.builtin).toBe(true);
-    expect((await engine.preferencesGet()).fit.clearance_mm).toEqual([]);
+    // The built-in riser is back, with its four base plate positions to measure at.
+    expect((await engine.preferencesGet()).fit.clearance_mm).toEqual([null, null, null, null]);
   });
 
   it("is still there after a restart", async () => {

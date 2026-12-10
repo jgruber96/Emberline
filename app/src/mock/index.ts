@@ -133,6 +133,23 @@ async function sourceOpen(path: string, task: string | undefined, progress: (pro
   };
 }
 
+// ---- The machine profile
+
+/**
+ * Puts `profile` in use. The clearances are measured per base plate
+ * position, so the preferences keep as many as the riser has positions,
+ * whether the profile was saved or put back.
+ */
+function putInUse(profile: MachineProfile): void {
+  const kept = state();
+  kept.profile = copy(profile);
+  const positions = profile.riser?.base_plate_positions ?? 0;
+  const fit = kept.preferences.fit;
+  fit.clearance_mm = Array.from({ length: positions }, (_, index) => fit.clearance_mm[index] ?? null);
+  if (fit.base_plate_position !== null && fit.base_plate_position > positions) fit.base_plate_position = null;
+  remember();
+}
+
 // ---- The commands
 
 const table: Record<string, Handler> = {
@@ -143,19 +160,11 @@ const table: Record<string, Handler> = {
   profile_save: ({ profile }: { profile: MachineProfile }) => {
     const problems = profileProblems(profile);
     if (problems.length > 0) throw invalid("machine profile", problems);
-    const kept = state();
-    kept.profile = copy(profile);
-    // The clearances are measured per base plate position, so there are as many as there are positions.
-    const positions = profile.riser?.base_plate_positions ?? 0;
-    const fit = kept.preferences.fit;
-    fit.clearance_mm = Array.from({ length: positions }, (_, index) => fit.clearance_mm[index] ?? null);
-    if (fit.base_plate_position !== null && fit.base_plate_position > positions) fit.base_plate_position = null;
-    remember();
+    putInUse(profile);
     return profileReport(copy(profile));
   },
   profile_reset: () => {
-    state().profile = copy(BUILTIN_PROFILE);
-    remember();
+    putInUse(BUILTIN_PROFILE);
     return profileReport(copy(BUILTIN_PROFILE));
   },
 

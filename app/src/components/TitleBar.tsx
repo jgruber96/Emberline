@@ -3,13 +3,10 @@ import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import appIcon from "../assets/icon.svg";
 import { isMacOS, isWindows } from "../lib/platform";
-import { THEMES, THEME_LABELS, type ThemeSetting } from "../lib/theme";
 
 interface TitleBarProps {
   /** Shown in the middle of the bar. */
   title: string;
-  theme: ThemeSetting;
-  onTheme(theme: ThemeSetting): void;
 }
 
 /*
@@ -61,7 +58,7 @@ function WindowButtons() {
   );
 }
 
-export function TitleBar({ title, theme, onTheme }: TitleBarProps) {
+export function TitleBar({ title }: TitleBarProps) {
   return (
     <header className={`toolbar${titleBar ? " titlebar" : ""}${macTitleBar ? " mac" : ""}`} {...drag}>
       {ownFrame && <img className="app-icon" src={appIcon} alt="" draggable={false} {...drag} />}
@@ -70,14 +67,6 @@ export function TitleBar({ title, theme, onTheme }: TitleBarProps) {
         <span className="tb-title-name" {...drag}>
           {title}
         </span>
-      </div>
-
-      <div className="segmented" role="group" aria-label="Theme">
-        {THEMES.map((value) => (
-          <button key={value} className={value === theme ? "active" : undefined} aria-pressed={value === theme} onClick={() => onTheme(value)}>
-            {THEME_LABELS[value]}
-          </button>
-        ))}
       </div>
 
       {ownFrame && <WindowButtons />}

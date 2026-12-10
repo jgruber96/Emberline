@@ -266,10 +266,8 @@ else is.
 | `sim` subcommand exits 3 | `.../commands/sim.rs`, `tests/sim.rs` | workstream 5 |
 | Five empty engine crates | `crates/ember-{trace,photo,geom,text,sim}` | Phase 1 |
 | No job sheet, and no export of a whole job in one step | `ember-export`; `emberline-cli export` checks files and writes calibration files only | Phase 2 |
-| The app is an empty shell | `app/src/App.tsx` | workstream 6 |
-| The theme control sits in the title bar | `app/src/components/TitleBar.tsx` | workstream 6 moves it to Settings |
 | The app icon is a placeholder | `app/src/assets/icon.svg`, `app/src-tauri/icons/` | the owner's choice |
-| The app does not show the do-not-laser warning or a colour-profile note | the app calls nothing but `app_info` yet | workstream 6 (screens) and Phase 2 (wiring) |
+| The app shows the do-not-laser warning and the colour-profile note from the stand-in engine's answers, not yet the engine's | `app/src/mock` | Phase 2 (wiring) |
 | One performance budget so far, the reader's | `crates/ember-import/tests/budget.rs` | workstream 2 adds the dither's |
 | No golden files yet | `testdata/golden/` does not exist | Phase 1 and 2 |
 | No JSON migration yet | `ember_core::json::from_json` refuses older versions | the first format change |
@@ -412,8 +410,8 @@ do-not-laser warning wherever a material is named, a note when a picture is
 not sRGB, and line intervals as whole lines per cm from 10 to 300. Define
 the commands needed in `docs/app-commands.md`.
 
-**In progress.** Not yet at "done when": only the first two items below are
-committed.
+**In progress.** Not yet at "done when": the items not ticked below are still
+to come.
 
 - [x] **The command interface**: `docs/app-commands.md` describes every
       command the interface asks of the engine, `app/src/lib/engine.ts` has
@@ -425,17 +423,32 @@ committed.
       lists of choices are data files that tests in the app crate hold to
       `ember-core`; its do-not-laser check is held to the engine's answers
       for 26 names. It writes no files and ships no power or speed.
-- [ ] **The window and Settings**: written, not yet committed (the sidebar,
-      routing, shared controls, and Settings with the editable machine
-      profile and the theme control moved out of the title bar).
-      `app/tests/app.test.tsx` and the smoke test still describe the empty
-      shell and must be brought up to date with it before it is committed.
-- [ ] The job flow: source, material and object (with the turnable 3D
-      view), the four workspaces, preview, export.
-- [ ] Calibration, the logbook, and the first-run checklist.
+- [x] **The window, Settings and the first-run checklist.** A sidebar for
+      the job, the workshop and the setup; the screens addressed after the
+      `#`, so that the page never goes anywhere; the shared controls. Settings
+      edits every figure of the machine profile (the engine checks it as it
+      is typed and says what is wrong by field), keeps what has been measured
+      for the fit check and the limits to warn at, and holds the theme, which
+      has left the title bar. A first run opens on the checklist: safety with
+      the open riser, one calibration import with what to look for in each
+      file, what is unconfirmed about the machine, and the logbook's folder.
+- [x] **The first two steps of a job.** What it starts from (the reader's
+      facts about a picture, its colour-profile note, its refusal in its own
+      words); then the material, with the do-not-laser warning wherever one
+      is named, the laser module, and the object: flat on the bed, or a
+      cylinder or tapered tumbler, with the engine's wrap, handle, taper, focus
+      and fit figures and the turnable 3D view.
+- [ ] **Adjust**: the photo workspace, the trace workspace for clip art and
+      drawings, and the text workspace.
+- [ ] **Preview**, with the side-by-side comparison, and **Export**.
+- [ ] **Calibration**: the cards, and reading a ramp back.
+- [ ] **The logbook.**
 
 How to test what is committed: `npm run build` and `npm test` in `app/`,
-and `cargo test -p emberline-app`.
+`cargo test -p emberline-app`, and `npm run smoke` on Windows. To walk the
+screens, `npm run tauri dev` (or `npm run dev` for the interface alone in a
+browser): the stand-in answers with sample files, and opens a dialog of its
+own where the system's would be.
 
 | Feature | Proved by |
 |---|---|
@@ -446,13 +459,27 @@ and `cargo test -p emberline-app`.
 | The do-not-laser check answers as the engine does; a match warns and stops nothing | `stand-in.test.ts`, "the do-not-laser list", "a job in the making" |
 | A picture that is not sRGB is noted when opened and in the job | `stand-in.test.ts`, "opening a picture", "a job in the making" |
 | The stand-in's data is `ember-core`'s own | `app/src-tauri/src/lib.rs`, the four `the_stand_ins_*` tests |
+| The window goes where the sidebar says, opens on the checklist the first time, says it shows sample data, and says why it could not start | `app/tests/app.test.tsx`, "the window" |
+| The theme is in Settings, offers System, Light and Dark, and tells the native window | `app.test.tsx`, "the theme, in Settings" |
+| Every figure of the machine profile can be edited; the engine's problem shows beside its field and stops the save; going back to the built-in profile is asked first | `app.test.tsx`, "the machine profile, in Settings" |
+| What is measured for the fit check is kept as it is typed; no focus limit is assumed; a refused value stays on screen with the engine's reason | `app.test.tsx`, "keeps what was measured as it is typed" |
+| A number field never sends half a number, and shows a value changed from outside it | `app.test.tsx`, "puts the engine's problem beside the field"; `job.test.tsx`, "asks for a cylinder's measurement" |
+| A picture is opened and described; a picture that is not sRGB is noted; a refused file is refused in the reader's words | `app/tests/job.test.tsx`, "the source" |
+| The material and the object go with the owner to another kind of source; a new job puts everything away | `job.test.tsx`, "the source" |
+| A material on the do-not-laser list is warned of wherever it is named, with its sources, and nothing is stopped; one that matches nothing is not called cleared | `job.test.tsx`, "the material" |
+| No power or speed is suggested; the logbook's are used where it has them | `job.test.tsx`, "the material" |
+| The engine chooses a module that marks the material, or says why the owner's does not | `job.test.tsx`, "the laser module" |
+| Flat placement, size by either side, cylinder and taper figures, wrap and handle warnings, the advisor, and the fit check that waits for measurements, all from the engine | `job.test.tsx`, "the object" |
+| The first-run checklist: Class 1 or not, the calibration files written and not written over unasked, what to do when an import is not so, the logbook's folder | `app/tests/checklist.test.tsx` |
+| In the real app, a first run opens on the checklist and the theme is chosen in Settings | `app/tests/smoke/launch.mjs`, "The window" and "The look" |
 
 Stubs, all to be replaced in Phase 2 unless said otherwise:
 
 | What | Where |
 |---|---|
 | Every command but `app_info` is answered by the stand-in, with sample pictures, simple geometry and no files written | `app/src/mock` |
-| The system's file dialogs are not opened; Phase 2 must first decide what opens them (a dependency and a permission) | `docs/app-commands.md`, "For Phase 2" |
+| The system's file dialogs are not opened; Phase 2 must first decide what opens them (a dependency and a permission) | `docs/app-commands.md`, "For Phase 2"; `app/src/mock/SampleDialog.tsx` stands in for them |
+| Screens not built yet say so | `Standby` in `app/src/App.tsx`, until the items above are ticked |
 
 ---
 
