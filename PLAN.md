@@ -402,7 +402,9 @@ when the "done when" condition is met.
       paths and resampled as pixels it is the same picture, edge for edge,
       to a hundredth of a pixel; warped forward and back it returns to
       where it was, to a hundredth of a pixel (the brief asks a tenth).
-- [ ] `emberline-cli geom`, replacing the stub.
+- [x] `emberline-cli geom`, replacing the stub: `flat`, `rotary`, `warp`,
+      `fit` and `advise`, each as text and as JSON. A check that finds a
+      problem prints its report and exits 2.
 - [ ] What xTool documents about the rotary, the riser's levels and depth of
       focus, recorded in `docs/xtool-facts.md`.
 
