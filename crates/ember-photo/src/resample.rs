@@ -42,8 +42,9 @@
 //! picture already on the grid through untouched. Wider, it is an average
 //! over the footprint and a little beyond that tails off smoothly, which a
 //! plain average over the footprint does not: tried here first, a plain
-//! average let a fifth of a fine stripe pattern through as false stripes of
-//! another width, and this kernel a fiftieth.
+//! average let nearly a third of a pattern of one-pixel stripes through as
+//! false stripes of another width when reducing 2.6 to 1, and this kernel
+//! lets through a hundredth. A test holds it under a twentieth at any size.
 //!
 //! The width of the footprint is measured at every pixel, along each
 //! direction of the picture, from how far the warp and the frame move from
@@ -374,8 +375,8 @@ pub(crate) fn to_grid_on<W: Warp + ?Sized>(
 }
 
 /// A source at reduced size, for quick previews: its longer side at most
-/// `longest_px` pixels, every new pixel the average of the old ones it
-/// covers. A source that is already that small is returned as it is.
+/// `longest_px` pixels, every new pixel a weighted average of the old ones
+/// round it. A source that is already that small is returned as it is.
 ///
 /// It is for looking at. The raster that goes to the laser is always made
 /// from the full picture.

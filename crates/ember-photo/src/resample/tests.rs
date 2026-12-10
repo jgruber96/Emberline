@@ -354,7 +354,7 @@ fn fine_detail_is_averaged_when_reduced_not_skipped() {
             (low.min(v), high.max(v))
         });
         assert!(
-            low > 0.4 && high < 0.6,
+            low > 0.48 && high < 0.52,
             "{per_line} picture pixels a line: from {low} to {high}"
         );
     }

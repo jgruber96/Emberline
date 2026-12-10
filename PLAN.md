@@ -465,8 +465,9 @@ Choices made here that are yours to overrule. None blocks anything.
    by `--exposure` or `--dot-gain`.
 2. **The resample weighs the picture by the Catmull-Rom cubic kernel**,
    stretched to each pixel's footprint. A plain average over the footprint
-   was tried first; it is exact in more ways on paper, and it let a fifth of
-   a fine stripe pattern through as false stripes. The kernel dips a little
+   was tried first; it is exact in more ways on paper, and reducing 2.6 to 1
+   it let nearly a third of a pattern of one-pixel stripes through as false
+   stripes, where this kernel lets through a hundredth. The kernel dips a little
    below zero, so beside a hard edge a pixel can come out a few hundredths
    beyond the tones either side of it.
 3. **Sizes are millimetres on the piece**, not pixels: sharpening and local
