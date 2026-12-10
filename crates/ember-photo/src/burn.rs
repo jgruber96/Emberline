@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 
 use ember_core::error::{Error, Result};
 use ember_core::material::BurnResult;
-use ember_core::raster::{LinearImage, Raster};
+use ember_core::raster::{GrayImage, LinearImage, Raster};
 use ember_core::tone::ToneCurve;
 
 use crate::resample::Sampled;
@@ -123,6 +123,31 @@ pub(crate) fn burn_on(
     });
     Raster::from_vec(size.width, size.height, burn)
         .expect("as many pixels as the picture it was made from")
+}
+
+/// The burn asked for at every pixel as the power of the laser, for a
+/// material and settings where power gives real tone (mainly wood): 0 for
+/// off, 255 for the full power set for the layer, rounded to the nearest
+/// level. This is the grayscale output that stands beside dithering (brief
+/// section 4.2).
+///
+/// ```
+/// use ember_core::raster::Raster;
+/// use ember_photo::burn::power;
+///
+/// let burn = Raster::from_vec(3, 1, vec![0.0f32, 0.5, 1.0])?;
+/// assert_eq!(power(&burn).as_slice(), &[0, 128, 255]);
+/// # Ok::<(), ember_core::Error>(())
+/// ```
+pub fn power(burn: &LinearImage) -> GrayImage {
+    burn.map(|&value| {
+        // Kept to 0..=255; anything that is not a number is no power.
+        if value > 0.0 {
+            (value.min(1.0) * 255.0 + 0.5) as u8
+        } else {
+            0
+        }
+    })
 }
 
 /// How many points a curve made from a single dot-gain figure has.

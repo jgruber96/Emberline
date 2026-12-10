@@ -369,8 +369,9 @@ Each item is committed and pushed when it is done.
       Jarvis-Judice-Ninke, Stucki, Atkinson, Sierra, Bayer, a blue-noise
       mask, line and dot halftone, and a plain threshold; with the property
       tests of brief section 7.
-- [ ] One call for the whole pipeline, with its settings as a document, and
-      grayscale output.
+- [x] **One call for the whole pipeline** (`pipeline`): `process`, with the
+      photo's own `Settings` as a document and what the job says as a
+      `Target`; grayscale output as power by pixel; a preview at screen size.
 - [ ] `emberline-cli photo`.
 - [ ] The performance budget.
 - [ ] The crate's README, and what is left for later phases.
@@ -408,6 +409,11 @@ cargo test -p ember-photo
 | Blue noise keeps its dots apart and its power out of slow changes | `dither::blue_noise::tests`, `dither::tests::blue_noise_keeps_its_power_out_of_the_slow_changes` |
 | Error diffusion begins at the first row, and at once below a blank part; no dot strays into a blank part | `dither::diffusion::tests` |
 | A halftone screen keeps tone, is measured on the piece, and is refused where the grid cannot draw it | `dither::halftone::tests`, `dither::tests::a_screen_is_as_fine_on_the_piece_at_any_line_interval` |
+| A photo becomes dots on the machine grid; the dark is burned on a dark-burning material and the bright on a light-burning one | `pipeline::tests::a_photo_becomes_dots_on_the_machine_grid`, `a_material_that_burns_light_gets_the_photo_inverted` |
+| Grayscale output is power by pixel; art that is already dots on the grid passes through dot for dot | `pipeline::tests::grayscale_output_is_power_by_pixel`, `art_that_is_already_dots_on_the_grid_passes_through_dot_for_dot` |
+| A warp is applied in the one resample, and what it leaves blank is not burned | `pipeline::tests::a_warp_is_applied_in_the_same_step_and_its_blanks_are_not_burned` |
+| The settings are a document, and a job's raster layer gives the target | `pipeline::tests::the_settings_are_a_document`, `a_target_comes_from_the_jobs_raster_layer` |
+| The whole pipeline gives the same raster on every platform, for every method and for grayscale | `pipeline::tests::the_raster_is_the_same_on_every_platform` (pinned fingerprints, checked on Windows and Linux) |
 
 ### Workstream 3 — geometry (`ws-geom`, `ember-geom`)
 
