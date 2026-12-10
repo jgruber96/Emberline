@@ -24,6 +24,7 @@
 //! | a document, as JSON | [`write_document`] |
 //!
 //! | a list of names, or any other plain text | [`read_text`] | |
+//! | the names of the files of one kind in a folder | [`list_folder`] | |
 //!
 //! Each writer returns a [`Written`]; a command collects them and hands them
 //! to [`report`], which prints one line a file, or JSON under `--json`.
@@ -202,6 +203,38 @@ fn start_of(path: &Path) -> Result<Vec<u8>> {
     let mut start = Vec::new();
     file.take(64).read_to_end(&mut start).map_err(failed)?;
     Ok(start)
+}
+
+/// The files directly in `folder` whose names end in `.extension` (in any
+/// case), in the order of their names. Folders inside it, and files whose
+/// names begin with a full stop (a save in progress, or a file the system
+/// keeps), are left out.
+///
+/// Fails if `folder` is not there or is a file. Listing reads nothing, so
+/// nothing is noted as an input; each file listed is read through the
+/// readers here, which note it.
+pub fn list_folder(folder: &Path, extension: &str) -> Result<Vec<PathBuf>> {
+    if folder.is_file() {
+        return Err(Error::format(
+            folder.display().to_string(),
+            "it is a file, not a folder",
+        ));
+    }
+    let failed = |error| Error::io(folder, error);
+    let suffix = format!(".{}", extension.to_lowercase());
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(folder).map_err(failed)? {
+        let entry = entry.map_err(failed)?;
+        let name = entry.file_name().to_string_lossy().to_lowercase();
+        if name.starts_with('.') || !name.ends_with(&suffix) {
+            continue;
+        }
+        if entry.file_type().map_err(failed)?.is_file() {
+            found.push(entry.path());
+        }
+    }
+    found.sort_by(|a, b| a.file_name().cmp(&b.file_name()));
+    Ok(found)
 }
 
 /// Reads a file of plain text, such as a list of names: UTF-8, with or
@@ -561,6 +594,37 @@ mod tests {
             std::env::temp_dir().join(format!("emberline-cli-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         folder
+    }
+
+    #[test]
+    fn a_folder_is_listed_by_kind_in_the_order_of_its_names() {
+        let folder = scratch("listing");
+        for name in [
+            "b.json",
+            "A.JSON",
+            ".partial.json",
+            "notes.txt",
+            "c.json.png",
+        ] {
+            std::fs::write(folder.join(name), "{}").unwrap();
+        }
+        std::fs::create_dir_all(folder.join("inner.json")).unwrap();
+        let listed = list_folder(&folder, "json");
+        let of_a_file = list_folder(&folder.join("b.json"), "json");
+        let missing = list_folder(&folder.join("missing"), "json");
+        std::fs::remove_dir_all(&folder).unwrap();
+
+        let names: Vec<String> = listed
+            .unwrap()
+            .iter()
+            .map(|path| path.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(names, ["A.JSON", "b.json"]);
+        let error = of_a_file.unwrap_err();
+        assert!(error.to_string().contains("not a folder"), "{error}");
+        let error = missing.unwrap_err();
+        assert_eq!(error.kind(), ember_core::error::ErrorKind::Io);
+        assert!(error.to_string().contains("missing"), "{error}");
     }
 
     #[test]

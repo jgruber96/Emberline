@@ -258,7 +258,6 @@ else is.
 
 | What | Where | Replaced by |
 |---|---|---|
-| The logbook cannot be listed: `io.rs` has no way to list a folder | `emberline-cli sim logbook` finds an entry by name only | Phase 2, when the app needs the list |
 | Overlapping outlines are not welded | `ember-text` (workstream 4, "Not done") | the owner's trial in Studio says whether it is needed |
 | No job sheet, and no export of a whole job in one step | `ember-export`; `emberline-cli export` checks files and writes calibration files only | Phase 2 |
 | The app icon is a placeholder | `app/src/assets/icon.svg`, `app/src-tauri/icons/` | the owner's choice |
@@ -910,10 +909,7 @@ all three from the command line).
 
 #### Not done
 
-- The logbook cannot be listed. `sim logbook show` and `apply` find an
-  entry by its name, which needs no listing; a list of every entry needs a
-  way to list a folder, which `io.rs` (shared) does not have. The app will
-  want one in Phase 2.
+- ~~The logbook cannot be listed.~~ Done in Phase 2: `sim logbook list`.
 - `sim logbook record` takes no date unless `--date` is given; the app is
   to supply the day.
 - A photo of the burned card is measured as the camera made it: a phone
@@ -1120,6 +1116,27 @@ and exporting a whole job in one step; the SVG and PNG writers exist), replace
 every mocked command with the real engine, add end-to-end golden jobs (one
 per source type for each of the five material families version 1 requires),
 produce a Windows installer, and write `docs/first-burn.md`.
+
+Work is on the branch `phase-2`, one commit and push per item.
+
+### Built
+
+- [x] **The owner's acceptance of workstream 2's choices** is decision 24;
+      the stale rows of "Stubs and placeholders" and of the command line's
+      README are cleared.
+- [x] **The logbook is listed**: `io::list_folder` lists the files of one
+      kind in a folder, `LogbookEntry::check_file_name` holds an entry to
+      the file it is in, and `emberline-cli sim logbook list --logbook
+      FOLDER` lists every entry. An entry that cannot be read is named and
+      left out; the rest are listed all the same.
+
+### Testing checklist
+
+| What | Where |
+|---|---|
+| A folder is listed by kind, in the order of its names, without folders or files beginning with a full stop | `io::tests::a_folder_is_listed_by_kind_in_the_order_of_its_names` |
+| An entry read back must be valid and in the file named for it | `logbook::tests::an_entry_read_back_must_be_in_the_file_named_for_it` |
+| The logbook is listed from the command line, as text and JSON; an unreadable entry is named and left out; an empty folder says so | `the_logbook_records_shows_and_starts_a_job` in `crates/emberline-cli/tests/sim.rs` |
 
 Carried forward from Phase 0.5:
 

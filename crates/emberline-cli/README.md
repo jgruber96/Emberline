@@ -15,7 +15,7 @@ emberline-cli [--profile <FILE>] [--json] <COMMAND>
 | `photo convert`, `preview`, `methods`, `settings` | photo to laser dots on the machine grid, every dither method, grayscale output, inversion from the material | works |
 | `geom flat`, `rotary`, `warp`, `fit`, `advise` | placement and margins, cylinder and taper maths, warping vector artwork, the fit check, the rotary mode advisor | works |
 | `text line`, `arc`, `circle`, `monogram`, `batch`, `fonts` | names and text as outlines, in a bundled font or a font file | works |
-| `sim preview`, `compare`, `card`, `read`, `logbook` | the burn preview, the four calibration cards, reading a grey ramp back, the logbook | works |
+| `sim preview`, `compare`, `card`, `read`, `logbook` | the burn preview, the four calibration cards, reading a grey ramp back, the logbook (`record`, `show`, `list`, `apply`) | works |
 | `export check <FILE>` | hold an SVG or PNG made for xTool Studio to the export contract and say what is in it | works |
 | `export calibration -o <FOLDER>` | write the files that show how Studio imports: a square of known size as SVG and PNG, and a swatch in each layer colour | works |
 | `export` of a whole job, and the job sheet | | Phase 2 |

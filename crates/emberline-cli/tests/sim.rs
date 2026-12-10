@@ -96,6 +96,7 @@ fn sim_and_each_of_its_commands_have_help() {
         &["sim", "logbook", "--help"],
         &["sim", "logbook", "record", "--help"],
         &["sim", "logbook", "show", "--help"],
+        &["sim", "logbook", "list", "--help"],
         &["sim", "logbook", "apply", "--help"],
     ] {
         let output = run(args);
@@ -878,6 +879,39 @@ fn the_logbook_records_shows_and_starts_a_job() {
         "dither-engrave",
     ]));
     assert_eq!(shown["power_percent"], 60.0);
+
+    // Listed, with a second entry beside it, a file of the owner's that is
+    // not an entry, and an entry in a file named for another.
+    std::fs::copy(
+        format!("{logbook}/wood.blue-20w.dither_engrave.json"),
+        format!("{logbook}/slate.blue-20w.dither_engrave.json"),
+    )
+    .unwrap();
+    std::fs::write(format!("{logbook}/settings.json"), "{}").unwrap();
+    let output = run(&["--json", "sim", "logbook", "list", "--logbook", &logbook]);
+    ok(&output);
+    let listed = json(&output);
+    let entries = listed["entries"].as_array().unwrap();
+    assert_eq!(entries.len(), 1, "{listed}");
+    assert_eq!(entries[0]["power_percent"], 60.0);
+    assert_eq!(
+        listed["unread"][0]["file"],
+        "slate.blue-20w.dither_engrave.json"
+    );
+    assert!(stderr(&output).contains("slate.blue-20w.dither_engrave.json is left out"));
+    std::fs::remove_file(format!("{logbook}/slate.blue-20w.dither_engrave.json")).unwrap();
+    let output = run(&["sim", "logbook", "list", "--logbook", &logbook]);
+    ok(&output);
+    assert_eq!(stderr(&output), "");
+    assert!(stdout(&output).starts_with("wood.blue-20w.dither_engrave: Wood"));
+    let empty = scratch.file("empty-logbook");
+    std::fs::create_dir_all(&empty).unwrap();
+    let output = run(&["sim", "logbook", "list", "--logbook", &empty]);
+    ok(&output);
+    assert!(stdout(&output).ends_with(
+        "has no entries
+"
+    ));
 
     // A job starts from it: its settings proven, its curve in place.
     let job = scratch.write(
