@@ -876,7 +876,12 @@ name = "ember-trace"
 version = "0.1.0"
 dependencies = [
  "ember-core",
+ "ember-export",
  "ember-fixtures",
+ "ember-import",
+ "libm",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
