@@ -1,11 +1,13 @@
 #![doc = include_str!("../README.md")]
 
 pub mod arc;
+pub mod batch;
 pub mod bundled;
 pub mod font;
 mod ink;
 pub mod kern;
 pub mod lettering;
+pub mod monogram;
 pub mod shape;
 pub mod straight;
 
