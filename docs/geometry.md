@@ -306,7 +306,10 @@ k(y) = Rref / r(t + y)
 which is the brief's "reference diameter divided by local diameter". The
 output is as wide as its widest row, `Wo = W × Rref / r_min`, where `r_min`
 is the smallest radius under the design, and every other row is centred in
-it. The design becomes a symmetrical trapezium.
+it. The design becomes a symmetrical trapezium, very nearly: the scale goes
+as one over the radius, not in a straight line, so its two sides bow inwards
+a little (by 0.05 mm at most on the cup of example 3). xTool's own remedy
+draws them straight.
 
 **Which diameter is the reference.** In the chuck it is Emberline's to
 choose, because the owner types in whatever the job sheet says. Emberline
@@ -575,9 +578,10 @@ centre of each output pixel. Vector artwork is warped here,
 warp, not only this crate's.
 
 Moving only the points that define a path is not enough. A straight line of
-the design is, in general, a curve in the output (the side edges of the
-trapezium are the one exception), and a Bézier curve's control points do not
-go where its curve goes. So each segment is followed along its length:
+the design is, in general, a curve in the output: only the rows and the
+centre line of a tapered design stay straight, and even its side edges bend
+a little. And a Bézier curve's control points do not go where its curve
+goes. So each segment is followed along its length:
 
 1. **If the warp treats the segment as a straight-ruled map does** (a turn,
    an even scaling, a row of a tapered design), moving its defining points
@@ -593,10 +597,13 @@ go where its curve goes. So each segment is followed along its length:
    fitted again.
 
 The error of such a fit falls with the fourth power of the length of the
-piece, so halving a piece makes it sixteen times closer, and few pieces are
-needed. Where two segments of the design met smoothly, their warped pieces
-meet smoothly: both take their direction at the join from the same
-calculation.
+piece, so halving a piece makes it sixteen times closer. Small shapes, such
+as the letters of a name, keep the nodes they had. A curve that sweeps
+across much of a tapered design takes more: a circle 70 mm across on the
+tumbler of example 2, four curves in the design, is 8 curves within a tenth
+of a millimetre and 32 within half a micrometre. Where two segments of the
+design met smoothly, their warped pieces meet smoothly: both take their
+direction at the join from the same calculation.
 
 The tolerance is half a micrometre unless told otherwise. That is far below
 anything a laser can show; it is chosen so that what is fitted can be

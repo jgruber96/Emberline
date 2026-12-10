@@ -6,6 +6,7 @@ pub mod support;
 pub mod surface;
 mod text;
 pub mod turn;
+pub mod vector;
 pub mod warp;
 pub mod wrap;
 
@@ -14,5 +15,6 @@ pub use rotary::{RotaryPlan, RotaryReport, RotarySetup};
 pub use support::RollerCradle;
 pub use surface::Surface;
 pub use turn::{Heading, Side, Turn};
+pub use vector::{WarpOptions, warp_art};
 pub use warp::{RotaryWarp, WarpParts};
 pub use wrap::HandleZone;

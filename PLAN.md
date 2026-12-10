@@ -382,7 +382,16 @@ when the "done when" condition is met.
       machine in three dimensions, for 40 setups.
 - [ ] Flat placement and the margin check.
 - [ ] The fit check and the rotary mode advisor.
-- [ ] Warping vector artwork through any warp.
+- [x] Warping vector artwork through any warp (`vector::warp_art`): each
+      segment is followed along its length and fitted with cubics within a
+      tolerance (half a micrometre unless told otherwise); a plain turn
+      moves the points and adds none. Tested against the true warped curves
+      found independently, on this crate's warps and on one that is nobody's
+      geometry.
+- [x] The checkerboard fixture through the warp both ways: drawn as warped
+      paths and resampled as pixels it is the same picture, edge for edge,
+      to a hundredth of a pixel; warped forward and back it returns to
+      where it was, to a hundredth of a pixel (the brief asks a tenth).
 - [ ] `emberline-cli geom`, replacing the stub.
 - [ ] What xTool documents about the rotary, the riser's levels and depth of
       focus, recorded in `docs/xtool-facts.md`.
