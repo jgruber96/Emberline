@@ -434,7 +434,143 @@ budget (`crates/ember-import/tests/budget.rs` shows how);
 the output; `io::write_burn` for the PNG and `io::write_picture` for
 previews; `libm` for halftone angles.
 
-- Not started.
+Each item is committed and pushed when it is done.
+
+- [x] **The picture in linear light** (`source`): crossed through
+      `Picture::luminance`; its alpha channel, and a mask laid over it by
+      hand, become its coverage.
+- [x] **The frame** (`frame`): turn, crop and fit, as a description of where
+      each point of the design page falls in the picture.
+- [x] **The one resample** (`resample`): to the machine grid of an offered
+      interval, through any `Warp`. Exact as the brief asks; see the
+      checklist below.
+- [x] **Tone** (`tone`): exposure, local contrast, contrast and sharpening,
+      in linear light on the machine grid, sized in millimetres on the
+      piece.
+- [x] **Burn** (`burn`): inversion from the material's burn result with the
+      owner's override, the material's tone curve, and a curve from a single
+      dot-gain figure.
+- [x] **Every dither method** (`dither`): Floyd-Steinberg,
+      Jarvis-Judice-Ninke, Stucki, Atkinson, Sierra, Bayer, a blue-noise
+      mask, line and dot halftone, and a plain threshold; with the property
+      tests of brief section 7.
+- [x] **One call for the whole pipeline** (`pipeline`): `process`, with the
+      photo's own `Settings` as a document and what the job says as a
+      `Target`; grayscale output as power by pixel; a preview at screen size.
+- [x] **`emberline-cli photo`**: `convert`, `preview`, `methods` and
+      `settings`, in place of the stub.
+- [x] **The performance budget** (`tests/budget.rs`): a 45-megapixel photo
+      to a 45-megapixel raster within 15 s (45 s with every adjustment on),
+      any dither alone within 10 s, and 9.5 bytes of memory a pixel.
+- [x] **The crate's README**, and what is left for later phases, below.
+
+#### How to test it
+
+```
+cargo test -p ember-photo
+cargo test -p emberline-cli --test photo
+cargo test --release -p ember-photo --test budget -- --ignored --nocapture   # the budget, with what it measured
+
+cargo run -p emberline-cli -- photo convert testdata/fixtures/ramps/photo.png -o out/photo.png --width 40 --material wood
+cargo run -p emberline-cli -- export check out/photo.png
+cargo run -p emberline-cli -- photo preview testdata/fixtures/ramps/photo.png -o out/preview.png --width 40 --sharpen 1
+cargo run -p emberline-cli -- photo methods
+cargo run -p emberline-cli -- photo settings
+```
+
+#### Testing checklist
+
+| Feature | Proved by |
+|---|---|
+| The raster is `interval.grid_size(warp.output_size())` pixels at the interval's pitch; only an offered interval makes one | `resample::tests::the_raster_is_the_machine_grid_of_the_output_page`, `only_an_offered_interval_makes_a_machine_grid` |
+| A picture already on the grid passes through bit for bit, 16-bit extremes included | `resample::tests::a_picture_already_on_the_grid_passes_through_untouched`, `the_faintest_value_beside_the_brightest_passes_through_untouched` |
+| A flat tone stays exactly that tone at any size, turn or warp; a ramp stays a ramp | `resample::tests::a_flat_tone_stays_that_tone_exactly`, `a_ramp_stays_a_ramp_when_enlarged_or_reduced_by_a_whole_number` |
+| An edge lands where the page says, to a twentieth of a pixel, with or without a crop | `resample::tests::an_edge_lands_where_the_page_says_to_a_fraction_of_a_pixel` |
+| Reducing averages fine detail and does not turn it into false patterns; the light of a picture survives any change of size | `resample::tests::fine_detail_is_averaged_when_reduced_not_skipped`, `the_light_of_a_picture_survives_any_change_of_size` |
+| Each row is drawn as wide as the warp says and averaged by as much; a warp that runs wild leaves blanks and breaks nothing | `resample::tests::each_row_is_drawn_as_wide_as_the_warp_says`, `a_row_that_is_drawn_narrower_is_averaged_over_more_of_the_picture`, `a_warp_that_runs_wild_leaves_blanks_and_breaks_nothing` |
+| A warp that changes nothing gives what the identity gives, bit for bit | `resample::tests::a_warp_that_changes_nothing_gives_what_the_identity_gives` |
+| Quarter turns and whole-pixel crops move pixels and change none | `resample::tests::a_quarter_turn_moves_pixels_and_changes_none`, `a_crop_on_whole_pixels_is_those_pixels`; `frame::tests` |
+| A clear pixel adds nothing to its neighbours; a cut-out keeps its tone to its edge | `resample::tests::a_clear_pixel_adds_nothing_to_its_neighbours`, `a_cut_out_keeps_its_tone_to_the_edge`; `source::tests` |
+| Every stage gives the same result on any number of threads | `the_result_is_the_same_on_any_number_of_threads` and its like in `resample`, `tone`, `burn`, `blur`, `dither` |
+| A stop of exposure doubles the light; contrast turns about middle grey and keeps black and white | `tone::tests::a_stop_of_exposure_doubles_the_light`, `contrast_turns_about_middle_grey_and_keeps_black_and_white` |
+| Sharpening is sized on the piece, not in pixels | `tone::tests::sharpening_is_sized_on_the_piece_not_in_pixels`, `sharpening_steepens_an_edge_and_keeps_the_light` |
+| Local contrast does the same in shadow and in light; a cut-out is adjusted against itself alone | `tone::tests::local_contrast_does_the_same_in_shadow_and_in_light`, `a_cut_out_is_adjusted_against_itself_alone` |
+| Dark parts are burned on a dark-burning material and bright parts on a light-burning one; the owner can overrule it; what is not covered is never burned | `burn::tests` |
+| The tone curve asks for the burn that gives the mark; a curve from a dot gain has that dot gain | `burn::tests::the_tone_curve_asks_for_the_burn_that_gives_the_mark`, `a_curve_from_a_dot_gain_has_that_dot_gain` |
+| **Dither: mean tone kept per region**, on flat patches, a step wedge and a photograph, for every method | `dither::tests::mean_tone_is_kept_in_every_patch`, `mean_tone_is_kept_in_every_step_of_a_wedge`, `mean_tone_is_kept_over_a_photograph` |
+| Atkinson's tone, which by design is kept only in the middle, is what was measured | `dither::tests::atkinson_deepens_contrast_and_keeps_the_middle` |
+| **Dither: strictly on or off**: no burn is never burned and full burn always is | `dither::tests::no_burn_is_never_burned_and_full_burn_always_is`, `values_that_are_not_tones_do_no_harm` |
+| **Dither: the same for a given seed**, and a seed changes only the methods that use one | `dither::tests::the_same_seed_gives_the_same_dots` |
+| **Dither: blue noise has no directional artifacts beyond the limit** (-9 dB of anisotropy; it measures -12, Bayer +9, a line screen +14) | `dither::tests::blue_noise_has_no_directional_artifacts_beyond_the_limit`, `the_measure_of_direction_tells_a_pattern_with_one_from_one_without` |
+| Blue noise keeps its dots apart and its power out of slow changes | `dither::blue_noise::tests`, `dither::tests::blue_noise_keeps_its_power_out_of_the_slow_changes` |
+| Error diffusion begins at the first row, and at once below a blank part; no dot strays into a blank part | `dither::diffusion::tests` |
+| A halftone screen keeps tone, is measured on the piece, and is refused where the grid cannot draw it | `dither::halftone::tests`, `dither::tests::a_screen_is_as_fine_on_the_piece_at_any_line_interval` |
+| A photo becomes dots on the machine grid; the dark is burned on a dark-burning material and the bright on a light-burning one | `pipeline::tests::a_photo_becomes_dots_on_the_machine_grid`, `a_material_that_burns_light_gets_the_photo_inverted` |
+| Grayscale output is power by pixel; art that is already dots on the grid passes through dot for dot | `pipeline::tests::grayscale_output_is_power_by_pixel`, `art_that_is_already_dots_on_the_grid_passes_through_dot_for_dot` |
+| A warp is applied in the one resample, and what it leaves blank is not burned | `pipeline::tests::a_warp_is_applied_in_the_same_step_and_its_blanks_are_not_burned` |
+| The settings are a document, and a job's raster layer gives the target | `pipeline::tests::the_settings_are_a_document`, `a_target_comes_from_the_jobs_raster_layer` |
+| The whole pipeline gives the same raster on every platform, for every method and for grayscale | `pipeline::tests::the_raster_is_the_same_on_every_platform` (pinned fingerprints, checked on Windows and Linux) |
+| `photo convert` writes a raster that passes the export contract: the machine grid, one bit a pixel, the resolution recorded | `emberline-cli` `tests/photo.rs`, `a_photo_becomes_a_raster_for_the_laser` |
+| The material decides the inversion and the owner can overrule it; every method makes a 1-bit raster; grayscale is 8 bits | `tests/photo.rs`, `the_material_decides_whether_the_photo_is_inverted`, `every_dither_method_makes_a_one_bit_raster`, `grayscale_output_is_eight_bits_of_power` |
+| A job document decides the size, the interval and the material; a job for an object that is not flat exits 3 | `tests/photo.rs`, `a_job_document_decides_the_size_the_interval_and_the_material`, `a_job_for_an_object_that_is_not_flat_waits_for_geometry` |
+| A picture already on the grid comes out dot for dot; a mask, a crop and a turn frame the photo | `tests/photo.rs`, `a_picture_already_on_the_grid_comes_out_dot_for_dot`, `a_mask_a_crop_and_a_turn_frame_the_photo` |
+| Settings can be kept in a document, and an option overrides it; a preview is the adjusted picture at screen size | `tests/photo.rs`, `settings_can_be_kept_in_a_document`, `a_preview_is_the_adjusted_picture_at_screen_size` |
+| What cannot be done is said plainly and nothing is written; the result is never written over the photo or the mask | `tests/photo.rs`, `what_cannot_be_done_is_said_plainly_and_nothing_is_written` |
+| A 45-megapixel photo becomes dots within 15 s, or 45 s with every adjustment on; any dither alone within 10 s; memory within 9.5 bytes a pixel of the raster (measured: 0.5 s, 0.8 s, 0.5 s and 8.0 on the development PC) | `ember-photo` `tests/budget.rs`: `perf_a_45_megapixel_photo_is_dithered_within_its_budget` (release build), and the memory rule at a small size in every run |
+
+#### What is left, and for when
+
+Everything deliberately unfinished in this workstream. Nothing else is.
+
+| What | Where | For |
+|---|---|---|
+| A photo for an object that is not flat cannot be made from the command line: `photo convert --job` exits 3 for a cylinder or a tapered tumbler. The pipeline takes any `Warp` and is tested with one; the warp for a tumbler is `ember-geom`'s | `crates/emberline-cli/src/commands/photo.rs`, `tests/photo.rs` | Phase 2, which joins the two |
+| No progress is reported and nothing can be cancelled part of the way | `ember_photo::process` | Phase 2, when the app runs it off the interface's thread; a 45-megapixel job takes under a second here |
+| Automatic subject detection | not built; a subject is isolated by a mask or by the picture's own alpha | Phase 4, as the brief has it |
+| How xTool Studio engraves a greyscale PNG that must not be dithered again is not known (`docs/xtool-facts.md`, "Open") | `burn::power` makes the raster; nothing here depends on the answer | Phase 3, with a greyscale card |
+| The defaults are reasoned, not proven on the laser: Jarvis-Judice-Ninke as the dither, a sharpening radius of 0.1 mm, a 3 mm radius for local contrast, 20 per cm at 45 degrees for a halftone | `Dither::default`, `tone::SHARPEN_RADIUS_MM`, `tone::LOCAL_CONTRAST_RADIUS_MM` | Phase 3, from the dither-method card and real jobs |
+| Colour becomes grey by luminance alone; there is no mixing of channels | `Source::new` | only if real jobs ask for it |
+
+This branch also makes three lines outside this section out of date, which
+it leaves for whoever merges, since a workstream keeps to its own section:
+in "Stubs and placeholders", the rows "`photo` subcommand exits 3" and "One
+performance budget so far, the reader's", and in "Five empty engine crates"
+the mention of `ember-photo`; and in `crates/emberline-cli/README.md`, the
+row that calls `photo` a stub.
+
+#### For the owner
+
+Choices made here that are yours to overrule. None blocks anything.
+
+1. **A photo is reproduced in linear light, as decision 6 says.** A mid-grey
+   of 128 in a file is a fifth of the light of white, so on wood, with no
+   tone curve, it asks for about four fifths of full burn. That is the right
+   tone on a material that answers evenly; a real one is brought to it by
+   its tone curve from the grey-ramp card, and until a card has been read,
+   by `--exposure` or `--dot-gain`.
+2. **The resample weighs the picture by the Catmull-Rom cubic kernel**,
+   stretched to each pixel's footprint. A plain average over the footprint
+   was tried first; it is exact in more ways on paper, and reducing 2.6 to 1
+   it let nearly a third of a pattern of one-pixel stripes through as false
+   stripes, where this kernel lets through a hundredth. The kernel dips a little
+   below zero, so beside a hard edge a pixel can come out a few hundredths
+   beyond the tones either side of it.
+3. **Sizes are millimetres on the piece**, not pixels: sharpening and local
+   contrast radii, and the fineness of a halftone screen. The same settings
+   then look the same at any line interval.
+4. **Error diffusion is walked back and forth and started 32 rows above
+   every top edge**, so dots do not begin after a bare strip. This is why
+   error diffusion takes a seed: it sets the start.
+5. **A tenth method, a plain threshold**, is there beside the nine the brief
+   lists, for art that is already black and white: with it, a picture that
+   is already dots on the grid comes out dot for dot.
+6. **Atkinson is left as it is.** It passes on three quarters of the error
+   by design, so a 20% tone comes out at 13% and anything under 10% as
+   nothing. The tests pin that; they do not hide it.
+7. **The pipeline uses every thread the machine has**, up to 32. The result
+   is the same on one.
+8. **Two dependencies were added to the crate**, both already approved
+   (decision 15): `libm` and `serde`, and `serde_json` for its tests.
 
 ### Workstream 3 — geometry (`ws-geom`, `ember-geom`)
 

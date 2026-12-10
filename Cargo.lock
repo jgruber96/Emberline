@@ -857,6 +857,9 @@ version = "0.1.0"
 dependencies = [
  "ember-core",
  "ember-fixtures",
+ "libm",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
