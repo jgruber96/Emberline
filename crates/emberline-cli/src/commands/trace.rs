@@ -1,37 +1,503 @@
 //! `emberline-cli trace`: raster to clean vector (brief section 4.1).
 //!
-//! **A stub.** `ember-trace` is built in Phase 1 by workstream 1 on branch `ws-trace`, which
-//! replaces [`Args`] and [`run`] here with the real thing and replaces
-//! `tests/trace.rs` with real tests. Until then the command exits with status 3.
-//! The stub is listed in PLAN.md.
+//! Reads a logo, a piece of clip art or a drawing and writes it as an SVG
+//! for xTool Studio: filled shapes (`--mode outline`) or single strokes
+//! down the middle of pen lines (`--mode centreline`). The picture is read
+//! and the SVG written through [`crate::io`]; the tracing is `ember-trace`.
 //!
-//! It takes its first argument that is not one of the shared options, and
-//! everything after it, as its own: `--json`, `--profile` and `--help` are
-//! no longer seen once they come later. Until the real command is here, they
-//! belong before `trace` or directly after it.
+//! **Not here yet**, because `ember-trace` does not have them: flattening of
+//! uneven lighting, perspective correction, multi-tone tracing and the
+//! minimum-feature check. `PLAN.md` lists them.
 
-use std::ffi::OsString;
+use std::fmt::Write as _;
+use std::path::PathBuf;
 
-use ember_core::error::Result;
+use serde::Serialize;
 
-use crate::commands::not_implemented;
-use crate::context::Context;
+use ember_core::error::{Error, Result};
+use ember_core::geometry::{PixelSize, Size};
+use ember_core::id::ModuleId;
+use ember_core::raster::Picture;
+use ember_trace::centreline::{CentrelineOptions, trace_field_centreline};
+use ember_trace::field::Field;
+use ember_trace::outline::{OutlineOptions, trace_field};
+use ember_trace::source::{Ink, Source, suggest_ink};
+use ember_trace::threshold::{Threshold, threshold};
+
+use crate::context::{Context, print_json};
+use crate::io::{self, Written};
 
 /// The arguments of `trace`.
 #[derive(Debug, clap::Args)]
 pub struct Args {
-    /// Anything at all: accepted and ignored, so that a full command line
-    /// reports "not implemented yet" rather than a usage error.
+    /// The picture to trace: a PNG or a JPEG
+    file: PathBuf,
+
+    /// The SVG file to write
+    #[arg(short, long, value_name = "FILE")]
+    output: PathBuf,
+
+    /// What to trace: the outlines of filled shapes, or the centrelines of
+    /// pen strokes
+    #[arg(long, value_enum, default_value_t = Mode::Outline)]
+    mode: Mode,
+
+    /// The width the whole picture is to be engraved at, in millimetres.
+    /// Give this or --height-mm; the other follows from the picture's shape
+    #[arg(long, value_name = "MM", allow_negative_numbers = true)]
+    width_mm: Option<f64>,
+
+    /// The height the whole picture is to be engraved at, in millimetres
+    #[arg(long, value_name = "MM", allow_negative_numbers = true)]
+    height_mm: Option<f64>,
+
+    /// Which side of the picture is the artwork: dark on light, light on
+    /// dark, or guessed from what the picture's edge shows
+    #[arg(long, value_enum, default_value_t = InkChoice::Dark)]
+    ink: InkChoice,
+
+    /// How ink is told from paper: `auto` finds one level for the whole
+    /// picture; `adaptive` sets it pixel by pixel, for a line drawing in
+    /// uneven light; a number from 0 (black) to 1 (white) is the level
+    #[arg(long, value_name = "auto|adaptive|LEVEL", default_value = "auto", value_parser = parse_threshold)]
+    threshold: ThresholdChoice,
+
+    /// Remove specks and fill pinholes smaller than this, in millimetres
     #[arg(
-        trailing_var_arg = true,
-        allow_hyphen_values = true,
-        hide = true,
-        value_name = "ARGS"
+        long,
+        value_name = "MM",
+        conflicts_with = "module",
+        allow_negative_numbers = true
     )]
-    _rest: Vec<OsString>,
+    min_feature_mm: Option<f64>,
+
+    /// Remove specks and fill pinholes smaller than the spot of this laser
+    /// module of the machine profile, such as `blue-20w`
+    #[arg(long, value_name = "ID")]
+    module: Option<String>,
+
+    /// How far the traced line may stray from the picture's, in pixels.
+    /// Chosen from the picture unless given
+    #[arg(long, value_name = "PX", allow_negative_numbers = true)]
+    tolerance_px: Option<f64>,
+
+    /// The name of the layer in the SVG
+    #[arg(long, value_name = "NAME")]
+    layer: Option<String>,
+
+    /// Also write the picture as it was divided into ink and paper, as a
+    /// PNG: the threshold preview
+    #[arg(long, value_name = "FILE")]
+    preview: Option<PathBuf>,
+}
+
+/// What `trace` traces.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Mode {
+    /// Filled shapes, for a filled engrave
+    Outline,
+    /// Single strokes down the middle of pen lines, for scoring
+    #[value(alias = "centerline")]
+    Centreline,
+}
+
+/// Which side of the picture is the artwork, as it is asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+enum InkChoice {
+    /// Dark artwork on a light background
+    Dark,
+    /// Light artwork on a dark background
+    Light,
+    /// Whichever the picture's edge is not
+    Auto,
+}
+
+/// How ink is told from paper, as it is asked for.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum ThresholdChoice {
+    Auto,
+    Adaptive,
+    Level(f64),
+}
+
+fn parse_threshold(text: &str) -> std::result::Result<ThresholdChoice, String> {
+    match text {
+        "auto" => Ok(ThresholdChoice::Auto),
+        "adaptive" => Ok(ThresholdChoice::Adaptive),
+        level => match level.parse::<f64>() {
+            Ok(level) if level > 0.0 && level < 1.0 => Ok(ThresholdChoice::Level(level)),
+            _ => Err(
+                "give `auto`, `adaptive`, or a level between 0 (black) and 1 (white)".to_owned(),
+            ),
+        },
+    }
+}
+
+/// What `trace` reports.
+#[derive(Debug, Serialize)]
+struct Report {
+    file: String,
+    mode: Mode,
+    size_px: PixelSize,
+    size_mm: Size,
+    /// Which side was taken as the artwork.
+    ink: Ink,
+    /// The lightness that divided ink from paper; `null` for an adaptive
+    /// threshold.
+    level: Option<f64>,
+    specks_removed: usize,
+    holes_filled: usize,
+    /// How far the traced line was allowed to stray, in pixels.
+    tolerance_px: f64,
+    /// Shapes for an outline trace, strokes for a centreline trace.
+    paths: usize,
+    /// Holes in the shapes of an outline trace.
+    holes: Option<usize>,
+    /// Closed strokes of a centreline trace.
+    loops: Option<usize>,
+    /// The lines and curves of the artwork: its node count.
+    segments: usize,
+    /// The width of the pen, as measured, for a centreline trace.
+    stroke_width_mm: Option<f64>,
+    wrote: Vec<Written>,
+}
+
+fn plural(count: usize, one: &str, many: &str) -> String {
+    format!("{count} {}", if count == 1 { one } else { many })
+}
+
+impl Report {
+    /// The report as text for a person to read.
+    fn text(&self) -> String {
+        const LABEL: usize = 11;
+        let mut text = format!(
+            "{}: {}, {} to be engraved at {:.2}\n",
+            self.file,
+            match self.mode {
+                Mode::Outline => "outline trace",
+                Mode::Centreline => "centreline trace",
+            },
+            self.size_px,
+            self.size_mm
+        );
+        let mut line = |label: &str, value: &str| {
+            let _ = writeln!(text, "  {label:<LABEL$}{value}");
+        };
+        line(
+            "Ink",
+            &match self.level {
+                Some(level) => format!("{}, divided from the rest at {level:.3}", self.ink),
+                None => format!("{}, divided from the rest pixel by pixel", self.ink),
+            },
+        );
+        if self.specks_removed + self.holes_filled > 0 {
+            line(
+                "Cleanup",
+                &format!(
+                    "{} removed, {} filled",
+                    plural(self.specks_removed, "speck", "specks"),
+                    plural(self.holes_filled, "pinhole", "pinholes")
+                ),
+            );
+        }
+        let pieces = plural(self.segments, "line or curve", "lines and curves");
+        let found = match self.mode {
+            Mode::Outline => format!(
+                "{} with {}, in {pieces}",
+                plural(self.paths, "shape", "shapes"),
+                plural(self.holes.unwrap_or(0), "hole", "holes")
+            ),
+            Mode::Centreline => format!(
+                "{}, {} of them closed, in {pieces}",
+                plural(self.paths, "stroke", "strokes"),
+                self.loops.unwrap_or(0)
+            ),
+        };
+        line("Traced", &found);
+        if let Some(width) = self.stroke_width_mm {
+            line("Pen", &format!("{width:.2} mm wide, as measured"));
+        }
+        line("Tolerance", &format!("{:.2} of a pixel", self.tolerance_px));
+        for file in &self.wrote {
+            let _ = writeln!(text, "{}", file.line());
+        }
+        text
+    }
+}
+
+/// The size the picture is engraved at: the one side given, and the other
+/// from the picture's shape.
+fn engraved_size(args: &Args, pixels: PixelSize) -> Result<Size> {
+    let aspect = f64::from(pixels.width) / f64::from(pixels.height);
+    let positive = |name: &str, value: f64| {
+        if value.is_finite() && value > 0.0 {
+            Ok(value)
+        } else {
+            Err(Error::invalid(
+                "arguments",
+                name,
+                "must be greater than zero",
+            ))
+        }
+    };
+    match (args.width_mm, args.height_mm) {
+        (Some(width), None) => {
+            let width = positive("width-mm", width)?;
+            Ok(Size::new(width, width / aspect))
+        }
+        (None, Some(height)) => {
+            let height = positive("height-mm", height)?;
+            Ok(Size::new(height * aspect, height))
+        }
+        (Some(_), Some(_)) => Err(Error::invalid(
+            "arguments",
+            "height-mm",
+            "give --width-mm or --height-mm, not both: the other follows from the picture's shape",
+        )),
+        (None, None) => Err(Error::invalid(
+            "arguments",
+            "width-mm",
+            "the size to engrave at is needed: give --width-mm or --height-mm",
+        )),
+    }
+}
+
+/// The size below which specks are removed: the one given, or the spot of
+/// the module named, or none.
+fn min_feature_mm(args: &Args, context: &Context) -> Result<f64> {
+    if let Some(size) = args.min_feature_mm {
+        return if size.is_finite() && size >= 0.0 {
+            Ok(size)
+        } else {
+            Err(Error::invalid(
+                "arguments",
+                "min-feature-mm",
+                "must be zero or greater",
+            ))
+        };
+    }
+    let Some(name) = &args.module else {
+        return Ok(0.0);
+    };
+    let id = ModuleId::new(name.as_str())?;
+    let module = context.profile.module(&id).ok_or_else(|| {
+        Error::invalid(
+            "arguments",
+            "module",
+            format!("{id} is not a module of {}", context.profile.name),
+        )
+    })?;
+    // The larger side of the spot: nothing smaller than it in either
+    // direction can be engraved as itself.
+    let spot = module.effective_spot();
+    Ok(spot.width.get().max(spot.height.get()))
+}
+
+/// The picture as it was divided: ink black, paper white.
+fn preview_of(field: &Field) -> Picture {
+    Picture::Gray8(field.mask().map(|&ink| if ink { 0 } else { u8::MAX }))
 }
 
 /// Runs `trace`.
-pub fn run(_args: &Args, _context: &Context) -> Result<()> {
-    Err(not_implemented("trace", "workstream 1 (branch ws-trace)"))
+pub fn run(args: &Args, context: &Context) -> Result<()> {
+    io::keep_apart(&args.file, &args.output)?;
+    if let Some(preview) = &args.preview {
+        io::keep_apart(&args.file, preview)?;
+        if preview == &args.output {
+            return Err(Error::invalid(
+                "arguments",
+                "preview",
+                "the preview and the SVG cannot be one file",
+            ));
+        }
+    }
+    let image = io::read_picture(&args.file, context)?;
+    let picture = &image.picture;
+    let size_px = picture.size();
+    let size_mm = engraved_size(args, size_px)?;
+    let min_feature = min_feature_mm(args, context)?;
+
+    let ink = match args.ink {
+        InkChoice::Dark => Ink::Dark,
+        InkChoice::Light => Ink::Light,
+        InkChoice::Auto => suggest_ink(picture),
+    };
+    let method = match args.threshold {
+        ThresholdChoice::Auto => Threshold::Auto,
+        ThresholdChoice::Adaptive => Threshold::adaptive_for(size_px.width, size_px.height),
+        ThresholdChoice::Level(level) => Threshold::Level { level },
+    };
+    let source = Source::new(picture, ink);
+    let divided = threshold(&source, method)?;
+    let preview = args.preview.as_ref().map(|_| preview_of(&divided.field));
+
+    let mut report = Report {
+        file: args.file.display().to_string(),
+        mode: args.mode,
+        size_px,
+        size_mm,
+        ink,
+        level: divided.level,
+        specks_removed: 0,
+        holes_filled: 0,
+        tolerance_px: 0.0,
+        paths: 0,
+        holes: None,
+        loops: None,
+        segments: 0,
+        stroke_width_mm: None,
+        wrote: Vec::new(),
+    };
+    // Everything is traced before anything is written, so that a bad
+    // argument leaves no files behind.
+    let art = match args.mode {
+        Mode::Outline => {
+            let mut options = OutlineOptions::new(size_mm);
+            options.threshold = method;
+            options.min_feature_mm = min_feature;
+            options.tolerance_px = args.tolerance_px;
+            if let Some(layer) = &args.layer {
+                options.layer_name.clone_from(layer);
+            }
+            let traced = trace_field(divided.field, &options)?;
+            report.specks_removed = traced.report.cleaned.specks_removed;
+            report.holes_filled = traced.report.cleaned.holes_filled;
+            report.tolerance_px = traced.report.tolerance_px;
+            report.paths = traced.report.shapes;
+            report.holes = Some(traced.report.holes);
+            report.segments = traced.report.segments;
+            traced.art
+        }
+        Mode::Centreline => {
+            let mut options = CentrelineOptions::new(size_mm);
+            options.threshold = method;
+            options.min_feature_mm = min_feature;
+            options.tolerance_px = args.tolerance_px;
+            if let Some(layer) = &args.layer {
+                options.layer_name.clone_from(layer);
+            }
+            let traced = trace_field_centreline(divided.field, &options)?;
+            report.specks_removed = traced.report.cleaned.specks_removed;
+            report.holes_filled = traced.report.cleaned.holes_filled;
+            report.tolerance_px = traced.report.tolerance_px;
+            report.paths = traced.report.strokes;
+            report.loops = Some(traced.report.loops);
+            report.segments = traced.report.segments;
+            report.stroke_width_mm = traced.report.stroke_width_mm;
+            traced.art
+        }
+    };
+    if report.paths == 0 {
+        context.note(&format!(
+            "{}: nothing was traced; the picture has no {} artwork at this threshold",
+            report.file, report.ink
+        ));
+    }
+
+    report.wrote.push(io::write_art(&args.output, &art)?);
+    if let (Some(path), Some(preview)) = (&args.preview, &preview) {
+        report.wrote.push(io::write_picture(path, preview)?);
+    }
+    if context.json {
+        print_json(&report)
+    } else {
+        crate::context::print_text(&report.text());
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::io::What;
+
+    fn report() -> Report {
+        Report {
+            file: "logo.png".to_owned(),
+            mode: Mode::Outline,
+            size_px: PixelSize::new(512, 512),
+            size_mm: Size::new(40.0, 40.0),
+            ink: Ink::Dark,
+            level: Some(0.5),
+            specks_removed: 3,
+            holes_filled: 1,
+            tolerance_px: 0.22,
+            paths: 2,
+            holes: Some(2),
+            loops: None,
+            segments: 22,
+            stroke_width_mm: None,
+            wrote: vec![Written {
+                path: "logo.svg".to_owned(),
+                what: What::Svg {
+                    size_mm: Size::new(40.0, 40.0),
+                    layers: 1,
+                    paths: 2,
+                },
+            }],
+        }
+    }
+
+    #[test]
+    fn an_outline_trace_reads_as_a_plain_summary() {
+        let expected = "\
+logo.png: outline trace, 512 x 512 px to be engraved at 40.00 x 40.00 mm
+  Ink        dark, divided from the rest at 0.500
+  Cleanup    3 specks removed, 1 pinhole filled
+  Traced     2 shapes with 2 holes, in 22 lines and curves
+  Tolerance  0.22 of a pixel
+wrote logo.svg: 40 x 40 mm, 1 layer, 2 paths
+";
+        assert_eq!(report().text(), expected);
+    }
+
+    #[test]
+    fn a_centreline_trace_reads_as_a_plain_summary() {
+        let report = Report {
+            mode: Mode::Centreline,
+            level: None,
+            specks_removed: 0,
+            holes_filled: 0,
+            paths: 1,
+            holes: None,
+            loops: Some(0),
+            segments: 1,
+            stroke_width_mm: Some(0.547),
+            wrote: Vec::new(),
+            ..report()
+        };
+        let expected = "\
+logo.png: centreline trace, 512 x 512 px to be engraved at 40.00 x 40.00 mm
+  Ink        dark, divided from the rest pixel by pixel
+  Traced     1 stroke, 0 of them closed, in 1 line or curve
+  Pen        0.55 mm wide, as measured
+  Tolerance  0.22 of a pixel
+";
+        assert_eq!(report.text(), expected);
+    }
+
+    #[test]
+    fn the_threshold_is_a_word_or_a_level() {
+        assert_eq!(parse_threshold("auto"), Ok(ThresholdChoice::Auto));
+        assert_eq!(parse_threshold("adaptive"), Ok(ThresholdChoice::Adaptive));
+        assert_eq!(parse_threshold("0.4"), Ok(ThresholdChoice::Level(0.4)));
+        for bad in ["0", "1", "-0.5", "nan", "dark", ""] {
+            assert!(parse_threshold(bad).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn the_report_serializes_for_scripts() {
+        let json = serde_json::to_value(report()).unwrap();
+        assert_eq!(json["mode"], "outline");
+        assert_eq!(json["ink"], "dark");
+        assert_eq!(json["level"], 0.5);
+        assert_eq!(json["size_mm"]["width"], 40.0);
+        assert_eq!(json["paths"], 2);
+        assert_eq!(json["holes"], 2);
+        assert_eq!(json["loops"], serde_json::Value::Null);
+        assert_eq!(json["segments"], 22);
+        assert_eq!(json["wrote"][0]["kind"], "svg");
+    }
 }

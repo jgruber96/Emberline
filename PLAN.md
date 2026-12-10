@@ -88,7 +88,7 @@ npm run tauri dev      # to look at it
 | The committed fixtures are what the generator makes, on both systems | `ember-fixtures` `tests/committed.rs` |
 | The command line's help, options and exit statuses | `emberline-cli` `tests/cli.rs` |
 | `profile`, `materials` and `job` work end to end | `emberline-cli` `tests/profile.rs`, `materials.rs`, `job.rs` |
-| Each engine subcommand that is not built yet is a stub that exits 3 | `emberline-cli` `tests/trace.rs`, `photo.rs`, `geom.rs`, `text.rs`, `sim.rs` |
+| Each engine subcommand that is not built yet is a stub that exits 3 | `emberline-cli` `tests/photo.rs`, `geom.rs`, `text.rs`, `sim.rs` |
 | The theme is dark and light only, with Aurora's values | `app/tests/tokens.test.ts`, `theme.test.ts` |
 | No colour is written out in a stylesheet, the icon or a string of the interface's code, other than in the theme file; the system's colours only in high-contrast mode | `app/tests/tokens.test.ts`, "colours outside the theme file" |
 | The shell renders, and shows the engine's version | `app/tests/app.test.tsx` |
@@ -259,12 +259,11 @@ else is.
 
 | What | Where | Replaced by |
 |---|---|---|
-| `trace` subcommand exits 3 | `crates/emberline-cli/src/commands/trace.rs`, `tests/trace.rs` | workstream 1 |
-| `photo` subcommand exits 3 | `.../commands/photo.rs`, `tests/photo.rs` | workstream 2 |
+| `photo` subcommand exits 3 | `crates/emberline-cli/src/commands/photo.rs`, `tests/photo.rs` | workstream 2 |
 | `geom` subcommand exits 3 | `.../commands/geom.rs`, `tests/geom.rs` | workstream 3 |
 | `text` subcommand exits 3 | `.../commands/text.rs`, `tests/text.rs` | workstream 4 |
 | `sim` subcommand exits 3 | `.../commands/sim.rs`, `tests/sim.rs` | workstream 5 |
-| Five empty engine crates | `crates/ember-{trace,photo,geom,text,sim}` | Phase 1 |
+| Four empty engine crates | `crates/ember-{photo,geom,text,sim}` | Phase 1 |
 | No job sheet, and no export of a whole job in one step | `ember-export`; `emberline-cli export` checks files and writes calibration files only | Phase 2 |
 | The app is an empty shell | `app/src/App.tsx` | workstream 6 |
 | The theme control sits in the title bar | `app/src/components/TitleBar.tsx` | workstream 6 moves it to Settings |
@@ -344,8 +343,8 @@ quality; `LaserModule::effective_spot` for the minimum feature; and
       and meeting places, each stroke moved to the middle of its ink, then
       the same fitting. Passes the round-trip suite on the `text` fixtures
       and `paper/drawing-even`.
-- [ ] `emberline-cli trace`: outline and centreline from the command line,
-      in place of the stub.
+- [x] `emberline-cli trace`: outline and centreline from the command line,
+      in place of the stub, with the threshold preview as a PNG.
 - [ ] The crate's README and this section brought up to date: what is
       built, what is not, how to test it, and the testing checklist.
 - [ ] Own review of the whole diff, then the pull request.
