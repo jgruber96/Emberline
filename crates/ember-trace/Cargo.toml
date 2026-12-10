@@ -9,9 +9,16 @@ publish.workspace = true
 
 [dependencies]
 ember-core = { workspace = true }
+# Angles and the sRGB curve, the same on every platform (decision 10).
+libm = { workspace = true }
+# Options and reports cross to the command line's --json and to the app.
+serde = { workspace = true }
 
 [dev-dependencies]
+ember-export = { workspace = true }
 ember-fixtures = { workspace = true }
+ember-import = { workspace = true }
+serde_json = { workspace = true }
 
 [lints]
 workspace = true

@@ -9,9 +9,16 @@ publish.workspace = true
 
 [dependencies]
 ember-core = { workspace = true }
+# Trigonometry that gives the same result on every platform (decision 10).
+libm = { workspace = true }
+# The setups are stored as JSON documents and the reports are handed to the
+# command line and the app as JSON (decision 4).
+serde = { workspace = true }
 
 [dev-dependencies]
+ember-export = { workspace = true }
 ember-fixtures = { workspace = true }
+serde_json = { workspace = true }
 
 [lints]
 workspace = true
