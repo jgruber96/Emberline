@@ -46,8 +46,8 @@ export function useDrawn(request: string | null, draw: (running: Running) => Pro
         if (!controller.signal.aborted) setDrawn({ preview, drawnFor: settled, failure: null });
       },
       (error: unknown) => {
-        // A request that was called off failed because it was called off.
-        if (!controller.signal.aborted) setDrawn((before) => ({ ...before, drawnFor: settled, failure: toEngineError(error) }));
+        // A request that was called off failed because it was called off. One that failed leaves no picture: the last one was of something else.
+        if (!controller.signal.aborted) setDrawn({ preview: null, drawnFor: settled, failure: toEngineError(error) });
       },
     );
     return () => controller.abort();

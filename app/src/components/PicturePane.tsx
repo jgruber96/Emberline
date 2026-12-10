@@ -11,7 +11,7 @@
  * It knows nothing of what the picture is.
  */
 
-import { useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useEffect, useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { pictureUrl, type Point, type Preview, type Rect, type Running, type Size, type View } from "../lib/engine";
 import { useElementSize } from "../lib/hooks";
 import { useDrawn } from "../state/drawing";
@@ -134,6 +134,22 @@ export function PicturePane({ page, request, draw, view, onView, label, dotPitch
     const ratio = clamp(view.zoom, 1, MOST) / next;
     onView({ zoom: next, centre: { x: fixed.x + (centre.x - fixed.x) * ratio, y: fixed.y + (centre.y - fixed.y) * ratio } });
   };
+  // The wheel zooms about the pointer. React listens to the wheel passively, so this listens itself, to keep the page from scrolling as well.
+  const wheel = useRef<(event: WheelEvent) => void>(() => undefined);
+  wheel.current = (event) => {
+    const element = frameRef.current;
+    if (!frame || !element) return;
+    event.preventDefault();
+    const bounds = element.getBoundingClientRect();
+    zoomTo(view.zoom * (event.deltaY < 0 ? 1.25 : 0.8), frame.toPage({ x: event.clientX - bounds.left, y: event.clientY - bounds.top }));
+  };
+  useEffect(() => {
+    const element = frameRef.current;
+    if (!element) return;
+    const listen = (event: WheelEvent) => wheel.current(event);
+    element.addEventListener("wheel", listen, { passive: false });
+    return () => element.removeEventListener("wheel", listen);
+  }, []);
   const fitZoom = page ? Math.min(box.width / page.width, box.height / page.height) : 1;
   // One laser line to one pixel of the screen.
   const dotForDot = dotPitch && dotPitch > 0 ? 1 / (dotPitch * density * fitZoom) : null;
@@ -187,11 +203,6 @@ export function PicturePane({ page, request, draw, view, onView, label, dotPitch
           drag.current = null;
           if (tool && toolDown.current) tool.up();
           toolDown.current = false;
-        }}
-        onWheel={(event) => {
-          if (!frame) return;
-          const bounds = event.currentTarget.getBoundingClientRect();
-          zoomTo(view.zoom * (event.deltaY < 0 ? 1.25 : 0.8), frame.toPage({ x: event.clientX - bounds.left, y: event.clientY - bounds.top }));
         }}
         onKeyDown={(event) => {
           const keys: Record<string, () => void> = { "+": () => zoomTo(view.zoom * 2), "=": () => zoomTo(view.zoom * 2), "-": () => zoomTo(view.zoom / 2), "0": () => onView(WHOLE_PAGE) };

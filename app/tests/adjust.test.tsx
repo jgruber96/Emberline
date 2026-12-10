@@ -60,6 +60,31 @@ describe("the picture, drawn to order", () => {
     expect(lastPreview()?.view.area.width).toBe(80);
   });
 
+  it("zooms with the wheel about the pointer, without scrolling the page", async () => {
+    await adjusting("Photo", "lighthouse-45mp.jpg");
+    const frame = page().querySelector(".pane-frame") as HTMLElement;
+    // The design fills the pane from top to bottom.
+    const scale = 420 / (lastPreview()?.view.area.height ?? 1);
+    const wheel = new WheelEvent("wheel", { deltaY: -100, clientX: 10, clientY: 10, bubbles: true, cancelable: true });
+    await act(async () => {
+      frame.dispatchEvent(wheel);
+    });
+    await settle();
+    expect(wheel.defaultPrevented).toBe(true);
+    expect(text(".pane-zoom")).toBe("×1.3");
+    // The point under the pointer, 10 px down, stays 10 px down: the top of the view moves by the difference.
+    expect(lastPreview()?.view.area.y).toBeCloseTo((10 / scale) * (1 - 1 / 1.25), 9);
+  });
+
+  it("says why a picture could not be drawn, and leaves no picture of something else", async () => {
+    await adjusting("Photo", "lighthouse-45mp.jpg");
+    expect(all(".pane-picture")).toHaveLength(1);
+    standIn.failNext("job_preview", { kind: "other", message: "the picture could not be drawn", problems: [] });
+    await slide("Exposure", 1);
+    expect(text(".pane-failure")).toBe("The picture could not be drawn");
+    expect(all(".pane-picture")).toHaveLength(0);
+  });
+
   it("looks at the dots one laser line to a pixel", async () => {
     await adjusting("Photo", "lighthouse-45mp.jpg");
     await stage("Dots");

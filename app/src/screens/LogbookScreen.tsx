@@ -35,7 +35,9 @@ function Editor({ start, onClose }: { start: LogbookEntry; onClose(): void }) {
   const change = (edit: Partial<LogbookEntry>) => setEntry((before) => ({ ...before, ...edit }));
   const problem = (field: string) => problemFor(failure?.problems, field);
   const operation = choices.operations.find((each) => each.id === entry.operation);
+  // A material taken away since the entry was written is still the entry's.
   const all = [...materials.builtin, ...materials.own];
+  if (!all.some((each) => each.id === start.material.id)) all.push(start.material);
   // Problems with no field of their own here are shown together.
   const shown = ["material", "module", "operation", "power_percent", "speed_mm_per_s", "passes", "lines_per_cm", "notes"];
   const elsewhere = failure?.problems.filter((each) => !shown.some((field) => each.field === field || each.field.startsWith(`${field}.`))) ?? [];

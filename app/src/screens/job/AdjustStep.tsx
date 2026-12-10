@@ -5,15 +5,13 @@
 
 import { sentence } from "../../components/controls";
 import { Screen } from "../../components/Screen";
+import { stepFor } from "../../components/Sidebar";
 import type { JobDraft } from "../../lib/engine";
 import { useJob } from "../../state/job";
 import { StepFooter } from "./JobScreen";
 import { PhotoWorkspace } from "./PhotoWorkspace";
 import { TextWorkspace } from "./TextWorkspace";
 import { TraceWorkspace } from "./TraceWorkspace";
-
-/** The fields of a draft this step sets. */
-const FIELDS = ["picture", "photo", "trace", "text", "layers"];
 
 const TITLES: Record<JobDraft["source"], { title: string; lead: string }> = {
   photo: { title: "Adjust the photo", lead: "Frame it, pick out the subject, set the tone, and choose how it becomes laser dots. The dots are made at the machine's own grid, one row to a laser line." },
@@ -25,7 +23,7 @@ const TITLES: Record<JobDraft["source"], { title: string; lead: string }> = {
 export function AdjustStep() {
   const job = useJob();
   const draft = job.draft as JobDraft;
-  const first = job.report?.problems.find((problem) => FIELDS.some((field) => problem.field === field || problem.field.startsWith(`${field}.`)));
+  const first = job.report?.problems.find((problem) => stepFor(problem) === "adjust");
   const words = TITLES[draft.source];
   return (
     <Screen title={words.title} lead={words.lead} fill footer={<StepFooter step="adjust" note={first ? sentence(first.message) : undefined} />}>
