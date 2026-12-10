@@ -3,9 +3,9 @@
 Raster to clean vector, for logos, clip art, silhouettes and hand drawings
 (brief section 4.1).
 
-**Status: outline and centreline tracing are built and pass the round-trip
-suite of brief section 7** (workstream 1, branch `ws-trace`). Four things in
-the scope below are not built; they are marked, and `PLAN.md` lists them.
+**Status: everything in the scope below is built** (workstream 1, branches
+`ws-trace` and `ws-trace-2`) and passes the round-trip suite of brief
+section 7. `PLAN.md` has the checklist and the limits.
 
 ```rust
 use ember_core::geometry::Size;
@@ -30,7 +30,9 @@ assert!((bounds.min.x - 10.0).abs() < 1e-6 && (bounds.max.x - 40.0).abs() < 1e-6
 ```
 
 From the command line: `emberline-cli trace logo.png --width-mm 50 -o
-logo.svg`, and `--mode centreline` for a pen drawing.
+logo.svg`, and `--mode centreline` for a pen drawing. For a photograph of
+a page, `--straighten auto` (or its four corners) and `--flatten` come
+first.
 
 ## Scope
 
@@ -40,16 +42,21 @@ logo.svg`, and `--mode centreline` for a pen drawing.
   corners kept sharp, node count kept low.
 - **Built.** Centreline trace: single-stroke paths down the middle of pen
   lines, for drawings and handwriting that should be scored, not filled.
-- *Not built.* Background removal and flattening of uneven lighting on
-  photographed paper. Until it is, a drawing in uneven light is traced with
-  the adaptive threshold, which follows a shadow but is not a flattening.
-- *Not built.* Perspective correction for drawings photographed at an angle:
-  a four-corner pick, with automatic page detection as a first guess.
-- *Not built.* Multi-tone trace: 2 to 4 grey levels as separate layers, each
-  for a different power setting. (`threshold::otsu_levels` finds the levels.)
-- *Not built.* Minimum-feature check: strokes and gaps thinner than the laser
-  can hold on the chosen material, with one step to thicken them. (A
-  centreline trace already measures the width of the pen.)
+- **Built.** Background removal and flattening of uneven lighting on
+  photographed paper: the light is measured tile by tile and divided out,
+  the paper comes out white, and grain is blurred just enough for the
+  line to be followed. After it the automatic threshold finds a drawing
+  that was in shadow, or in faint pencil.
+- **Built.** Perspective correction for drawings photographed at an angle:
+  the page is redrawn square from its four corners, which a person picks,
+  with the page found on its desk as the first guess.
+- **Built.** Multi-tone trace: 2 to 4 grey levels as separate layers, each
+  for a different power setting. The layers do not overlap, and the soft
+  edge of one tone against another leaves no ring of the tones between.
+- **Built.** Minimum-feature check: strokes and gaps thinner than the laser
+  can hold are found and marked on the picture, and one step thickens
+  them to the minimum. For an outline trace; a centreline trace measures
+  the width of the pen instead.
 
 ## Not in scope
 
@@ -61,6 +68,10 @@ the result to an object (`ember-geom`), and anything with a user interface.
 | Module | What it does |
 |---|---|
 | `source` | A picture as one plane of light, and which side of it is the artwork (`Ink::Dark` or `Ink::Light`). Edges are looked for on the scale a file stores, where drawn artwork is blended. |
+| `page` | The page in a photograph. `straighten` redraws what lies between its four corners as a rectangle, through the projective map of Heckbert (1989), in linear light. `find_page` is the first guess at the corners: the picture is divided in two (Otsu), the part on the border is the desk, the largest area of the other is the page; its convex hull (Andrew, 1979) gives four rough corners, and each side is then measured in the photograph to a fraction of a pixel and the corners put where the sides' lines cross. |
+| `feature` | The minimum-feature check. Ink is wide enough where a disc as wide as the minimum fits in it (its local thickness, Hildebrand and Rüegsegger, 1997), measured with exact distances (Felzenszwalb and Huttenlocher, 2012) between points half a pixel apart; the same is asked of the paper for gaps. `thicken` grows what was found by whole pixels and checks again. |
+| `tones` | Multi-tone trace. The picture is divided at two to four levels (Otsu for several classes); pixels of a soft edge between two tones are given to one or the other; each tone is then traced as an outline, from a field that puts the edge between two tones where the lightness passes half-way between them, the same for both. |
+| `flatten` | Takes uneven light out of a photograph of a page: the background's tone is read off each tile of the picture as a quantile, taken to change steadily between tiles, and divided out in linear light. Measures the grain and blurs it down to what the contrast can bear. |
 | `threshold` | Divides ink from paper: `Auto` (Otsu, 1979), `Level`, or `Adaptive` (Sauvola and Pietikäinen, 2000). |
 | `field` | The result: one number a pixel, greater than zero for ink, whose size says how far the pixel is from the edge. The preview is its bitmap, `Field::mask`. |
 | `contour` | Follows the edge between ink and paper to a fraction of a pixel (marching squares): closed outlines, holes running the other way. |
@@ -99,10 +110,45 @@ Recorded so that nobody is surprised, and measured by the round-trip suite:
   points of M, N, V and W) or where a stroke ends within a pen's width of a
   corner: those are rounded or lost. Corners on the diagonal are rounded
   within the pen's own width.
-- **Speed.** A 512-pixel logo takes a quarter of a second, most of it in the
-  search for the fewest curves round large circles. Nothing has been done
-  for a photograph of a drawing at camera resolution, and there is no
-  performance budget yet.
+- **A faint line in a grainy photograph.** The blur that quietens the
+  grain widens a line only a few pixels across: a 0.35 mm pencil line of
+  3.5 pixels measures up to 0.2 mm wider than it is, and comes back in
+  up to two and a half times the lines and curves it was drawn with
+  instead of twice.
+- **Flattening filled artwork.** A solid area that fills more than three
+  quarters of a tile is taken for background and comes out hollow, and a
+  desk around a page is flattened as if it were paper: straighten first.
+- **Straightening.** Four corners give the page's shape as it appears,
+  not as it is: unless the true shape is given, a page seen well from
+  one side comes out up to a tenth too wide or too high. A page is only
+  found where the desk shows along all four of its sides and differs
+  from it in tone; otherwise none is reported and the corners must be
+  picked. The outermost two pixels of a straightened page, part page
+  and part desk, are best made background (`page::trimmed`), which
+  loses any artwork that runs to the very edge of the sheet.
+- **The minimum-feature check** measures in whole pixels, and forgives
+  half a pixel: a stroke is reported when it is narrower than the minimum
+  by half a pixel or more, so a picture needs a pixel and a half to the
+  minimum feature to be checked at all (the report says when it has
+  not). A point sharper than 60 degrees is reported at its tip; a
+  square corner is not. A line or gap of half a pixel may already be
+  gone, or a pixel wide, at the threshold. Thickening grows the ends of
+  a line with its sides and rounds its corners by a pixel or so, and the
+  edge it makes is a pixel's edge, not a smoothed one. The check holds
+  about 32 bytes for every pixel while it runs.
+- **Multi-tone tracing** is for artwork in flat tones. A band of a middle
+  tone three pixels wide or less between a stronger tone and a weaker
+  one is taken for a soft edge and lost. Neighbouring layers are fitted
+  separately and can overlap or part by up to twice the tolerance, a
+  few hundredths of a millimetre. A gradient or a photograph has no
+  layers to find: that is `ember-photo`.
+- **Speed.** A 512-pixel logo takes a quarter of a second, most of it in
+  the search for the fewest curves round large
+  circles. A 12-megapixel photograph of a drawing is flattened and
+  traced in about a second in a release build, and `tests/budget.rs`
+  holds that to 5 s to make ready and 10 s a trace. Nothing has been
+  done for speed beyond that, and the minimum-feature check and the
+  multi-tone trace have no budget of their own.
 - **Which side is the ink** is `Ink::Dark` unless told; `source::suggest_ink`
   guesses from the picture's edge and is wrong for a page on a dark desk.
 
@@ -129,3 +175,10 @@ shapes with their ground truth and the reference rasterizer.
 | Hard-edged bitmaps | 98.5% | 0.12 mm | the same |
 | A pen drawing, as centrelines | 98% | 0.02 mm for square corners along the page; 0.3 mm on the diagonal and where strokes join at 45 degrees | the same |
 | Lettering with a 0.3 mm pen, and with a 1.2 mm pen | 92%, 94% | not measured | the same |
+| A pen drawing in shadow, flattened | 97.5% | not measured | the same |
+| A faint pencil drawing in grain, flattened | 94% | not measured | at most two and a half times |
+| A pen drawing photographed at an angle, straightened from picked corners and from found ones, then flattened | 96.5% | 0.1 mm for square corners; 0.3 mm on the diagonal | the same |
+| The corners of its page, as found | | a tenth of a pixel | |
+| Bars and gaps of 0.8 to 0.1 mm, checked for a 0.3 mm laser | | the thin ones found and no others; thickened, every bar and gap traces at 0.3 mm or more, within half a pixel | |
+| Artwork in three tones with soft edges, each layer against the tone as drawn | 99.2% | not measured | at most twice the true artwork's, layer by layer |
+| A two-tone logo asked for three tones | 99.7% for the black layer; the other two empty | | |

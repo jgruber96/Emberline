@@ -6,7 +6,7 @@
 //! that is small **in every direction**: one that fits in a square of the
 //! given side. A hairline is long, so it is not a speck however little ink
 //! it holds; it is the minimum-feature check's business
-//! (not built yet; `PLAN.md`). The same goes for paper: a pinhole in an area of
+//! ([`crate::feature`]). The same goes for paper: a pinhole in an area of
 //! ink is filled, a thin white line across it is not.
 //!
 //! Regions are joined exactly as the outlines will go round them
