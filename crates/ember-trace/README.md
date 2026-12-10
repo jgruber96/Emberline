@@ -2,11 +2,9 @@
 
 Raster to clean vector, for logos, clip art, silhouettes and hand drawings
 (brief section 4.1).
-
-**Status: outline and centreline tracing are built and pass the round-trip
-suite of brief section 7** (workstream 1, branch `ws-trace`). The rest of the
-scope below is being built on `ws-trace-2`; what is not built yet is marked,
-and `PLAN.md` lists it.
+**Status: everything in the scope below is built** (workstream 1, branches
+`ws-trace` and `ws-trace-2`) and passes the round-trip suite of brief
+section 7. `PLAN.md` has the checklist and the limits.
 
 ```rust
 use ember_core::geometry::Size;
@@ -143,10 +141,13 @@ Recorded so that nobody is surprised, and measured by the round-trip suite:
   separately and can overlap or part by up to twice the tolerance, a
   few hundredths of a millimetre. A gradient or a photograph has no
   layers to find: that is `ember-photo`.
-- **Speed.** A 512-pixel logo takes a quarter of a second, most of it in the
-  search for the fewest curves round large circles. Nothing has been done
-  for a photograph of a drawing at camera resolution, and there is no
-  performance budget yet.
+- **Speed.** A 512-pixel logo takes a quarter of a second, most of it in
+  the search for the fewest curves round large
+  circles. A 12-megapixel photograph of a drawing is flattened and
+  traced in about a second in a release build, and `tests/budget.rs`
+  holds that to 5 s to make ready and 10 s a trace. Nothing has been
+  done for speed beyond that, and the minimum-feature check and the
+  multi-tone trace have no budget of their own.
 - **Which side is the ink** is `Ink::Dark` unless told; `source::suggest_ink`
   guesses from the picture's edge and is wrong for a page on a dark desk.
 

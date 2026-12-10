@@ -264,7 +264,6 @@ else is.
 | `text` subcommand exits 3 | `.../commands/text.rs`, `tests/text.rs` | workstream 4 |
 | `sim` subcommand exits 3 | `.../commands/sim.rs`, `tests/sim.rs` | workstream 5 |
 | Four empty engine crates | `crates/ember-{photo,geom,text,sim}` | Phase 1 |
-| Tracing has no performance budget, and nothing has been done for its speed | `crates/ember-trace`; a 512-pixel logo takes a quarter of a second | workstream 1's second pass, `ws-trace-2`, in progress |
 | `commands/mod.rs` still says five subcommands are stubs, and names `trace` in its example | `crates/emberline-cli/src/commands/mod.rs`, a shared file workstream 1 did not edit | whoever next edits the shared command-line files |
 | No job sheet, and no export of a whole job in one step | `ember-export`; `emberline-cli export` checks files and writes calibration files only | Phase 2 |
 | The app is an empty shell | `app/src/App.tsx` | workstream 6 |
@@ -383,15 +382,16 @@ one builds what it left, in the owner's order.
       separate filled layers, `Tone 1` the strongest, that do not overlap;
       soft edges between tones leave no rings. `emberline-cli trace --mode
       tones --tones N`.
-- [ ] A performance budget for a drawing at camera resolution.
+- [x] A performance budget for a drawing at camera resolution
+      (`tests/budget.rs`): a 12-megapixel photograph of the drawing, in
+      shadow, is made ready within 5 s and traced within 10 s, as
+      centrelines and as outlines (measured: 0.25 s, 0.4 s, 0.5 s). No
+      speed work was needed to meet it.
 
 #### Not built
 
-These are in the crate's scope (brief section 4.1) and are not built yet;
-each is also in "Stubs and placeholders" above. None has a stub in the code:
-there is nothing to call.
-
-- A performance budget, and anything done for speed.
+Everything of brief section 4.1 is built. The minimum-feature check and
+the multi-tone trace have no performance budget of their own.
 
 #### Known limits of what is built
 
@@ -444,6 +444,9 @@ cargo run -p emberline-cli -- trace testdata/fixtures/shapes/thin-lines.png \
 # Flat tones, a layer for each.
 cargo run -p emberline-cli -- trace testdata/fixtures/ramps/steps-16.png \
     --mode tones --tones 4 --width-mm 40 -o out/wedge.svg
+
+# The performance budget, with what it measured.
+cargo test --release -p ember-trace --test budget -- --ignored --nocapture
 ```
 
 `out/` is ignored by git. Open the SVGs in a browser, or import them into
@@ -484,6 +487,7 @@ xTool Studio: the badge should measure 51.2 mm across.
 | A two-tone logo asked for three tones has no rings: the layers between are empty and the black layer is the outline trace's | `tests/roundtrip.rs`, `a_two_tone_logo_asked_for_more_tones_has_no_rings` |
 | A soft edge leaves no ring; a band wider than an edge is kept and a thin line on paper is artwork; the fields of two tones put the edge between them in the same place; hard edges between tones that are not neighbours are shared; light artwork is numbered from the lightest; the options are checked | `ember-trace` `tones::tests` |
 | `trace --mode tones` writes a layer for each tone and reports each; three tones unless told; `--tones` without the mode, a count out of range, `--threshold`, `--preview` and `--thicken` are refused | `emberline-cli` `tests/trace.rs`, `artwork_in_flat_tones_is_traced_to_a_layer_for_each`, `a_multi_tone_trace_refuses_what_it_has_no_use_for` |
+| A 12-megapixel photograph of a drawing is flattened within 5 s and traced within 10 s, as centrelines and as outlines, and is still the drawing: 19 strokes, 2 loops, its pen (measured: 0.25 s, 0.4 s, 0.5 s) | `ember-trace` `tests/budget.rs`: `perf_a_drawing_at_camera_resolution_is_traced_within_its_budget` (release build), and the same at a tenth of the size in every run |
 | `trace` writes an SVG that passes `export check`, for both modes, from a PNG and a JPEG, with the preview | `emberline-cli` `tests/trace.rs` |
 | `trace` refuses a missing or bad size, level, module or tolerance with status 2 and writes nothing; never replaces its input | `tests/trace.rs`, `the_size_to_engrave_at_is_needed_and_checked`, `what_is_not_a_picture_is_a_failure_and_the_input_is_never_replaced` |
 
