@@ -1,5 +1,7 @@
 #![doc = include_str!("../README.md")]
 
+pub mod advisor;
+pub mod fit;
 pub mod flat;
 pub mod notice;
 pub mod rotary;

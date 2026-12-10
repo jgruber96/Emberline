@@ -383,7 +383,15 @@ when the "done when" condition is met.
 - [x] Flat placement and the margin check (`FlatSetup::check`): where the
       design sits on the bed, the room on each side, whether it keeps the
       margin asked for, and the largest design of its shape that would.
-- [ ] The fit check and the rotary mode advisor.
+- [x] The fit check (`fit::FitSetup::check`): the height of the surface
+      from the rotary's stack height, held against each level of the riser's
+      base plate, with the level to use. The stack heights are inputs; until
+      they are measured, the levels are xTool's published ones, the chuck's
+      axis height is the one xTool's tables imply (71.4 mm), and the rollers
+      go by xTool's table of diameters.
+- [x] The rotary mode advisor (`advisor::advise`): roller, chuck, sphere or
+      ring from the object and the profile's ranges. Spheres and rings are
+      named and no more.
 - [x] Warping vector artwork through any warp (`vector::warp_art`): each
       segment is followed along its length and fitted with cubics within a
       tolerance (half a micrometre unless told otherwise); a plain turn
