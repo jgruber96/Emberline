@@ -93,9 +93,9 @@ function Editor({ start, onClose }: { start: LogbookEntry; onClose(): void }) {
           />
         </div>
         <div className="grid-3">
-          <NumberField label="Power" unit="%" value={entry.power_percent} emptyMeans="Not set" problem={problem("power_percent")} onChange={(power_percent) => change({ power_percent })} />
-          <NumberField label="Speed" unit="mm/s" value={entry.speed_mm_per_s} emptyMeans="Not set" problem={problem("speed_mm_per_s")} onChange={(speed_mm_per_s) => change({ speed_mm_per_s })} />
-          <NumberField label="Passes" value={entry.passes} decimals={0} emptyMeans="Not set" problem={problem("passes")} onChange={(passes) => change({ passes })} />
+          <NumberField label="Power" unit="%" value={entry.power_percent} emptyMeans="Not given yet" problem={problem("power_percent")} onChange={(power_percent) => change({ power_percent })} />
+          <NumberField label="Speed" unit="mm/s" value={entry.speed_mm_per_s} emptyMeans="Not given yet" problem={problem("speed_mm_per_s")} onChange={(speed_mm_per_s) => change({ speed_mm_per_s })} />
+          <NumberField label="Passes" value={entry.passes} decimals={0} emptyMeans="Not given yet" problem={problem("passes")} onChange={(passes) => change({ passes })} />
         </div>
         {operation?.needs_line_interval && (
           <Select

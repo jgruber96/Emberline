@@ -284,7 +284,17 @@ Import each file into xTool Studio and compare:
         let _ = writeln!(text, "  {}", check.file);
         text.push_str(&crate::commands::materials::wrapped(&check.look_for, 6));
         if let Some(if_not) = &check.if_not {
-            text.push_str(&crate::commands::materials::wrapped(if_not, 6));
+            // The app shows this on its own, once the owner has said the
+            // file is not so; here it follows what to look for.
+            let mut letters = if_not.chars();
+            let lowered: String = letters
+                .next()
+                .map(|first| first.to_lowercase().chain(letters).collect())
+                .unwrap_or_default();
+            text.push_str(&crate::commands::materials::wrapped(
+                &format!("If it is not so, {lowered}"),
+                6,
+            ));
         }
     }
     text.push_str(
@@ -395,6 +405,11 @@ photo.png: a raster for xTool Studio, 1250 x 781 px, dithered, 1 bit a pixel
             assert!(text.contains(name), "{name} is not mentioned in:\n{text}");
         }
         assert!(text.contains("should measure 100 x 100 mm"), "{text}");
+        // What to do when the size is wrong reads as such.
+        assert!(
+            text.contains("If it is not so, change \"DPI value for SVG import\""),
+            "{text}"
+        );
         // It fits a terminal.
         assert!(
             text.lines().all(|line| line.chars().count() <= 84),

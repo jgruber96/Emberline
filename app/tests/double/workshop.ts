@@ -156,6 +156,11 @@ export function logbookSave(entry: LogbookEntry): LogbookEntry {
   const module = profile.modules.find((each) => each.id === entry.module);
   if (!module) problems.push({ field: "module", message: `${entry.module} is not a module of ${profile.name}` });
   else if (!entry.material.lasers.includes(module.kind)) problems.push({ field: "module", message: `the laser of ${module.id} does not mark ${entry.material.name}` });
+  // As the engine: what was burned must be given, since the logbook records nothing else.
+  const given = "must be given: it is what was burned, and the logbook records nothing else";
+  if (entry.power_percent === null) problems.push({ field: "power_percent", message: given });
+  if (entry.speed_mm_per_s === null) problems.push({ field: "speed_mm_per_s", message: given });
+  if (entry.passes === null) problems.push({ field: "passes", message: given });
   if (entry.power_percent !== null && !(entry.power_percent > 0 && entry.power_percent <= 100)) problems.push({ field: "power_percent", message: "must be greater than 0 and at most 100" });
   if (entry.speed_mm_per_s !== null && !(entry.speed_mm_per_s > 0 && entry.speed_mm_per_s <= profile.top_speed_mm_per_s)) {
     problems.push({ field: "speed_mm_per_s", message: `must be greater than 0 and at most the machine's top speed of ${plain(profile.top_speed_mm_per_s)} mm/s` });

@@ -1181,6 +1181,17 @@ table with every value "not known" (there is no logbook), and the steps.
       documents and stops if it is missing, instead of downloading it.
       The third-party notices (`npm run notices`, checked in CI) install
       beside the app.
+- [x] **`docs/first-burn.md`**: the steps for Phase 3 on the real laser,
+      from the 100 mm square calibration import through the material test,
+      the cards and their reading back, to one real job for each family
+      and the rotary's first engraving; each with the app's way and the
+      command line's, and where to write down what is found. Every command
+      it quotes was run as written. Writing it found two slips, now fixed:
+      the command line's import instructions had lost "If it is not so"
+      before what to do when the SVG's size is wrong, and the ramp read
+      back in the app offered to save a curve without the power and speed
+      it was burned at, which the engine refuses; it now asks for them,
+      and the logbook's editor no longer calls them "Not set".
 
 #### How to test the app on the engine
 
@@ -1223,6 +1234,8 @@ Settings holds its file.
 | In the real app, on the engine: a picture opened, the Adjust step drawn, two dither methods side by side, the export plan listed, a calibration card drawn, and every guard holding | `npm run smoke` |
 | The installer fetches nothing, checks for the WebView2 runtime by Microsoft's keys, installs for the user alone, and carries the notices | `the_installer_fetches_nothing_and_carries_the_notices` in `lib.rs` |
 | The notices list every font, crate and npm package the Windows build is made from, with their licence texts | `npm run notices -- --check` (CI, Windows) |
+| The command line's import instructions say what to do if a file is not so | `export`'s tests in `crates/emberline-cli/src/commands/export.rs` |
+| A ramp read back is kept in the logbook only with the power and speed it was burned at, and the engine's refusal is shown beside the field; the logbook's editor shows the same | `app/tests/calibration.test.tsx`, "reads two steps picked by eye"; `app/tests/logbook.test.tsx`, "asks for what was burned" |
 | The installer installs the app and the notices, the app starts, and the uninstaller leaves nothing | by hand, decision 26: `Emberline_0.1.0_x64-setup.exe /S /D=<folder>`, start it, then `uninstall.exe /S` |
 
 Carried forward from Phase 0.5:
@@ -1247,6 +1260,7 @@ Carried forward from Phase 0:
 
 Calibration import in Studio, burn the cards, read them back, one real job
 per material family, and fix what the real world disagrees with.
+[`docs/first-burn.md`](docs/first-burn.md) has the steps, in order.
 
 ## Phase 4 — later
 

@@ -76,11 +76,18 @@ describe("reading a ramp back", () => {
     expect(says()).toContain("Dot gain");
     expect(says()).toContain("Read by eye from two steps");
 
+    // The curve holds for the power and speed the ramp was burned at, so
+    // the logbook takes it only with them.
+    await click("Save to the logbook");
+    expect(under("Power")).toBe("Must be given: it is what was burned, and the logbook records nothing else");
+    expect(standIn.state().logbook).toHaveLength(0);
+    await fill("Power", "35");
+    await fill("Speed", "250");
     await click("Save to the logbook");
     const entry = standIn.state().logbook.find((each) => each.material.name === "Wood" && each.operation === "dither_engrave");
     expect(entry?.tone_curve?.length).toBeGreaterThan(2);
     expect(entry?.lines_per_cm).toBe(125);
-    expect(entry?.power_percent).toBeNull();
+    expect([entry?.power_percent, entry?.speed_mm_per_s, entry?.passes]).toEqual([35, 250, 1]);
     expect(says()).toContain("Saved in the logbook.");
     expect(button("Update the logbook entry")).toBeTruthy();
     await click("Open the logbook");

@@ -77,15 +77,22 @@ describe("the logbook", () => {
     expect(page().querySelector(".modal")).toBeNull();
   });
 
-  it("lets a setting stay empty, and asks for a line interval only where the operation has one", async () => {
+  it("asks for what was burned, in the engine's words, and for a line interval only where the operation has one", async () => {
     await show("#/logbook");
     await click("New entry");
     expect(under("Power")).toBe("");
-    expect(field("Power").placeholder).toBe("Not set");
     await fill("Line interval", "100");
     await fill("Operation", "score");
     expect(() => field("Line interval", modal())).toThrow();
     await fill(field("Material", modal()), "wood");
+    await click(button("Save", modal()));
+    // Nothing is kept without what was burned: it is all the entry is for.
+    expect(under("Power")).toBe("Must be given: it is what was burned, and the logbook records nothing else");
+    expect(under("Speed")).toBe("Must be given: it is what was burned, and the logbook records nothing else");
+    expect(standIn.state().logbook).toHaveLength(0);
+    await fill("Power", "80");
+    await fill("Speed", "20");
+    await fill("Passes", "1");
     await click(button("Save", modal()));
     expect(standIn.state().logbook[0].lines_per_cm).toBeNull();
   });
