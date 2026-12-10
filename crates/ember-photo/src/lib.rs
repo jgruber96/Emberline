@@ -1,13 +1,18 @@
 #![doc = include_str!("../README.md")]
 
+pub mod burn;
 pub mod frame;
 pub mod resample;
 pub mod source;
+pub mod tone;
 
+mod blur;
 #[cfg(test)]
 mod testing;
 mod threads;
 
+pub use burn::Inversion;
 pub use frame::{Crop, Fit, Frame};
 pub use resample::Sampled;
 pub use source::{Source, mask_of};
+pub use tone::Tone;

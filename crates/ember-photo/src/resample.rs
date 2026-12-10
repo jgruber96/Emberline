@@ -195,6 +195,12 @@ impl Sampled {
         )
     }
 
+    /// The luminance for writing, with the coverage beside it, for the
+    /// stages of this crate that change the picture in place.
+    pub(crate) fn planes_mut(&mut self) -> (&mut LinearImage, Option<&LinearImage>) {
+        (&mut self.luminance, self.coverage.as_ref())
+    }
+
     /// The picture for showing on a screen or writing as a preview: 8-bit
     /// grey, encoded as sRGB, with the coverage as its alpha channel where
     /// not every pixel is covered.

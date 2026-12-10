@@ -38,10 +38,23 @@ pub(crate) fn bands(width: usize, height: usize, threads: usize) -> Vec<Range<us
         .collect()
 }
 
-/// Runs `work` on every band of two planes of the same size, images `width`
-/// pixels wide stored row by row, on up to `threads` threads. `work` is given
-/// the band's first row and its pixels in each plane. The second plane may be
-/// absent.
+/// Runs `work` on every band of `plane`, an image `width` pixels wide stored
+/// row by row, on up to `threads` threads. `work` is given the band's first
+/// row and its pixels.
+pub(crate) fn each_band<P: Send>(
+    plane: &mut [P],
+    width: usize,
+    threads: usize,
+    work: impl Fn(usize, &mut [P]) + Sync,
+) {
+    each_band_of_two(plane, None::<&mut [u8]>, width, threads, |first, a, _| {
+        work(first, a);
+    });
+}
+
+/// As [`each_band`], for two planes of the same size worked on together:
+/// `work` is given the band's first row and its pixels in each plane. The
+/// second plane may be absent.
 pub(crate) fn each_band_of_two<A: Send, B: Send>(
     first_plane: &mut [A],
     second_plane: Option<&mut [B]>,
