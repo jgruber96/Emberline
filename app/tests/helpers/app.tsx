@@ -10,17 +10,33 @@ import { appStore } from "../../src/state/app";
 let container: HTMLDivElement | null = null;
 let root: Root | null = null;
 
+/**
+ * Counts each app shown and each closed. A test that times out is not
+ * stopped: its code runs on in the background, and would go on working the
+ * next test's app. So every helper that waits checks afterwards that the
+ * app it began with is still the one shown, and throws if not, which ends
+ * the abandoned test there.
+ */
+let showing = 0;
+
+function stillShowing(since: number): void {
+  if (since !== showing || container === null) throw new Error("the test working this app has ended, most likely by timing out");
+}
+
 /** Lets effects, timers and the engine's answers run their course. */
 export async function settle(rounds = 8): Promise<void> {
+  const since = showing;
   for (let round = 0; round < rounds; round++) {
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
+    stillShowing(since);
   }
 }
 
 /** Starts the app at an address, as if it had been opened there. */
 export async function show(hash = "#/job/source"): Promise<HTMLDivElement> {
+  showing += 1;
   location.hash = hash;
   // Nothing is loaded yet, whatever an app shown before this one had.
   appStore.set({ status: "loading" });
@@ -35,6 +51,7 @@ export async function show(hash = "#/job/source"): Promise<HTMLDivElement> {
 }
 
 export function close(): void {
+  showing += 1;
   act(() => root?.unmount());
   container?.remove();
   container = null;
@@ -66,9 +83,11 @@ export function button(label: string, within: ParentNode = page()): HTMLButtonEl
 
 export async function click(target: string | Element, within?: ParentNode): Promise<void> {
   const element = typeof target === "string" ? button(target, within) : target;
+  const since = showing;
   await act(async () => {
     (element as HTMLElement).click();
   });
+  stillShowing(since);
   await settle();
 }
 
@@ -96,17 +115,21 @@ export const under = (label: string): string => field(label).closest("label")?.q
 export async function fill(label: string | HTMLElement, value: string | number, within?: ParentNode): Promise<void> {
   const control = typeof label === "string" ? field<HTMLInputElement>(label, within) : (label as HTMLInputElement);
   const prototype = control instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : control instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+  const since = showing;
   await act(async () => {
     Object.getOwnPropertyDescriptor(prototype, "value")?.set?.call(control, String(value));
     control.dispatchEvent(new Event(control instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
   });
+  stillShowing(since);
   await settle();
 }
 
 /** Goes to another screen by its address. */
 export async function go(hash: string): Promise<void> {
+  const since = showing;
   await act(async () => {
     location.hash = hash;
   });
+  stillShowing(since);
   await settle();
 }
