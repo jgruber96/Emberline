@@ -218,7 +218,11 @@ struct CardCommon {
     /// letters, digits and common punctuation, at most 40
     #[arg(long, value_name = "TEXT")]
     note: Option<String>,
+}
 
+/// Which laser a raster card is made for.
+#[derive(Debug, clap::Args)]
+struct SpotArgs {
     /// The laser module, by its id in the machine profile, whose spot
     /// decides the line interval that is not given; left out, the first
     #[arg(long, value_name = "ID")]
@@ -230,6 +234,9 @@ struct CardCommon {
 struct RampArgs {
     #[command(flatten)]
     common: CardCommon,
+
+    #[command(flatten)]
+    spot: SpotArgs,
 
     /// A ramp in power instead of dots, for engraving in grayscale
     #[arg(long)]
@@ -254,6 +261,9 @@ struct RampArgs {
 struct DitherArgs {
     #[command(flatten)]
     common: CardCommon,
+
+    #[command(flatten)]
+    spot: SpotArgs,
 
     /// The material, by the id `materials` lists for it: it says whether
     /// the picture is inverted
@@ -285,6 +295,9 @@ struct DitherArgs {
 struct IntervalsArgs {
     #[command(flatten)]
     common: CardCommon,
+
+    #[command(flatten)]
+    spot: SpotArgs,
 
     /// Strips in power instead of dots, for engraving in grayscale
     #[arg(long)]
@@ -1179,7 +1192,7 @@ fn write_card(
     Ok(())
 }
 
-impl CardCommon {
+impl SpotArgs {
     fn module<'a>(
         &self,
         context: &'a Context,
@@ -1215,7 +1228,7 @@ fn card(action: &CardAction, context: &Context) -> Result<()> {
                     } else {
                         Operation::DitherEngrave
                     },
-                    args.common.interval(args.lines_per_cm, context, None)?,
+                    args.spot.interval(args.lines_per_cm, context, None)?,
                 )
             };
             let ramp = ramp_card::ramp(&spec)?;
@@ -1240,7 +1253,7 @@ fn card(action: &CardAction, context: &Context) -> Result<()> {
                 warn_if_dangerous(material, context);
             }
             let interval = args
-                .common
+                .spot
                 .interval(args.lines_per_cm, context, material.as_ref())?;
             let methods: &[Method] = if args.methods.is_empty() {
                 &Method::ALL
@@ -1253,7 +1266,7 @@ fn card(action: &CardAction, context: &Context) -> Result<()> {
         }
         CardAction::Intervals(args) => {
             let intervals = if args.lines_per_cm.is_empty() {
-                let spot = args.common.module(context, None)?.effective_spot();
+                let spot = args.spot.module(context, None)?.effective_spot();
                 interval_card::around_the_spot(spot.height.get())?
             } else {
                 args.lines_per_cm

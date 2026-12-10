@@ -180,8 +180,13 @@ impl LogbookEntry {
             "applies only to raster operations",
         );
         if let Some(photo) = &self.photo {
-            let plain =
-                !photo.is_empty() && !photo.contains(['/', '\\']) && photo != "." && photo != "..";
+            // No folder of any kind: not `/` or `\`, and not `:`, with which
+            // Windows names a drive (`C:photo.png` is a file on drive C,
+            // wherever the logbook is).
+            let plain = !photo.is_empty()
+                && !photo.contains(['/', '\\', ':'])
+                && photo != "."
+                && photo != "..";
             problems.require(
                 plain,
                 "photo",
@@ -386,6 +391,14 @@ mod tests {
             ..score
         };
         score.validate().unwrap();
+        for elsewhere in ["C:photo.png", "a/b.png", "a\\b.png", "..", ""] {
+            let wrong = LogbookEntry {
+                photo: Some(elsewhere.to_owned()),
+                ..entry()
+            };
+            let error = wrong.validate().unwrap_err();
+            assert_eq!(error.problems()[0].field, "photo", "{elsewhere:?}");
+        }
         assert!(is_a_day("2026-01-31") && !is_a_day("2026-13-01") && !is_a_day("26-1-1"));
     }
 }
