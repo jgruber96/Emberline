@@ -89,6 +89,8 @@ Run from the repository root. The Rust toolchain is pinned in
 | App: lint and test the shell | `cargo clippy -p emberline-app --all-targets -- -D warnings` and `cargo test -p emberline-app` |
 | App: run it | `npm run tauri dev` in `app/` |
 | App: smoke test (Windows) | `npm run smoke` in `app/` |
+| App: third-party notices | `npm run notices` in `app/` (verify with `-- --check`) |
+| App: Windows installer | `npm run installer` in `app/` |
 
 Plain `cargo test`, `cargo clippy` and `cargo build` act on the engine, the
 command line and the fixture generator. The Tauri shell is in the workspace

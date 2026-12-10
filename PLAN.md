@@ -272,7 +272,9 @@ else is.
 | Line intervals are limited to whole lines per cm from 10 to 300 | `LineInterval::OFFERED_LINES_PER_CM` (decision 20) | the owner's trial in Studio |
 | What xTool's documentation leaves open about Studio's import is assumed, not known | `docs/xtool-facts.md`, "Open" | the owner's trial with the calibration files, or Phase 3 |
 | The app's network behaviour is measured on Windows only | no smoke test on macOS or Linux | the macOS build (Phase 4) |
-| A web view whose own process has ended is not started again; the window stays empty | nothing handles it (decision 17) | Phase 2, with the installer |
+| A web view whose own process has ended is not started again; the window stays empty | nothing handles it (decisions 17 and 26) | listening for WebView2's `ProcessFailed`, once the owner allows `webview2-com` as a direct dependency of the shell |
+| The installer is not signed, so SmartScreen warns on its first run | `npm run installer` (decision 26) | a code-signing certificate, the owner's to obtain |
+| The installer's refusal when the WebView2 runtime is missing has not been seen | `app/src-tauri/windows/hooks.nsh` | a run on a PC without the runtime, if one turns up |
 
 ---
 
@@ -1172,6 +1174,14 @@ table with every value "not known" (there is no logbook), and the steps.
       to the engine's by a test. The CI rule for the app names every crate
       it is built from.
 
+- [x] **A Windows installer** (decision 26): `npm run installer` in
+      `app/` makes `Emberline_<version>_x64-setup.exe`, NSIS, for the
+      user who runs it, with no administrator rights. It reaches nothing
+      on the network: it checks for the WebView2 runtime as Microsoft
+      documents and stops if it is missing, instead of downloading it.
+      The third-party notices (`npm run notices`, checked in CI) install
+      beside the app.
+
 #### How to test the app on the engine
 
 ```
@@ -1211,6 +1221,9 @@ Settings holds its file.
 | Nothing of the test double is in the shipped interface, and only `engine.ts` invokes | `app/tests/engine.test.ts` |
 | The page is given none of the dialog plugin's commands, nor the file plugin's | `npm run smoke`, "The dialogs"; `capabilities_grant_core_defaults_and_window_handling_only` |
 | In the real app, on the engine: a picture opened, the Adjust step drawn, two dither methods side by side, the export plan listed, a calibration card drawn, and every guard holding | `npm run smoke` |
+| The installer fetches nothing, checks for the WebView2 runtime by Microsoft's keys, installs for the user alone, and carries the notices | `the_installer_fetches_nothing_and_carries_the_notices` in `lib.rs` |
+| The notices list every font, crate and npm package the Windows build is made from, with their licence texts | `npm run notices -- --check` (CI, Windows) |
+| The installer installs the app and the notices, the app starts, and the uninstaller leaves nothing | by hand, decision 26: `Emberline_0.1.0_x64-setup.exe /S /D=<folder>`, start it, then `uninstall.exe /S` |
 
 Carried forward from Phase 0.5:
 
@@ -1226,9 +1239,7 @@ Carried forward from Phase 0:
   view arguments without the tests in `app/src-tauri/src/lib.rs` being
   changed on purpose. When Tauri is upgraded, compare `browser_arguments`
   there with wry's defaults (decision 17).
-- Ship third-party notices with the installer: the bundled fonts are under
-  the SIL Open Font License, which asks that its text travel with them, and
-  the Rust and npm dependencies are MIT or Apache-2.0.
+- ~~Ship third-party notices with the installer~~: done (decision 26).
 - Add the measured clearances and rotary stack heights to the machine profile
   once ember-geom has settled what must be measured (decision 7).
 

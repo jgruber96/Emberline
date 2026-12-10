@@ -9,6 +9,8 @@
     "typecheck": "tsc",
     "test": "vitest run",
     "smoke": "node tests/smoke/launch.mjs",
+    "notices": "node scripts/notices.mjs",
+    "installer": "node scripts/notices.mjs --check && tauri build --bundles nsis",
     "tauri": "tauri"
   },
   "dependencies": {

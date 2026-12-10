@@ -1109,3 +1109,69 @@ job sheet. That choosing is logic, so it cannot live in the interface
 - **The steps for the control software are the engine's**, and state only
   what `docs/xtool-facts.md` records, because they are facts about Studio
   (rule 4).
+
+## 26. The Windows installer
+
+Phase 2 is asked for a Windows installer (brief, "Phase 2"). `npm run installer` in
+`app/` checks the notices and makes it:
+`target/release/bundle/nsis/Emberline_<version>_x64-setup.exe`, about
+4.5 MB.
+
+- **One installer, NSIS, for the user who runs it.** Tauri's NSIS bundle,
+  with `installMode` `currentUser`: it asks for no administrator rights,
+  installs in the user's own local data folder with an uninstaller, and
+  keeps its uninstall entry under the user's own registry key. No MSI: one installer is what the brief asks for, and
+  MSI needs WiX besides. `bundle.targets` stays `all` for the macOS build
+  to come; the script asks for NSIS alone.
+- **The installer reaches nothing on the network.** Tauri's default is to
+  download Microsoft's WebView2 bootstrapper when the runtime is missing;
+  `webviewInstallMode` is `skip` instead, and the installer checks for the
+  runtime itself (`app/src-tauri/windows/hooks.nsh`), the way Microsoft
+  documents: a `pv` value other than `0.0.0.0` under the runtime's client
+  key, the machine's or the user's ("Distribute your app and the WebView2
+  Runtime", "Detect if a WebView2 Runtime is already installed", Microsoft
+  Learn, read 2026-12-10). Without it the installer says what to install
+  and stops, rather than leave an app with an empty window. Windows 11
+  comes with the runtime, and Windows 10 has been given it with Edge. The
+  alternative, the runtime's offline installer inside ours, adds well over
+  100 MB for a case that should not arise; it is the owner's to choose if
+  it does.
+- **The tools that make it are fetched once.** Building the bundle, Tauri's
+  command line downloads NSIS and its `nsis_tauri_utils` plugin from
+  Tauri's own releases on GitHub, checks their hashes and keeps them in the
+  user's local data folder. That is the build, as `npm ci` is, not the
+  shipped app. It happened on this PC on 2026-12-10 (NSIS 3.13,
+  `nsis_tauri_utils` 0.6.1).
+- **Third-party notices travel with the app.**
+  `app/scripts/notices.mjs` writes
+  `app/src-tauri/notices/THIRD-PARTY-NOTICES.txt` from what the Windows
+  build is made of: the nine fonts with their OFL texts, the 237 crates the
+  shell reaches through normal dependencies (`cargo metadata`, offline),
+  and the npm packages of the interface's production build, each with the
+  licence files its package carries, each distinct text once. It installs
+  beside `emberline.exe`. CI checks it is current on the Windows runner,
+  where those crates have been downloaded; a change to `Cargo.lock` or to
+  the interface's dependencies means running `npm run notices` again. Five
+  crates carry no licence file (`alloc-stdlib`, `selectors` and the three
+  `webview2-com` crates); they are listed with the licence their manifest
+  names. `selectors` is under the MPL 2.0, whose text is in the file
+  through `cssparser`, and whose source is on crates.io.
+- **It is not signed.** Signing needs a code-signing certificate, which is
+  the owner's to obtain. Until then Windows SmartScreen warns when the
+  installer is first run, and "More info", "Run anyway" goes on.
+
+What was tried, on 2026-12-10, on this PC: the installer was built, run
+silently into a scratch folder (`/S /D=`), and installed the app, the
+notices and the uninstaller; the installed app started and opened its
+window; the uninstaller, run silently, left neither files nor the
+uninstall entry. The installer's refusal when
+the runtime is missing has not been seen: every PC to hand has the
+runtime. A unit test holds the settings, the hook's keys and the notices
+in place (`the_installer_fetches_nothing_and_carries_the_notices`).
+
+**A web view whose own process ends** (decision 17) is still not started
+again. WebView2 reports it through its `ProcessFailed` event, which Tauri
+does not pass on; listening for it means calling WebView2 directly, with
+`webview2-com` as a direct dependency of the shell. That crate is already
+in the build, through `wry`, but making it a dependency of the app's own is
+the owner's to allow (rule 5), so it is in `PLAN.md` as a stub.

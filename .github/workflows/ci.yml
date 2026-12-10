@@ -155,6 +155,11 @@ jobs:
       - name: Smoke test (starts the real app)
         if: runner.os == 'Windows'
         run: npm run smoke
+      # The notices list what the Windows build is made from, so they are
+      # checked where its crates have been downloaded (decision 26).
+      - name: Third-party notices are up to date
+        if: runner.os == 'Windows'
+        run: npm run notices -- --check
 
   # The one check that always reports, and the only one that should ever be
   # required for merging.

@@ -601,6 +601,45 @@ mod tests {
         assert_eq!(config()["identifier"], "us.darkstardev.emberline");
     }
 
+    /// The Windows installer reaches nothing on the network (decision 26):
+    /// it does not fetch the WebView2 runtime, it checks for it as
+    /// Microsoft says and stops if it is missing, and it installs for the
+    /// user alone, with the third-party notices beside the app.
+    #[test]
+    fn the_installer_fetches_nothing_and_carries_the_notices() {
+        let bundle = &config()["bundle"];
+        let windows = &bundle["windows"];
+        assert_eq!(
+            windows["webviewInstallMode"],
+            serde_json::json!({ "type": "skip" })
+        );
+        assert_eq!(windows["nsis"]["installMode"], "currentUser");
+        assert_eq!(windows["nsis"]["installerHooks"], "./windows/hooks.nsh");
+        // Nothing else that could download or update: no updater, no
+        // bootstrapper, no settings for WiX.
+        let keys: Vec<&String> = windows.as_object().unwrap().keys().collect();
+        assert_eq!(keys, ["nsis", "webviewInstallMode"]);
+        assert!(config()["plugins"].is_null());
+
+        let hooks = std::fs::read_to_string(crate_folder().join("windows/hooks.nsh")).unwrap();
+        assert!(hooks.contains("{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"));
+        assert!(hooks.contains(r#"HKLM "SOFTWARE\WOW6432Node\${EMBERLINE_WEBVIEW2_KEY}""#));
+        assert!(hooks.contains(r#"HKCU "Software\${EMBERLINE_WEBVIEW2_KEY}""#));
+        assert!(hooks.contains(r#""0.0.0.0""#) && hooks.contains("Abort"));
+
+        assert_eq!(
+            bundle["resources"],
+            serde_json::json!({ "notices/THIRD-PARTY-NOTICES.txt": "THIRD-PARTY-NOTICES.txt" })
+        );
+        let notices =
+            std::fs::read_to_string(crate_folder().join("notices/THIRD-PARTY-NOTICES.txt"))
+                .unwrap();
+        assert!(notices.starts_with(&format!("Third-party notices for {}", ember_core::APP_NAME)));
+        for name in ["SIL OPEN FONT LICENSE", "\ntauri ", "\nserde ", "\nreact "] {
+            assert!(notices.contains(name), "the notices do not mention {name}");
+        }
+    }
+
     /// The workspace crates a manifest depends on: the `ember-*` names in
     /// its `[dependencies]` table. Crates used only by tests do not count.
     fn workspace_dependencies(manifest: &str) -> Vec<String> {
