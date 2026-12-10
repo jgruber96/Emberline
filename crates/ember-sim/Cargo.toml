@@ -9,9 +9,12 @@ publish.workspace = true
 
 [dependencies]
 ember-core = { workspace = true }
+# The logbook, a card's ticket and a reading are JSON documents (brief 4.6).
+serde = { workspace = true }
 
 [dev-dependencies]
 ember-fixtures = { workspace = true }
+serde_json = { workspace = true }
 
 [lints]
 workspace = true
