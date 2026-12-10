@@ -261,9 +261,7 @@ else is.
 |---|---|---|
 | `photo` subcommand exits 3 | `crates/emberline-cli/src/commands/photo.rs`, `tests/photo.rs` | workstream 2 |
 | `geom` subcommand exits 3 | `.../commands/geom.rs`, `tests/geom.rs` | workstream 3 |
-| `sim` subcommand exits 3 | `.../commands/sim.rs`, `tests/sim.rs` | workstream 5 |
-| One empty engine crate | `crates/ember-sim` | workstream 5 |
-| `commands/mod.rs` still says five subcommands are stubs, and names `trace` in its example | `crates/emberline-cli/src/commands/mod.rs`, a shared file workstreams 1 and 4 did not edit | whoever next edits the shared command-line files |
+| The logbook cannot be listed: `io.rs` has no way to list a folder | `emberline-cli sim logbook` finds an entry by name only | Phase 2, when the app needs the list |
 | Overlapping outlines are not welded | `ember-text` (workstream 4, "Not done") | the owner's trial in Studio says whether it is needed |
 | No job sheet, and no export of a whole job in one step | `ember-export`; `emberline-cli export` checks files and writes calibration files only | Phase 2 |
 | The app is an empty shell | `app/src/App.tsx` | workstream 6 |
@@ -902,7 +900,7 @@ shared types; and the document wrapper in `ember_core::json` for the
 logbook. First record in `docs/` what Studio's own material test covers;
 `docs/xtool-facts.md` has what is known of its bitmap modes.
 
-In progress on `ws-sim`.
+Built on `ws-sim`; awaits the owner's review.
 
 #### Done
 
@@ -919,17 +917,76 @@ In progress on `ws-sim`.
       is held to what was measured. Also here: two outputs side by side at
       one scale, and a preview redrawn as it sits on an object that is not
       flat.
+- [x] **The cards' own lettering** (`ember_sim::lettering`): a small
+      single-line alphabet of capitals, digits and label punctuation, drawn
+      here, as centre lines to score, outlines to fill (marching squares on
+      the distance to the strokes) and pixels for a raster; and an ordered
+      screen (`screen`) that puts on exactly the share of dots asked for.
+- [x] **The four calibration cards** (`ember_sim::card`), each printing its
+      own labels and coming with the steps to follow: the grey ramp in dots
+      or in power, with a ticket saying where each patch is and what it
+      holds; the dither methods, one target picture dithered by
+      `ember-photo`'s own pipeline each way; the line intervals, one file
+      per interval around the spot; and text, lines and gaps, filled or
+      scored. None repeats Studio's power-by-speed grid.
+- [x] **Reading a grey ramp back** (`ember_sim::readback`): from a photo,
+      cropped to the card or with its four corners given, measured against
+      the bare material and the solid mark beside every patch so that
+      uneven light cancels, made to rise by isotonic regression; or from
+      the first and last patches told apart by eye. Either way the result
+      is the material's tone curve and dot-gain value, and from a photo its
+      two colours too.
+- [x] **The logbook** (`ember_sim::logbook`): one JSON document per
+      material, laser module and kind of burn, named for the three, with
+      its photo beside it; a job's layer starts from an entry with its
+      settings marked proven.
+- [x] **`emberline-cli sim`**: `preview` (the actual PNG or SVG; `--area`
+      close in; `--rotary` on the object, through `ember-geom`'s warp),
+      `compare`, `card ramp|dither|intervals|legibility`, `read`, and
+      `logbook record|show|apply`. A tone curve is used only for the kind of
+      raster and the line interval it was measured at.
+
+The "done when" of brief section 8 is met: the preview renders both burn
+types, the cards generate, and a ramp read back yields a tone curve
+(`a_burned_ramp_read_back_yields_the_tone_curve_the_preview_predicts` runs
+all three from the command line).
+
+#### Not done
+
+- The logbook cannot be listed. `sim logbook show` and `apply` find an
+  entry by its name, which needs no listing; a list of every entry needs a
+  way to list a folder, which `io.rs` (shared) does not have. The app will
+  want one in Phase 2.
+- `sim logbook record` takes no date unless `--date` is given; the app is
+  to supply the day.
+- A photo of the burned card is measured as the camera made it: a phone
+  shapes tones to please the eye, and nothing in the photo says how. The
+  reading warns when the photo is clipped; Phase 3 will show whether
+  readings from a phone are good enough or a correction is needed.
 
 #### Next
 
-- The built-in lettering, the four calibration cards, reading a grey ramp
-  back, the logbook, and all of it from `emberline-cli sim`.
+- The owner's review, then Phase 2: the app's preview and calibration
+  screens call these commands; burn the cards (Phase 3).
 
 #### How to test it
 
 ```
 cargo test -p ember-sim
+cargo test -p emberline-cli --test sim
 cargo test --release -p ember-sim --test budget -- --ignored    # the preview's budget
+```
+
+By hand, a card from end to end (the preview stands in for the photo of a
+burned card):
+
+```
+emberline-cli sim card ramp -o card --note "WOOD 60% 150 MM/S"
+emberline-cli sim preview card/ramp-dots-125.png -o burned.png --material wood
+emberline-cli sim read burned.png --ticket card/ramp-dots-125.json -o reading.json
+emberline-cli sim logbook record --logbook logbook --material wood --power 60 --speed 150 --reading reading.json --photo burned.png
+emberline-cli job example -o job.json
+emberline-cli sim logbook apply job.json --logbook logbook -o started.json
 ```
 
 #### Testing checklist
@@ -949,6 +1006,20 @@ cargo test --release -p ember-sim --test budget -- --ignored    # the preview's 
 | Two outputs are compared over the same area at the same scale | `two_outputs_are_compared_over_the_same_area_at_the_same_scale` |
 | A preview is redrawn as it sits on the object, through any warp | `a_preview_is_redrawn_as_it_sits_on_the_object`, `a_warp_that_points_nowhere_leaves_the_object_bare` |
 | A 45-megapixel raster previews at screen size within 4 s at the matched interval, 15 s at the finest, 20 s in power | `crates/ember-sim/tests/budget.rs` (release build) |
+| Every glyph of the cards' lettering is drawn as written and stays in its box; its outline is the ink of a round pen, with holes the other way and nothing overlapping, and fills validly | `lettering::tests` |
+| The ordered screen puts on exactly the share asked for, its dots apart | `screen::tests` |
+| The grey ramp holds exactly what its ticket says, is marked at its corners, is the same every time, and refuses by field what cannot be made | `card::ramp::tests` |
+| The dither card's target is one panel on the grid with bars down to single lines; panels are set side by side with their names, and panels that cannot share a card are refused | `card::dither::tests`; through the photo pipeline, `the_dither_card_dithers_through_the_photo_pipeline` (command line) |
+| The interval card has a strip per interval, all one size, offered intervals either side of the spot | `card::intervals::tests` |
+| The legibility card is valid artwork, its bars and slots the widths they are labelled, its scored form open lines | `card::legibility::tests` |
+| A photo of a burned ramp gives back the material's curve: cropped, at an angle in uneven light, upside down; what cannot be read is refused and what is doubtful is said | `readback::tests` |
+| Patches counted by eye make a curve, for the card's own patches | `two_patches_counted_by_eye_make_a_curve`, `a_reading_by_eye_belongs_to_the_card` |
+| A logbook entry is filed under what it is the entry of, is a document of stable shape, lists every problem, and starts a job's layer with proven settings | `logbook::tests` |
+| From the command line, a ramp written, previewed and read back gives no dot gain at the matched interval and clear dot gain at a finer one, also from a photo with the card in it | `a_burned_ramp_read_back_yields_the_tone_curve_the_preview_predicts` (`crates/emberline-cli/tests/sim.rs`) |
+| From the command line, light and dark burns are drawn the right way round, for a raster and an SVG; a part is shown close in | `the_preview_draws_light_and_dark_burns_the_right_way_round` |
+| A tone curve is used only for its own interval, from a reading, a job or the logbook | `the_preview_is_held_to_a_measured_tone_curve_for_its_own_interval`, `the_logbook_records_shows_and_starts_a_job` |
+| Two rasters are compared side by side; a preview is redrawn on a tumbler, and a file for another design is refused | `two_rasters_are_compared_side_by_side`, `a_preview_is_redrawn_as_it_sits_on_a_tumbler` |
+| Every card is written from the command line; the logbook records, shows and starts a job, and refuses what it cannot record; no input is written over | the rest of `crates/emberline-cli/tests/sim.rs` |
 
 ### Workstream 6 — app UI (`ws-app`, `app`)
 
