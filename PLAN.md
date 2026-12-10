@@ -349,7 +349,65 @@ budget (`crates/ember-import/tests/budget.rs` shows how);
 the output; `io::write_burn` for the PNG and `io::write_picture` for
 previews; `libm` for halftone angles.
 
-- Not started.
+Each item is committed and pushed when it is done.
+
+- [x] **The picture in linear light** (`source`): crossed through
+      `Picture::luminance`; its alpha channel, and a mask laid over it by
+      hand, become its coverage.
+- [x] **The frame** (`frame`): turn, crop and fit, as a description of where
+      each point of the design page falls in the picture.
+- [x] **The one resample** (`resample`): to the machine grid of an offered
+      interval, through any `Warp`. Exact as the brief asks; see the
+      checklist below.
+- [x] **Tone** (`tone`): exposure, local contrast, contrast and sharpening,
+      in linear light on the machine grid, sized in millimetres on the
+      piece.
+- [x] **Burn** (`burn`): inversion from the material's burn result with the
+      owner's override, the material's tone curve, and a curve from a single
+      dot-gain figure.
+- [x] **Every dither method** (`dither`): Floyd-Steinberg,
+      Jarvis-Judice-Ninke, Stucki, Atkinson, Sierra, Bayer, a blue-noise
+      mask, line and dot halftone, and a plain threshold; with the property
+      tests of brief section 7.
+- [ ] One call for the whole pipeline, with its settings as a document, and
+      grayscale output.
+- [ ] `emberline-cli photo`.
+- [ ] The performance budget.
+- [ ] The crate's README, and what is left for later phases.
+
+#### How to test it
+
+```
+cargo test -p ember-photo
+```
+
+#### Testing checklist
+
+| Feature | Proved by |
+|---|---|
+| The raster is `interval.grid_size(warp.output_size())` pixels at the interval's pitch; only an offered interval makes one | `resample::tests::the_raster_is_the_machine_grid_of_the_output_page`, `only_an_offered_interval_makes_a_machine_grid` |
+| A picture already on the grid passes through bit for bit, 16-bit extremes included | `resample::tests::a_picture_already_on_the_grid_passes_through_untouched`, `the_faintest_value_beside_the_brightest_passes_through_untouched` |
+| A flat tone stays exactly that tone at any size, turn or warp; a ramp stays a ramp | `resample::tests::a_flat_tone_stays_that_tone_exactly`, `a_ramp_stays_a_ramp_when_enlarged_or_reduced_by_a_whole_number` |
+| An edge lands where the page says, to a twentieth of a pixel, with or without a crop | `resample::tests::an_edge_lands_where_the_page_says_to_a_fraction_of_a_pixel` |
+| Reducing averages fine detail and does not turn it into false patterns; the light of a picture survives any change of size | `resample::tests::fine_detail_is_averaged_when_reduced_not_skipped`, `the_light_of_a_picture_survives_any_change_of_size` |
+| Each row is drawn as wide as the warp says and averaged by as much; a warp that runs wild leaves blanks and breaks nothing | `resample::tests::each_row_is_drawn_as_wide_as_the_warp_says`, `a_row_that_is_drawn_narrower_is_averaged_over_more_of_the_picture`, `a_warp_that_runs_wild_leaves_blanks_and_breaks_nothing` |
+| A warp that changes nothing gives what the identity gives, bit for bit | `resample::tests::a_warp_that_changes_nothing_gives_what_the_identity_gives` |
+| Quarter turns and whole-pixel crops move pixels and change none | `resample::tests::a_quarter_turn_moves_pixels_and_changes_none`, `a_crop_on_whole_pixels_is_those_pixels`; `frame::tests` |
+| A clear pixel adds nothing to its neighbours; a cut-out keeps its tone to its edge | `resample::tests::a_clear_pixel_adds_nothing_to_its_neighbours`, `a_cut_out_keeps_its_tone_to_the_edge`; `source::tests` |
+| Every stage gives the same result on any number of threads | `the_result_is_the_same_on_any_number_of_threads` and its like in `resample`, `tone`, `burn`, `blur`, `dither` |
+| A stop of exposure doubles the light; contrast turns about middle grey and keeps black and white | `tone::tests::a_stop_of_exposure_doubles_the_light`, `contrast_turns_about_middle_grey_and_keeps_black_and_white` |
+| Sharpening is sized on the piece, not in pixels | `tone::tests::sharpening_is_sized_on_the_piece_not_in_pixels`, `sharpening_steepens_an_edge_and_keeps_the_light` |
+| Local contrast does the same in shadow and in light; a cut-out is adjusted against itself alone | `tone::tests::local_contrast_does_the_same_in_shadow_and_in_light`, `a_cut_out_is_adjusted_against_itself_alone` |
+| Dark parts are burned on a dark-burning material and bright parts on a light-burning one; the owner can overrule it; what is not covered is never burned | `burn::tests` |
+| The tone curve asks for the burn that gives the mark; a curve from a dot gain has that dot gain | `burn::tests::the_tone_curve_asks_for_the_burn_that_gives_the_mark`, `a_curve_from_a_dot_gain_has_that_dot_gain` |
+| **Dither: mean tone kept per region**, on flat patches, a step wedge and a photograph, for every method | `dither::tests::mean_tone_is_kept_in_every_patch`, `mean_tone_is_kept_in_every_step_of_a_wedge`, `mean_tone_is_kept_over_a_photograph` |
+| Atkinson's tone, which by design is kept only in the middle, is what was measured | `dither::tests::atkinson_deepens_contrast_and_keeps_the_middle` |
+| **Dither: strictly on or off**: no burn is never burned and full burn always is | `dither::tests::no_burn_is_never_burned_and_full_burn_always_is`, `values_that_are_not_tones_do_no_harm` |
+| **Dither: the same for a given seed**, and a seed changes only the methods that use one | `dither::tests::the_same_seed_gives_the_same_dots` |
+| **Dither: blue noise has no directional artifacts beyond the limit** (-9 dB of anisotropy; it measures -12, Bayer +9, a line screen +14) | `dither::tests::blue_noise_has_no_directional_artifacts_beyond_the_limit`, `the_measure_of_direction_tells_a_pattern_with_one_from_one_without` |
+| Blue noise keeps its dots apart and its power out of slow changes | `dither::blue_noise::tests`, `dither::tests::blue_noise_keeps_its_power_out_of_the_slow_changes` |
+| Error diffusion begins at the first row, and at once below a blank part; no dot strays into a blank part | `dither::diffusion::tests` |
+| A halftone screen keeps tone, is measured on the piece, and is refused where the grid cannot draw it | `dither::halftone::tests`, `dither::tests::a_screen_is_as_fine_on_the_piece_at_any_line_interval` |
 
 ### Workstream 3 — geometry (`ws-geom`, `ember-geom`)
 

@@ -106,10 +106,11 @@ pub struct Frame {
     pub fit: Fit,
 }
 
-/// The sine and cosine of a clockwise turn of `degrees`. A whole number of
-/// quarter turns gives exactly 0, 1 and -1, so that a picture turned on its
-/// side is still read pixel for pixel.
-fn sin_cos(degrees: f64) -> (f64, f64) {
+/// The sine and cosine of an angle in degrees. A whole number of quarter
+/// turns gives exactly 0, 1 and -1, so that a picture turned on its side is
+/// still read pixel for pixel, and a screen laid along the scan lines lies
+/// exactly along them.
+pub(crate) fn sin_cos(degrees: f64) -> (f64, f64) {
     let wrapped = degrees.rem_euclid(360.0);
     if wrapped == 0.0 {
         (0.0, 1.0)

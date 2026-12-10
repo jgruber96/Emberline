@@ -1,6 +1,7 @@
 #![doc = include_str!("../README.md")]
 
 pub mod burn;
+pub mod dither;
 pub mod frame;
 pub mod resample;
 pub mod source;
@@ -12,6 +13,7 @@ mod testing;
 mod threads;
 
 pub use burn::Inversion;
+pub use dither::{Dither, Method};
 pub use frame::{Crop, Fit, Frame};
 pub use resample::Sampled;
 pub use source::{Source, mask_of};
