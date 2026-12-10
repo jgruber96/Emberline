@@ -377,7 +377,7 @@ Each item is committed and pushed when it is done.
 - [x] **The performance budget** (`tests/budget.rs`): a 45-megapixel photo
       to a 45-megapixel raster within 15 s (45 s with every adjustment on),
       any dither alone within 10 s, and 9.5 bytes of memory a pixel.
-- [ ] The crate's README, and what is left for later phases.
+- [x] **The crate's README**, and what is left for later phases, below.
 
 #### How to test it
 
@@ -432,6 +432,59 @@ cargo run -p emberline-cli -- photo settings
 | Settings can be kept in a document, and an option overrides it; a preview is the adjusted picture at screen size | `tests/photo.rs`, `settings_can_be_kept_in_a_document`, `a_preview_is_the_adjusted_picture_at_screen_size` |
 | What cannot be done is said plainly and nothing is written; the result is never written over the photo or the mask | `tests/photo.rs`, `what_cannot_be_done_is_said_plainly_and_nothing_is_written` |
 | A 45-megapixel photo becomes dots within 15 s, or 45 s with every adjustment on; any dither alone within 10 s; memory within 9.5 bytes a pixel of the raster (measured: 0.5 s, 0.8 s, 0.5 s and 8.0 on the development PC) | `ember-photo` `tests/budget.rs`: `perf_a_45_megapixel_photo_is_dithered_within_its_budget` (release build), and the memory rule at a small size in every run |
+
+#### What is left, and for when
+
+Everything deliberately unfinished in this workstream. Nothing else is.
+
+| What | Where | For |
+|---|---|---|
+| A photo for an object that is not flat cannot be made from the command line: `photo convert --job` exits 3 for a cylinder or a tapered tumbler. The pipeline takes any `Warp` and is tested with one; the warp for a tumbler is `ember-geom`'s | `crates/emberline-cli/src/commands/photo.rs`, `tests/photo.rs` | Phase 2, which joins the two |
+| No progress is reported and nothing can be cancelled part of the way | `ember_photo::process` | Phase 2, when the app runs it off the interface's thread; a 45-megapixel job takes under a second here |
+| Automatic subject detection | not built; a subject is isolated by a mask or by the picture's own alpha | Phase 4, as the brief has it |
+| How xTool Studio engraves a greyscale PNG that must not be dithered again is not known (`docs/xtool-facts.md`, "Open") | `burn::power` makes the raster; nothing here depends on the answer | Phase 3, with a greyscale card |
+| The defaults are reasoned, not proven on the laser: Jarvis-Judice-Ninke as the dither, a sharpening radius of 0.1 mm, a 3 mm radius for local contrast, 20 per cm at 45 degrees for a halftone | `Dither::default`, `tone::SHARPEN_RADIUS_MM`, `tone::LOCAL_CONTRAST_RADIUS_MM` | Phase 3, from the dither-method card and real jobs |
+| Colour becomes grey by luminance alone; there is no mixing of channels | `Source::new` | only if real jobs ask for it |
+
+This branch also makes three lines outside this section out of date, which
+it leaves for whoever merges, since a workstream keeps to its own section:
+in "Stubs and placeholders", the rows "`photo` subcommand exits 3" and "One
+performance budget so far, the reader's", and in "Five empty engine crates"
+the mention of `ember-photo`; and in `crates/emberline-cli/README.md`, the
+row that calls `photo` a stub.
+
+#### For the owner
+
+Choices made here that are yours to overrule. None blocks anything.
+
+1. **A photo is reproduced in linear light, as decision 6 says.** A mid-grey
+   of 128 in a file is a fifth of the light of white, so on wood, with no
+   tone curve, it asks for about four fifths of full burn. That is the right
+   tone on a material that answers evenly; a real one is brought to it by
+   its tone curve from the grey-ramp card, and until a card has been read,
+   by `--exposure` or `--dot-gain`.
+2. **The resample weighs the picture by the Catmull-Rom cubic kernel**,
+   stretched to each pixel's footprint. A plain average over the footprint
+   was tried first; it is exact in more ways on paper, and it let a fifth of
+   a fine stripe pattern through as false stripes. The kernel dips a little
+   below zero, so beside a hard edge a pixel can come out a few hundredths
+   beyond the tones either side of it.
+3. **Sizes are millimetres on the piece**, not pixels: sharpening and local
+   contrast radii, and the fineness of a halftone screen. The same settings
+   then look the same at any line interval.
+4. **Error diffusion is walked back and forth and started 32 rows above
+   every top edge**, so dots do not begin after a bare strip. This is why
+   error diffusion takes a seed: it sets the start.
+5. **A tenth method, a plain threshold**, is there beside the nine the brief
+   lists, for art that is already black and white: with it, a picture that
+   is already dots on the grid comes out dot for dot.
+6. **Atkinson is left as it is.** It passes on three quarters of the error
+   by design, so a 20% tone comes out at 13% and anything under 10% as
+   nothing. The tests pin that; they do not hide it.
+7. **The pipeline uses every thread the machine has**, up to 32. The result
+   is the same on one.
+8. **Two dependencies were added to the crate**, both already approved
+   (decision 15): `libm` and `serde`, and `serde_json` for its tests.
 
 ### Workstream 3 — geometry (`ws-geom`, `ember-geom`)
 
