@@ -4,9 +4,8 @@ What is done, what is next, and how to test it. Keep this current (brief
 section 9). The specification is [`docs/brief.md`](docs/brief.md); the rules
 are in [`CLAUDE.md`](CLAUDE.md).
 
-**Status:** Phase 0 and Phase 0.5 are built. Phase 0.5 awaits the owner's
-review of what it changed in the shared types (`docs/shared-types.md`, "What
-Phase 0.5 changed"). Phase 1 must not start until it is merged.
+**Status:** Phases 0, 0.5 and 1 are built and merged. Phase 2, integration,
+is on the branch `phase-2`; its section is at the end of this file.
 
 ---
 
@@ -88,7 +87,7 @@ npm run tauri dev      # to look at it
 | The committed fixtures are what the generator makes, on both systems | `ember-fixtures` `tests/committed.rs` |
 | The command line's help, options and exit statuses | `emberline-cli` `tests/cli.rs` |
 | `profile`, `materials` and `job` work end to end | `emberline-cli` `tests/profile.rs`, `materials.rs`, `job.rs` |
-| Each engine subcommand that is not built yet is a stub that exits 3 | `emberline-cli` `tests/photo.rs`, `geom.rs`, `text.rs`, `sim.rs` |
+| Each engine subcommand that was not built yet was a stub that exited 3 | replaced in Phase 1 by the real subcommands and their tests |
 | The theme is dark and light only, with Aurora's values | `app/tests/tokens.test.ts`, `theme.test.ts` |
 | No colour is written out in a stylesheet, the icon or a string of the interface's code, other than in the theme file; the system's colours only in high-contrast mode | `app/tests/tokens.test.ts`, "colours outside the theme file" |
 | The shell renders, and shows the engine's version | `app/tests/app.test.tsx` |
@@ -259,26 +258,23 @@ else is.
 
 | What | Where | Replaced by |
 |---|---|---|
-| `photo` subcommand exits 3 | `crates/emberline-cli/src/commands/photo.rs`, `tests/photo.rs` | workstream 2 |
-| `geom` subcommand exits 3 | `.../commands/geom.rs`, `tests/geom.rs` | workstream 3 |
-| The logbook cannot be listed: `io.rs` has no way to list a folder | `emberline-cli sim logbook` finds an entry by name only | Phase 2, when the app needs the list |
 | Overlapping outlines are not welded | `ember-text` (workstream 4, "Not done") | the owner's trial in Studio says whether it is needed |
-| No job sheet, and no export of a whole job in one step | `ember-export`; `emberline-cli export` checks files and writes calibration files only | Phase 2 |
 | The app icon is a placeholder | `app/src/assets/icon.svg`, `app/src-tauri/icons/` | the owner's choice |
-| The app shows the do-not-laser warning and the colour-profile note from the stand-in engine's answers, not yet the engine's | `app/src/mock` | Phase 2 (wiring) |
-| One performance budget so far, the reader's | `crates/ember-import/tests/budget.rs` | workstream 2 adds the dither's |
-| No golden files yet | `testdata/golden/` does not exist | Phase 1 and 2 |
 | No JSON migration yet | `ember_core::json::from_json` refuses older versions | the first format change |
 | Colour profiles are reported, not converted | `ember-import` (decision 18) | only if real jobs come out wrong for it |
 | Not all damage to a JPEG is told: flipped bits often still decode, and a file cut short and given an end marker reads as whole with its lower part blank | `ember-import` (decision 18); the format has no checksums | the preview, where the picture is seen; a check inside the decoder if it ever proves needed |
 | Artwork between 0.9 and 1 thousandth of a millimetre outside its page is valid and can still be refused by the SVG writer, once rounded | `ember_export::svg::write` | nothing planned: such artwork is already off its page |
-| Pictures are always read at full size | `ember-import` has no reduced-size read for a quick preview | Phase 2, when the app is wired to the engine |
+| Pictures are always read at full size | `ember-import` has no reduced-size read; the app keeps the picture open and draws each preview to order from it (`ember_job::render`) | a reduced read, if opening the owner's largest photos proves slow |
+| The fonts installed on the computer are not offered; only those bundled with the engine are | `fonts_list` in `app/src-tauri/src/job.rs`; `ember-text` reads a font file it is handed | a dependency-free search of the system's font folders, when the owner wants it |
+| A photo of a burned grey ramp must be cropped to the card's outer corners before it is read back | `calibration_read_photo`; `ember_sim::calibration::read_ramp` is given no corners | finding the card's corners in a photo, as `ember-trace` finds a page's |
+| A picture dropped on the window is not opened | the interface does not listen for it (`docs/app-commands.md`) | the interface, when the owner wants it; `source_open` already takes a path |
 | Only PNG and JPEG are read; HEIC and the rest are refused by name | `ember-import` | the owner's decision ("For the owner", 4) |
 | Line intervals are limited to whole lines per cm from 10 to 300 | `LineInterval::OFFERED_LINES_PER_CM` (decision 20) | the owner's trial in Studio |
 | What xTool's documentation leaves open about Studio's import is assumed, not known | `docs/xtool-facts.md`, "Open" | the owner's trial with the calibration files, or Phase 3 |
-| The app's CI rule names `ember-core` only | `.github/scripts/changed-areas.sh`, the `APP=` line | Phase 2 widens it when the app is wired to the engine; a test fails until it does |
 | The app's network behaviour is measured on Windows only | no smoke test on macOS or Linux | the macOS build (Phase 4) |
-| A web view whose own process has ended is not started again; the window stays empty | nothing handles it (decision 17) | Phase 2, with the installer |
+| A web view whose own process has ended is not started again; the window stays empty | nothing handles it (decisions 17 and 26) | listening for WebView2's `ProcessFailed`, once the owner allows `webview2-com` as a direct dependency of the shell |
+| The installer is not signed, so SmartScreen warns on its first run | `npm run installer` (decision 26) | a code-signing certificate, the owner's to obtain |
+| The installer's refusal when the WebView2 runtime is missing has not been seen | `app/src-tauri/windows/hooks.nsh` | a run on a PC without the runtime, if one turns up |
 
 ---
 
@@ -603,46 +599,14 @@ Everything deliberately unfinished in this workstream. Nothing else is.
 | The defaults are reasoned, not proven on the laser: Jarvis-Judice-Ninke as the dither, a sharpening radius of 0.1 mm, a 3 mm radius for local contrast, 20 per cm at 45 degrees for a halftone | `Dither::default`, `tone::SHARPEN_RADIUS_MM`, `tone::LOCAL_CONTRAST_RADIUS_MM` | Phase 3, from the dither-method card and real jobs |
 | Colour becomes grey by luminance alone; there is no mixing of channels | `Source::new` | only if real jobs ask for it |
 
-This branch also makes three lines outside this section out of date, which
-it leaves for whoever merges, since a workstream keeps to its own section:
-in "Stubs and placeholders", the rows "`photo` subcommand exits 3" and "One
-performance budget so far, the reader's", and in "Five empty engine crates"
-the mention of `ember-photo`; and in `crates/emberline-cli/README.md`, the
-row that calls `photo` a stub.
+#### Choices made here, accepted
 
-#### For the owner
-
-Choices made here that are yours to overrule. None blocks anything.
-
-1. **A photo is reproduced in linear light, as decision 6 says.** A mid-grey
-   of 128 in a file is a fifth of the light of white, so on wood, with no
-   tone curve, it asks for about four fifths of full burn. That is the right
-   tone on a material that answers evenly; a real one is brought to it by
-   its tone curve from the grey-ramp card, and until a card has been read,
-   by `--exposure` or `--dot-gain`.
-2. **The resample weighs the picture by the Catmull-Rom cubic kernel**,
-   stretched to each pixel's footprint. A plain average over the footprint
-   was tried first; it is exact in more ways on paper, and reducing 2.6 to 1
-   it let nearly a third of a pattern of one-pixel stripes through as false
-   stripes, where this kernel lets through a hundredth. The kernel dips a little
-   below zero, so beside a hard edge a pixel can come out a few hundredths
-   beyond the tones either side of it.
-3. **Sizes are millimetres on the piece**, not pixels: sharpening and local
-   contrast radii, and the fineness of a halftone screen. The same settings
-   then look the same at any line interval.
-4. **Error diffusion is walked back and forth and started 32 rows above
-   every top edge**, so dots do not begin after a bare strip. This is why
-   error diffusion takes a seed: it sets the start.
-5. **A tenth method, a plain threshold**, is there beside the nine the brief
-   lists, for art that is already black and white: with it, a picture that
-   is already dots on the grid comes out dot for dot.
-6. **Atkinson is left as it is.** It passes on three quarters of the error
-   by design, so a 20% tone comes out at 13% and anything under 10% as
-   nothing. The tests pin that; they do not hide it.
-7. **The pipeline uses every thread the machine has**, up to 32. The result
-   is the same on one.
-8. **Two dependencies were added to the crate**, both already approved
-   (decision 15): `libm` and `serde`, and `serde_json` for its tests.
+The owner accepted every choice this workstream put up for review (the
+Phase 2 prompt): a photo reproduced in linear light, the Catmull-Rom
+resample, sizes in millimetres on the piece, error diffusion walked back
+and forth from 32 rows above every top edge, the plain threshold as a tenth
+method, Atkinson as it is, and every thread the machine has. Decision 24 in
+`docs/decisions.md` records them; nothing of this workstream is open.
 
 ### Workstream 3 — geometry (`ws-geom`, `ember-geom`)
 
@@ -728,8 +692,7 @@ cargo run -p emberline-cli -- geom warp out/cal/square-100mm.svg -o out/on-tumbl
 #### Not built, and assumed
 
 Everything of this workstream that is deliberately unfinished or rests on an
-assumption. The two `geom` rows of "Stubs and placeholders" above no longer
-hold: the subcommand and the crate are built.
+assumption.
 
 | What | Where | Until |
 |---|---|---|
@@ -739,8 +702,7 @@ hold: the subcommand and the crate are built.
 | The riser's levels, the table of level by diameter and the depth of focus are xTool's published figures; the chuck's axis height (71.4 mm) is derived from them | `fit::Levels::xtool_s1_riser`, `fit::XTOOL_RA2_PRO_CHUCK_AXIS_MM`, `rotary::published_depth_of_focus` | the owner's measurements, given as inputs |
 | The rollers' diameter and spacing are not known; tilt on rollers is reported as its least possible value, and the fit check goes by xTool's table of diameters | `rotary`, `fit` | measured and given as inputs |
 | A design is placed with its rows on circles round the tumbler; laying it on as a sticker is not offered | `docs/geometry.md`, section 5 | only if asked for |
-| `geom` takes the object from options, not from a job file | `commands/geom.rs` | Phase 2, where a job is exported in one step |
-| No golden files for this crate | `testdata/golden/ember-geom/` does not exist | Phase 2's end-to-end jobs |
+| `geom` takes the object from options, not from a job file | `commands/geom.rs` | nothing more: `job export` takes it from the draft (Phase 2) |
 
 #### For the owner
 
@@ -770,10 +732,6 @@ hold: the subcommand and the crate are built.
   (`emberline.rotary-setup`), which `geom rotary --save-setup` writes.
 - **The job sheet** should print `report.reference` (the diameter to type
   into Studio) and which end the top of the design points to.
-- **`commands/mod.rs`**: once all five stubs are replaced, `not_implemented`
-  is used only by its own test, and the lint will say so.
-- **`crates/emberline-cli/README.md`** still lists `geom` as a stub; it is
-  outside what a workstream may touch.
 
 ### Workstream 4 — text (`ws-text`, `ember-text`)
 
@@ -951,10 +909,7 @@ all three from the command line).
 
 #### Not done
 
-- The logbook cannot be listed. `sim logbook show` and `apply` find an
-  entry by its name, which needs no listing; a list of every entry needs a
-  way to list a folder, which `io.rs` (shared) does not have. The app will
-  want one in Phase 2.
+- ~~The logbook cannot be listed.~~ Done in Phase 2: `sim logbook list`.
 - `sim logbook record` takes no date unless `--date` is given; the app is
   to supply the day.
 - A photo of the burned card is measured as the camera made it: a phone
@@ -1107,20 +1062,21 @@ engine; the stubs it leaves are listed below.
 
 How to test what is committed: `npm run build` and `npm test` in `app/`,
 `cargo test -p emberline-app`, and `npm run smoke` on Windows. To walk the
-screens, `npm run tauri dev` (or `npm run dev` for the interface alone in a
-browser): the stand-in answers with sample files, and opens a dialog of its
-own where the system's would be.
+screens, `npm run tauri dev`. (Until Phase 2 the stand-in answered with
+sample files; Phase 2 moved it to `app/tests/double`, where it answers the
+interface's tests only. The rows below that named its tests now name what
+proves the same of the engine.)
 
 | Feature | Proved by |
 |---|---|
-| Every command the interface calls is answered by the stand-in or by the Rust side, and is described in the document | `app/tests/engine.test.ts`, `commands.test.ts` |
-| The stand-in is reached from `engine.ts` alone | `engine.test.ts`, "the stand-in" |
+| Every command the interface calls is answered by the Rust side, and is described in the document | `app/tests/engine.test.ts`, `commands.test.ts`; `every_documented_command_is_answered` in `app/src-tauri/src/lib.rs` |
+| Nothing of the test double is in the shipped interface | `engine.test.ts`, "the shipped interface" |
 | A command that takes a while is given a task and a progress channel, and is told to stop when called off | `engine.test.ts`, "a command the Rust side answers" |
-| Line intervals are offered as whole lines per cm from 10 to 300, and any other is refused with the nearest | `stand-in.test.ts`, "what can be chosen", "a job in the making" |
-| The do-not-laser check answers as the engine does; a match warns and stops nothing | `stand-in.test.ts`, "the do-not-laser list", "a job in the making" |
-| A picture that is not sRGB is noted when opened and in the job | `stand-in.test.ts`, "opening a picture", "a job in the making" |
-| The stand-in's data is `ember-core`'s own | `app/src-tauri/src/lib.rs`, the four `the_stand_ins_*` tests |
-| The window goes where the sidebar says, opens on the checklist the first time, says it shows sample data, and says why it could not start | `app/tests/app.test.tsx`, "the window" |
+| Line intervals are offered as whole lines per cm from 10 to 300, and any other is refused with the nearest | `the_choices_are_the_engines` in `app/src-tauri/src/reference.rs`; `LineInterval`'s tests in `ember-core` |
+| The do-not-laser check answers as the engine does; a match warns and stops nothing | `a_name_on_the_list_warns` in `reference.rs`; `ember_core::safety`'s tests |
+| A picture that is not sRGB is noted when opened and in the job | `ember-import`'s and `ember-job`'s tests; shown by `job.test.tsx`, "the source" |
+| The test double's lists, profile, materials and do-not-laser list are the engine's own | `the_doubles_data_is_the_engines` in `app/src-tauri/src/lib.rs` |
+| The window goes where the sidebar says, opens on the checklist the first time, says what it could not read of what it keeps, and says why it could not start | `app/tests/app.test.tsx`, "the window" |
 | The theme is in Settings, offers System, Light and Dark, and tells the native window | `app.test.tsx`, "the theme, in Settings" |
 | Every figure of the machine profile can be edited; the engine's problem shows beside its field and stops the save; going back to the built-in profile is asked first | `app.test.tsx`, "the machine profile, in Settings" |
 | What is measured for the fit check is kept as it is typed; no focus limit is assumed; a refused value stays on screen with the engine's reason | `app.test.tsx`, "keeps what was measured as it is typed" |
@@ -1145,12 +1101,8 @@ own where the system's would be.
 | In the real app, a photo job goes from Adjust to Export: the picture drawn to order loads under the content security policy, two dither methods show side by side, and the export plan is listed | `launch.mjs`, "A job" |
 | In the real app, a calibration card is drawn for the material chosen, and the logbook opens an entry to write | `launch.mjs`, "The workshop" |
 
-Stubs, all to be replaced in Phase 2 unless said otherwise:
-
-| What | Where |
-|---|---|
-| Every command but `app_info` is answered by the stand-in, with sample pictures, simple geometry and no files written | `app/src/mock` |
-| The system's file dialogs are not opened; Phase 2 must first decide what opens them (a dependency and a permission) | `docs/app-commands.md`, "For Phase 2"; `app/src/mock/SampleDialog.tsx` stands in for them |
+The two stubs this workstream left (every command answered by the stand-in,
+and no system file dialog) were replaced in Phase 2.
 
 ---
 
@@ -1162,15 +1114,135 @@ every mocked command with the real engine, add end-to-end golden jobs (one
 per source type for each of the five material families version 1 requires),
 produce a Windows installer, and write `docs/first-burn.md`.
 
+Work is on the branch `phase-2`, one commit and push per item.
+
+### Built
+
+- [x] **The owner's acceptance of workstream 2's choices** is decision 24;
+      the stale rows of "Stubs and placeholders" and of the command line's
+      README are cleared.
+- [x] **The logbook is listed**: `io::list_folder` lists the files of one
+      kind in a folder, `LogbookEntry::check_file_name` holds an entry to
+      the file it is in, and `emberline-cli sim logbook list --logbook
+      FOLDER` lists every entry. An entry that cannot be read is named and
+      left out; the rest are listed all the same.
+- [x] **`ember-export` is finished (brief 4.7)**: the job sheet is a PDF
+      written in-house (`sheet::write`, read back by `sheet::inspect`),
+      with the thumbnail, size, placement, object and rotary facts, every
+      warning, the settings to enter with where each came from (proven,
+      untested, typed in, not known), the steps in Studio and the files.
+- [x] **A whole job in one step: `ember-job`** (decision 25). The draft
+      (`emberline.draft`, the interface's `JobDraft`), its check
+      (`JobReport`, every rule of the stand-in, from the engine), the
+      artwork from each crate, the four preview stages, the trace's
+      inspection, and the export: the artwork at full size redrawn for the
+      object, the job sheet and the steps for Studio. From the command
+      line: `job new`, `job report`, `job preview`, `job export`;
+      `export check` reads a job sheet back; `io.rs` has
+      `write_sheet`, `read_sheet` and `read_made`.
+- [x] **Golden jobs**: twenty, one for each kind of source on each of the
+      five families, under `testdata/golden/ember-job/`, written by
+      `cargo golden` and held by `crates/ember-job/tests/golden.rs`
+      (`testdata/README.md`).
+
+#### How to test it
+
+```
+cargo test -p ember-job
+cargo golden --check
+emberline-cli job report testdata/golden/ember-job/powder-coat/photo/draft.json
+emberline-cli job export testdata/golden/ember-job/wood/clip-art/draft.json -o out
+emberline-cli export check "out/wood clip-art - job sheet.pdf"
+```
+
+Open the sheet: one page, the thumbnail at the top right, the settings
+table with every value "not known" (there is no logbook), and the steps.
+
+- [x] **The app runs on the engine.** Every command in
+      `docs/app-commands.md` is written in `app/src-tauri`
+      (`reference`, `job`, `calibration`, `logbook`, `tasks`), each
+      calling the engine crates, a job through `ember-job` as on the
+      command line. What the app keeps is in its data folder as documents
+      (the profile, the preferences, the owner's materials); the logbook is
+      the folder the owner chooses, in the command line's format, listed
+      afresh each time. Long commands run off the main thread, report
+      progress and stop when called off. The system's file dialogs come
+      from Tauri's dialog plugin, opened from the Rust side, with no
+      permission given to the page (decisions 15 and 17). The stand-in is
+      gone from the app: it is `app/tests/double`, answering the
+      interface's tests through Tauri's `mockIPC`, its lists and data held
+      to the engine's by a test. The CI rule for the app names every crate
+      it is built from.
+
+- [x] **A Windows installer** (decision 26): `npm run installer` in
+      `app/` makes `Emberline_<version>_x64-setup.exe`, NSIS, for the
+      user who runs it, with no administrator rights. It reaches nothing
+      on the network: it checks for the WebView2 runtime as Microsoft
+      documents and stops if it is missing, instead of downloading it.
+      The third-party notices (`npm run notices`, checked in CI) install
+      beside the app.
+- [x] **`docs/first-burn.md`**: the steps for Phase 3 on the real laser,
+      from the 100 mm square calibration import through the material test,
+      the cards and their reading back, to one real job for each family
+      and the rotary's first engraving; each with the app's way and the
+      command line's, and where to write down what is found. Every command
+      it quotes was run as written. Writing it found two slips, now fixed:
+      the command line's import instructions had lost "If it is not so"
+      before what to do when the SVG's size is wrong, and the ramp read
+      back in the app offered to save a curve without the power and speed
+      it was burned at, which the engine refuses; it now asks for them,
+      and the logbook's editor no longer calls them "Not set".
+
+#### How to test the app on the engine
+
+```
+cargo test -p emberline-app
+cd app && npm test && npm run smoke
+npm run tauri dev
+```
+
+In the app: start a photo job from any PNG or JPEG, choose Wood, go through
+Adjust and Preview to Export, and write the files to a folder: a PNG and a
+job sheet appear. In the workshop, write the grey ramp card, read it back by
+eye, and keep the curve: the logbook lists it, and the folder chosen in
+Settings holds its file.
+
+### Testing checklist
+
+| What | Where |
+|---|---|
+| A folder is listed by kind, in the order of its names, without folders or files beginning with a full stop | `io::tests::a_folder_is_listed_by_kind_in_the_order_of_its_names` |
+| An entry read back must be valid and in the file named for it | `logbook::tests::an_entry_read_back_must_be_in_the_file_named_for_it` |
+| The logbook is listed from the command line, as text and JSON; an unreadable entry is named and left out; an empty folder says so | `the_logbook_records_shows_and_starts_a_job` in `crates/emberline-cli/tests/sim.rs` |
+| The job sheet says what to set and where each value came from; the same sheet is the same bytes; a thumbnail is embedded and a long sheet runs onto more pages; characters the fonts lack become `?`; what is not a sheet is refused | `sheet::tests` in `ember-export` |
+| A photo crop survives a quarter turn; the brush keeps and drops; text is the width asked for in every layout; a batch sets every name in one slot; each thin place is found on its own | `art::tests` in `ember-job` |
+| Previews are sampled with clear beyond the page and averaged when reduced; a view too large or empty is refused | `render::tests` in `ember-job` |
+| A photo, clip art, a drawing and text go from a draft to their files, flat and on a tumbler; a draft that is not ready is reported and not exported | `crates/ember-job/tests/whole.rs` |
+| The twenty golden jobs come out as kept | `crates/ember-job/tests/golden.rs`; `cargo golden --check` |
+| `job new`, `report`, `preview` and `export` from the command line; `export check` reads the sheet back | `a_draft_is_started_reported_previewed_and_exported`, `a_draft_that_is_not_ready_is_reported_and_not_exported` in `crates/emberline-cli/tests/job.rs` |
+| The calibration cards and the import check's files come from `ember_job::calibration`, for the app and `export calibration` alike | `calibration::tests` in `ember-job`; `export`'s tests in the command line |
+| Every command the interface calls is answered by the engine, and is in `docs/app-commands.md` | `every_documented_command_is_answered` in `app/src-tauri/src/lib.rs`; `app/tests/commands.test.ts` |
+| A fresh installation assumes nothing; what is saved is read back on the next start; a preference out of range is refused by field | `kept::tests` in `app/src-tauri` |
+| A picture is opened, traced, checked and exported, once, and nothing is written over unasked; a file that is not a picture is refused in the reader's words; the fonts are the bundled ones | `job::tests` in `app/src-tauri` |
+| A card is written a file for each operation and not written over unasked; the import check writes its four files and says what to look for | `calibration::tests` in `app/src-tauri` |
+| A logbook entry is saved, refused while power, speed or passes are missing, refused a second time for the same material, module and operation, given a photo, moved photo and all, listed and deleted | `logbook::tests` in `app/src-tauri` |
+| The lists, the profile's report and the do-not-laser check are the engine's | `reference::tests` in `app/src-tauri` |
+| The test double's data is the engine's own | `the_doubles_data_is_the_engines` in `lib.rs` |
+| What the app could not read of what it keeps is said above the screen, and it starts all the same | `app/tests/app.test.tsx`, "the window" |
+| Nothing of the test double is in the shipped interface, and only `engine.ts` invokes | `app/tests/engine.test.ts` |
+| The page is given none of the dialog plugin's commands, nor the file plugin's | `npm run smoke`, "The dialogs"; `capabilities_grant_core_defaults_and_window_handling_only` |
+| In the real app, on the engine: a picture opened, the Adjust step drawn, two dither methods side by side, the export plan listed, a calibration card drawn, and every guard holding | `npm run smoke` |
+| The installer fetches nothing, checks for the WebView2 runtime by Microsoft's keys, installs for the user alone, and carries the notices | `the_installer_fetches_nothing_and_carries_the_notices` in `lib.rs` |
+| The notices list every font, crate and npm package the Windows build is made from, with their licence texts | `npm run notices -- --check` (CI, Windows) |
+| The command line's import instructions say what to do if a file is not so | `export`'s tests in `crates/emberline-cli/src/commands/export.rs` |
+| A ramp read back is kept in the logbook only with the power and speed it was burned at, and the engine's refusal is shown beside the field; the logbook's editor shows the same | `app/tests/calibration.test.tsx`, "reads two steps picked by eye"; `app/tests/logbook.test.tsx`, "asks for what was burned" |
+| The installer installs the app and the notices, the app starts, and the uninstaller leaves nothing | by hand, decision 26: `Emberline_0.1.0_x64-setup.exe /S /D=<folder>`, start it, then `uninstall.exe /S` |
+
 Carried forward from Phase 0.5:
 
-- When the app comes to depend on more of the engine than `ember-core`, add
-  those crates to the `APP=` line of `.github/scripts/changed-areas.sh`; a
-  test in the app crate fails until they are there (decision 14).
-- The app must show the do-not-laser warning and the colour-profile note
-  that the command line shows (decisions 22 and 18).
-- A reduced-size read for a quick preview of a large photo belongs in
-  `ember-import` (decision 18).
+- ~~Widen the `APP=` line~~ and ~~show the engine's do-not-laser warning
+  and colour-profile note~~: done with the app on the engine. A reduced-size
+  read is in "Stubs and placeholders".
 - What the owner finds with the calibration files goes into
   `docs/xtool-facts.md`, and `docs/first-burn.md` starts from it.
 
@@ -1180,9 +1252,7 @@ Carried forward from Phase 0:
   view arguments without the tests in `app/src-tauri/src/lib.rs` being
   changed on purpose. When Tauri is upgraded, compare `browser_arguments`
   there with wry's defaults (decision 17).
-- Ship third-party notices with the installer: the bundled fonts are under
-  the SIL Open Font License, which asks that its text travel with them, and
-  the Rust and npm dependencies are MIT or Apache-2.0.
+- ~~Ship third-party notices with the installer~~: done (decision 26).
 - Add the measured clearances and rotary stack heights to the machine profile
   once ember-geom has settled what must be measured (decision 7).
 
@@ -1190,6 +1260,7 @@ Carried forward from Phase 0:
 
 Calibration import in Studio, burn the cards, read them back, one real job
 per material family, and fix what the real world disagrees with.
+[`docs/first-burn.md`](docs/first-burn.md) has the steps, in order.
 
 ## Phase 4 — later
 

@@ -4,10 +4,8 @@
  * Everything here is JSON with the engine's own snake_case names
  * (docs/decisions.md, decision 4): a key ending in `_mm` holds millimetres,
  * `_deg` degrees, `_px` pixels. The first part mirrors types that already
- * exist in ember-core, field for field; `app/src-tauri` has a test that holds
- * the stand-in engine's copies of the profile, the materials and the
- * do-not-laser list to what ember-core serializes. The second part is what
- * the app's commands add. docs/app-commands.md is the reference for both.
+ * exist in ember-core, field for field. The second part is what the app's
+ * commands add. docs/app-commands.md is the reference for both.
  *
  * There is no logic in this file, and none may be added: it describes values.
  */
@@ -218,8 +216,7 @@ export type Written =
   | { path: string; kind: "burn_png"; size_px: PixelSize; size_mm: Size; lines_per_cm: number; operation: Operation }
   | { path: string; kind: "picture"; size_px: PixelSize; layout: string }
   | { path: string; kind: "document"; format: string }
-  /** Not in the file layer yet: Phase 2 adds the job sheet. */
-  | { path: string; kind: "job_sheet" };
+  | { path: string; kind: "job_sheet"; pages: number };
 
 // ---------------------------------------------------------------------------
 // What the app's commands add
@@ -233,6 +230,8 @@ export interface AppInfo {
   version: string;
   /** The engine's version. */
   engine_version: string;
+  /** What the app could not read of what it keeps, each a sentence; it started from its built-in values. */
+  notes: string[];
 }
 
 /**
@@ -264,7 +263,8 @@ export interface LineIntervalChoice {
   mm: number;
 }
 
-export type DitherMethod = "floyd_steinberg" | "jarvis_judice_ninke" | "stucki" | "atkinson" | "sierra" | "bayer" | "blue_noise" | "line_halftone" | "dot_halftone";
+/** `ember_photo::dither::Method`, by its id. */
+export type DitherMethod = "floyd_steinberg" | "jarvis_judice_ninke" | "stucki" | "atkinson" | "sierra" | "bayer" | "blue_noise" | "halftone_line" | "halftone_dot" | "threshold";
 
 /** Every list the interface offers that the engine defines. */
 export interface Choices {
@@ -278,8 +278,8 @@ export interface Choices {
   operations: (Named<Operation> & { raster: boolean; needs_line_interval: boolean })[];
   /** Whole lines per cm from 10 to 300, coarsest first. */
   line_intervals: LineIntervalChoice[];
-  /** `group` is a heading to list it under; `halftone` methods take an angle and a frequency. */
-  dither_methods: (Named<DitherMethod> & { group: string; halftone: boolean })[];
+  /** `group` is a heading to list it under; `halftone` methods take an angle and a frequency; `about` is a sentence on what it does. */
+  dither_methods: (Named<DitherMethod> & { group: string; halftone: boolean; about?: string })[];
 }
 
 /** A figure in the machine profile that has not been confirmed on the machine. */
@@ -304,7 +304,7 @@ export interface ProfileReport {
   max_object_height_mm: number;
   unconfirmed: UnconfirmedFact[];
   /** For each module, the spot to calculate with and the interval that matches it. */
-  modules: { id: string; effective_spot_mm: Size; spot_matched_lines_per_cm: number }[];
+  modules: { id: string; effective_spot_mm: Size; spot_matched_lines_per_cm: number | null }[];
 }
 
 /**
@@ -759,11 +759,13 @@ export interface LogbookEntry {
   notes: string;
   /** A small picture of the result, when one is attached. */
   photo: Picture | null;
-  /** When it was last saved, as an RFC 3339 date and time. */
-  updated: string | null;
+  /** The day it was last saved, as `2026-12-10`. */
+  recorded_on: string | null;
 }
 
 export interface Logbook {
   folder: string;
   entries: LogbookEntry[];
+  /** The files in the folder that could not be read, each with why. */
+  unread: string[];
 }

@@ -6,6 +6,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import App from "../../src/App";
 import { appStore } from "../../src/state/app";
+import { SampleDialog } from "../double/SampleDialog";
 
 let container: HTMLDivElement | null = null;
 let root: Root | null = null;
@@ -44,7 +45,12 @@ export async function show(hash = "#/job/source"): Promise<HTMLDivElement> {
   document.body.append(container);
   root = createRoot(container);
   await act(async () => {
-    root?.render(<App />);
+    root?.render(
+      <>
+        <App />
+        <SampleDialog />
+      </>,
+    );
   });
   await settle();
   return container;

@@ -5,7 +5,7 @@
 import { act } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import type { JobDraft, View } from "../src/lib/engine";
-import { SAMPLE_FOLDERS, standIn } from "../src/mock";
+import { SAMPLE_FOLDERS, standIn } from "./double";
 import { all, button, click, close, fill, page, says, text, tick } from "./helpers/app";
 import { adjusting, dialog, sidebar } from "./helpers/job";
 

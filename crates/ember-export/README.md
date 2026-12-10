@@ -1,11 +1,12 @@
 # ember-export
 
-The files Emberline hands over: SVG and PNG for xTool Studio, and in Phase 2
-the job sheet (brief section 4.7).
+The files Emberline hands over: SVG and PNG for xTool Studio, and the job
+sheet for the person at the laser (brief section 4.7).
 
-**Status: the two writers are built (Phase 0.5); the job sheet is not (Phase
-2).** This is a shared crate, like `ember-core`: the Phase 1 workstreams use
-it and do not change it. If it lacks something, stop and describe what.
+**Status: the two writers are built (Phase 0.5), and the job sheet (Phase 2).**
+This is a shared crate, like `ember-core`: the engine crates use it and do
+not change it. If it lacks something, stop and describe what. A whole job is
+put together by `ember-job`, which hands this crate what to write.
 
 ```rust,no_run
 use ember_core::raster::{BurnRaster, Picture};
@@ -122,17 +123,38 @@ bytes are handed to the disk before the rename. Saves from several threads
 at once, to one path or to many, do not disturb each other. The `*_file`
 functions above all go through it.
 
-## Not built yet: the job sheet
+## The job sheet, as a PDF
 
-A PDF or printable page with the thumbnail, physical size, placement, rotary
-mode and object dimensions, module, and the settings to enter in Studio, with
-logbook settings marked as proven and generic starting points marked as
-untested. It is Phase 2's, and so is exporting a whole job in one step.
+`sheet::write` gives the bytes of a PDF from a `sheet::JobSheet`;
+`sheet::write_file` saves it. One A4 page, or more when it runs on:
+
+- the job's name, and a thumbnail of the piece at the top right;
+- the material, the module, the size, and where it goes: on the bed with
+  its corner's position, or on the rotary with the object, the mode, the
+  diameter to type in and which way the top points;
+- "Before you burn": every warning, in bold;
+- the settings to enter in Studio, a row a layer, with the layer's colour,
+  operation and lines per cm, and under each of power, speed and passes
+  where it came from: **proven** (the logbook), **untested** (a published
+  starting point, whose source is named under the table), **typed in**, or
+  **not known**, shown as a dash. Nothing is ever guessed (decision 8);
+- the steps to take in Studio, numbered, and the files that go with it.
+
+The PDF is written here, by hand, to PDF 1.4: Helvetica and Helvetica-Bold,
+which every reader has, with their published widths for setting the text,
+and the Windows character set; a character outside it is written as `?`.
+The thumbnail is laid on white and kept as a compressed image. Nothing in
+the file depends on the date or the computer, so the same sheet is the same
+bytes everywhere, which is what lets it be a golden file.
+
+`sheet::inspect` reads a sheet back: it checks the file's cross-reference
+table and returns its pages, its text a piece at a time and whether it has
+a thumbnail. It reads Emberline's sheets, not PDFs in general.
 
 ## Interfaces
 
 - In: `ember_core::vector::VectorArt`, `ember_core::raster::BurnRaster`,
-  `ember_core::raster::Picture`.
+  `ember_core::raster::Picture`, `sheet::JobSheet`.
 - Out: file text or bytes, or a saved file.
 - Engine crates produce those types and never write files themselves; the
   command line and the app call this crate.
@@ -140,7 +162,8 @@ untested. It is Phase 2's, and so is exporting a whole job in one step.
 ## Rules
 
 - Image encoding and PDF writing may use third-party crates (plumbing); ask
-  before adding any other dependency. In use: `png`.
+  before adding any other dependency. In use: `png`. The PDF writer needed
+  none: the thumbnail's compressed data is the PNG encoder's.
 - When a fact about how Studio reads a file matters, look it up in xTool's
   current documentation and record the source in `docs/xtool-facts.md`. What
   this crate relies on is there, with what is still only assumed.

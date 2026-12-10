@@ -1,0 +1,53 @@
+{
+  "format": "emberline.draft",
+  "version": 1,
+  "data": {
+    "name": "acrylic text",
+    "source": "text",
+    "picture": null,
+    "material": {
+      "id": "black-acrylic",
+      "name": "Black acrylic",
+      "family": "acrylic",
+      "burn_result": "light",
+      "lasers": [
+        "blue_diode",
+        "infrared"
+      ],
+      "notes": "Marks pale. Other colours of acrylic burn differently."
+    },
+    "module": null,
+    "object": {
+      "shape": "flat"
+    },
+    "rotary_mode": null,
+    "size": {
+      "fit": "width",
+      "mm": 50.0
+    },
+    "flat": {
+      "position_mm": null
+    },
+    "round": {
+      "from_top_mm": 30.0,
+      "handle_width_mm": null,
+      "center_deg": 180.0
+    },
+    "photo": null,
+    "trace": null,
+    "text": {
+      "mode": "single",
+      "text": "Ember & Ash",
+      "names": [],
+      "font": "montserrat",
+      "layout": "straight",
+      "arc_deg": 120.0,
+      "letter_spacing": 0.0,
+      "line_spacing": 1.4,
+      "align": "center",
+      "batch_output": "files",
+      "sheet_columns": 2
+    },
+    "layers": {}
+  }
+}

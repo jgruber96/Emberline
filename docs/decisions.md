@@ -385,6 +385,7 @@ GPL-only.
 | `libm` | `ember-import` so far; any engine crate that needs it | maths that is the same on every platform (decision 10). Pure Rust; MIT | approved by the owner on 2026-12-08, and in the brief's list since |
 | `ttf-parser` | `ember-text` | reading the tables of a TrueType or OpenType font file: outlines, metrics, character map, kerning, the weight axis of a variable font. Pure Rust, no dependencies of its own, no unsafe code; MIT or Apache-2.0. Outline conversion, kerning lookup and layout are written in `ember-text` | font file parsing, plumbing in section 6; approved by the owner on 2026-12-09 |
 | `tauri`, `tauri-build` | app shell | the app framework | named by the brief |
+| `tauri-plugin-dialog`, which brings `rfd` and `tauri-plugin-fs` | app shell | the system's own dialogs to pick a picture, a list of names or a folder. Tauri's official plugin; MIT or Apache-2.0, and `rfd` MIT. The dialogs are opened by the app's commands on the Rust side, and the page is given none of the plugin's permissions (decision 17) | approved by the owner on 2026-12-10, for Phase 2 |
 | `serde`, `serde_json` | everything | JSON files (brief 4.6) and Tauri commands, which require them | approved by the owner on 2026-12-08, and in the brief's list since |
 | `react`, `react-dom`, `typescript`, `vite`, `@vitejs/plugin-react`, `@tauri-apps/api`, `@tauri-apps/cli` | app | the stack the brief names, as in Marklet | named by the brief |
 | `@fontsource/inter`, `@fontsource/jetbrains-mono` | app | the Aurora fonts, bundled so nothing is fetched (SIL OFL 1.1) | part of the Aurora look |
@@ -396,13 +397,23 @@ under MIT or Apache-2.0, some with a further permissive choice (Zlib,
 Unlicense, 0BSD), and `unicode-ident` adds the Unicode licence for its data.
 None is GPL.
 
+The app was checked the same way on 2026-12-10
+(`cargo tree -p emberline-app -e normal`). Beyond the engine's, Tauri brings
+four crates under the Mozilla Public License 2.0: `cssparser`,
+`selectors` and `dtoa-short`, which it uses to read HTML when it builds,
+and `option-ext`. The MPL asks that the source of those files stay
+available, which crates.io does, and that the licence be named; the
+installer's third-party notices name it. The dialog plugin adds `rfd`,
+`tauri-plugin-dialog` and `tauri-plugin-fs` and nothing else, all MIT or
+Apache-2.0. None is GPL.
+
 Not used, though common: `thiserror` (the error type is written by hand);
 `image` (the two decoders are used directly, which keeps what a file is
 turned into in this repository's hands); an XML parser (the SVG reader is
 written here: decision 19); a colour-management library (decision 18); an
-Exif library (the three tags needed are read here); any Tauri plugin; any
-linter or formatter for the front end beyond `tsc` (Marklet has none
-either).
+Exif library (the three tags needed are read here); any Tauri plugin but
+the dialog one; any linter or formatter for the front end beyond `tsc`
+(Marklet has none either).
 
 ## 16. What Phase 0 found, and what the owner answered
 
@@ -482,7 +493,11 @@ ones before it cannot stop:
    page did not stop, and no second window (wry's default when an app sets
    no handler for the request).
 4. **Capabilities** grant Tauri's core defaults and window handling: no HTTP,
-   shell, updater or other plugin.
+   shell, updater or other plugin. The dialog plugin is loaded (decision
+   15), and the page is given none of its permissions: the app's own
+   commands (`picture_choose`, `text_file_choose`, `folder_choose`) open
+   the dialogs on the Rust side and hand back a path, which the engine then
+   reads. A dialog shows the computer's own folders and nothing else.
 5. **On Windows the web view's requests lead nowhere.** It is started with a
    proxy for every address, this computer's included, at `127.0.0.1:1`, where
    nothing is expected to listen. The app's own pages and its commands are
@@ -550,8 +565,10 @@ debugger makes. That is what numbers 3 and 5 remain for.
 
 What is covered by a test and what is not:
 
-- The smoke test checks, in the built app, that the page refuses a script's
-  and a link's attempt before anything is begun; that no second window
+- The smoke test checks, in the built app, that the page is refused every
+  command of the dialog plugin it tries (`open`, `save`, `message`,
+  `ask`, `confirm`) and of the file plugin the dialog one brings; that
+  the page refuses a script's and a link's attempt before anything is begun; that no second window
   opens; that a navigation from outside the page is refused by the app; and
   that a server on the same machine, which all of them aim at, hears
   nothing. Unit tests hold the policy, the capabilities, the guard's rule,
@@ -590,6 +607,13 @@ Details that follow:
   the app under `tauri dev` keeps its web view data in a folder of its own
   (`dev`, inside the app's local data folder), and so starts while an
   installed copy is open.
+
+**The dialog plugin (2026-12-10).** The owner approved Tauri's official
+dialog plugin for Phase 2, with only what it needs to open and save files.
+What it needs, as the app uses it, is nothing on the page's side, so the
+capability file is unchanged and its unit test still allows no plugin
+permission. The smoke test's check that the guards hold was run with the
+plugin loaded, and every check passed.
 
 **The owner's answers (2026-12-08).** Numbers 2 and 5 go beyond what the
 brief asked of Phase 0: number 5 is `browser_arguments` and the lines in
@@ -1017,3 +1041,137 @@ stay in Phase 2.
 
 `CLAUDE.md` makes it a rule under "Working in parallel".
 
+
+## 24. The photo pipeline's choices, accepted
+
+Workstream 2 listed the choices it made in building `ember-photo` for the
+owner to overrule. **The owner accepted all of them** in the Phase 2
+prompt (`docs/kickoff-prompts.md`), which speaks of six choices. The list
+had eight items: the seven below, and the two dependencies the crate
+added, which decision 15 had already approved. All seven are taken as
+accepted. As accepted:
+
+1. **A photo is reproduced in linear light** (decision 6). A mid-grey of
+   128 in a file is a fifth of the light of white, so on a material with no
+   tone curve yet it asks for about four fifths of full burn; the tone
+   curve from the grey-ramp card brings a real material to the right tone,
+   and until one has been read, exposure and a dot-gain figure do.
+2. **The one resample weighs the picture by the Catmull-Rom cubic kernel**,
+   stretched to each pixel's footprint. It lets through a hundredth of a
+   pattern of one-pixel stripes where a plain average let through a third,
+   at the cost of a few hundredths of overshoot beside a hard edge.
+3. **Sizes are millimetres on the piece**: the radii of sharpening and
+   local contrast, and the fineness of a halftone screen, so the same
+   settings look the same at any line interval.
+4. **Error diffusion is walked back and forth and started 32 rows above
+   every top edge**, which is why it takes a seed.
+5. **A tenth method, a plain threshold**, beside the nine the brief lists,
+   for art that is already black and white.
+6. **Atkinson is left as it is**: it passes on three quarters of the error
+   by design, and the tests pin what that does to light and dark tones.
+7. **The pipeline uses every thread the machine has**, up to 32, and gives
+   the same result on one.
+
+`PLAN.md`, workstream 2, no longer lists them as open.
+
+## 25. A whole job is a crate of its own: `ember-job`
+
+Phase 2 had to answer the app's job commands (`job_new`, `job_check`,
+`job_preview`, `trace_inspect`, `job_export_plan`, `job_export`) with the
+real engine. What they do is mostly choosing: which crate makes the
+artwork, with which of the draft's values, what the settings and interval
+of each layer are, which warp the export draws through, what goes on the
+job sheet. That choosing is logic, so it cannot live in the interface
+(brief section 6), and the command line must reach all of it (section 6,
+"the command line is a product").
+
+- **It is a crate, `ember-job`, that both stand on.** The app's commands
+  and `emberline-cli job new`, `report`, `preview` and `export` call the
+  same functions, so a job behaves the same in both, and the golden jobs
+  test what the app does. Putting it in the app's shell would have left
+  the command line short; putting it in the command line would have made
+  the app depend on a binary.
+- **It holds no algorithm.** Each step is the crate that owns it; this one
+  decides which, with what. It writes no file either: it returns each
+  file's name and contents, and the command line writes them through
+  `io.rs` (decision 23), the app through `ember-export`.
+- **The draft is a document**, `emberline.draft`, the interface's
+  `JobDraft` key for key, so a job set up in the app can be run from the
+  command line and the golden jobs are drafts anyone can open. It names its
+  picture by an id in the app and by a path, from the draft's own folder,
+  on the command line.
+- **Checking is not failing**: `check` returns problems by field of the
+  draft and never refuses; `plan` and `make` refuse a draft that is not
+  ready, with the same problems.
+- **Previews are of the design page; the export is of the object.** The
+  previews reduce a large photo to what the view or the grid needs; the
+  export works from the full picture through `ember-geom`'s warp.
+- **The steps for the control software are the engine's**, and state only
+  what `docs/xtool-facts.md` records, because they are facts about Studio
+  (rule 4).
+
+## 26. The Windows installer
+
+Phase 2 is asked for a Windows installer (brief, "Phase 2"). `npm run installer` in
+`app/` checks the notices and makes it:
+`target/release/bundle/nsis/Emberline_<version>_x64-setup.exe`, about
+4.5 MB.
+
+- **One installer, NSIS, for the user who runs it.** Tauri's NSIS bundle,
+  with `installMode` `currentUser`: it asks for no administrator rights,
+  installs for that user alone with an uninstaller, and keeps its
+  uninstall entry under the user's own registry key. No MSI: one installer is what the brief asks for, and
+  MSI needs WiX besides. `bundle.targets` stays `all` for the macOS build
+  to come; the script asks for NSIS alone.
+- **The installer reaches nothing on the network.** Tauri's default is to
+  download Microsoft's WebView2 bootstrapper when the runtime is missing;
+  `webviewInstallMode` is `skip` instead, and the installer checks for the
+  runtime itself (`app/src-tauri/windows/hooks.nsh`), the way Microsoft
+  documents: a `pv` value other than `0.0.0.0` under the runtime's client
+  key, the machine's or the user's ("Distribute your app and the WebView2
+  Runtime", "Detect if a WebView2 Runtime is already installed", Microsoft
+  Learn, read 2026-12-10). Without it the installer says what to install
+  and stops, rather than leave an app with an empty window. Windows 11
+  comes with the runtime, and Windows 10 has been given it with Edge. The
+  alternative, the runtime's offline installer inside ours, adds well over
+  100 MB for a case that should not arise; it is the owner's to choose if
+  it does.
+- **The tools that make it are fetched once.** Building the bundle, Tauri's
+  command line downloads NSIS and its `nsis_tauri_utils` plugin from
+  Tauri's own releases on GitHub, checks their hashes and keeps them in the
+  user's local data folder. That is the build, as `npm ci` is, not the
+  shipped app. It happened on this PC on 2026-12-10 (NSIS 3.13,
+  `nsis_tauri_utils` 0.6.1).
+- **Third-party notices travel with the app.**
+  `app/scripts/notices.mjs` writes
+  `app/src-tauri/notices/THIRD-PARTY-NOTICES.txt` from what the Windows
+  build is made of: the nine fonts with their OFL texts, the 237 crates the
+  shell reaches through normal dependencies (`cargo metadata`, offline),
+  and the npm packages of the interface's production build, each with the
+  licence files its package carries, each distinct text once. It installs
+  beside `emberline.exe`. CI checks it is current on the Windows runner,
+  where those crates have been downloaded; a change to `Cargo.lock` or to
+  the interface's dependencies means running `npm run notices` again. Five
+  crates carry no licence file (`alloc-stdlib`, `selectors` and the three
+  `webview2-com` crates); they are listed with the licence their manifest
+  names. `selectors` is under the MPL 2.0, whose text is in the file
+  through `cssparser`, and whose source is on crates.io.
+- **It is not signed.** Signing needs a code-signing certificate, which is
+  the owner's to obtain. Until then Windows SmartScreen warns when the
+  installer is first run, and "More info", "Run anyway" goes on.
+
+What was tried, on 2026-12-10, on this PC: the installer was built, run
+silently into a scratch folder (`/S /D=`), and installed the app, the
+notices and the uninstaller; the installed app started and opened its
+window; the uninstaller, run silently, left neither files nor the
+uninstall entry. The installer's refusal when
+the runtime is missing has not been seen: every PC to hand has the
+runtime. A unit test holds the settings, the hook's keys and the notices
+in place (`the_installer_fetches_nothing_and_carries_the_notices`).
+
+**A web view whose own process ends** (decision 17) is still not started
+again. WebView2 reports it through its `ProcessFailed` event, which Tauri
+does not pass on; listening for it means calling WebView2 directly, with
+`webview2-com` as a direct dependency of the shell. That crate is already
+in the build, through `wry`, but making it a dependency of the app's own is
+the owner's to allow (rule 5), so it is in `PLAN.md` as a stub.

@@ -31,7 +31,8 @@ SHARED=('Cargo.toml' 'Cargo.lock' 'rust-toolchain.toml' 'rustfmt.toml' 'clippy.t
 ENGINE=('crates/*' 'testdata/*' 'docs/do-not-laser.md')
 # Every workspace crate the app depends on, directly or through another,
 # must be on this line; a test in app/src-tauri/src/lib.rs checks that it is.
-APP=('app/*' 'crates/ember-core/*')
+# The app's tests also read docs/app-commands.md and the fixtures.
+APP=('app/*' 'docs/app-commands.md' 'testdata/fixtures/*' 'crates/ember-core/*' 'crates/ember-export/*' 'crates/ember-geom/*' 'crates/ember-import/*' 'crates/ember-job/*' 'crates/ember-photo/*' 'crates/ember-sim/*' 'crates/ember-text/*' 'crates/ember-trace/*')
 
 matches() {
   local path="$1" pattern
@@ -87,16 +88,24 @@ self_test() {
   expect "engine=false app=false" "PLAN.md" "CLAUDE.md" "README.md" "docs/decisions.md" "docs/xtool-facts.md"
   expect "engine=false app=false" "docs/brief.md"
   expect "engine=false app=false" ""
-  # An engine workstream: its crate, its subcommand, test data, the plan.
-  expect "engine=true app=false" "crates/ember-photo/src/lib.rs" "crates/emberline-cli/src/commands/photo.rs" "PLAN.md"
-  expect "engine=true app=false" "testdata/golden/ember-photo/ramp.png"
-  expect "engine=true app=false" "crates/ember-trace/README.md"
-  expect "engine=true app=false" "crates/ember-export/src/svg.rs"
+  # The command line, the fixture generator and golden files are the
+  # engine's alone.
+  expect "engine=true app=false" "crates/emberline-cli/src/commands/photo.rs" "PLAN.md"
+  expect "engine=true app=false" "testdata/golden/ember-job/wood/photo/report.json"
+  expect "engine=true app=false" "crates/ember-fixtures/src/catalog.rs"
+  # Every crate the app is built from, since Phase 2 wired it to the engine.
+  expect "engine=true app=true" "crates/ember-photo/src/lib.rs"
+  expect "engine=true app=true" "crates/ember-trace/README.md"
+  expect "engine=true app=true" "crates/ember-export/src/svg.rs"
+  expect "engine=true app=true" "crates/ember-job/src/check.rs"
+  # The fixtures, which the app's tests read too.
+  expect "engine=true app=true" "testdata/fixtures/shapes/badge.png"
   # The one document a crate's tests read.
   expect "engine=true app=false" "docs/do-not-laser.md"
   # The app workstream.
   expect "engine=false app=true" "app/src/App.tsx" "app/package-lock.json" "docs/app-commands.md"
   expect "engine=false app=true" "app/src-tauri/src/lib.rs"
+  expect "engine=false app=true" "docs/app-commands.md"
   # The crate both are built from.
   expect "engine=true app=true" "crates/ember-core/src/units.rs"
   # Anything shared.

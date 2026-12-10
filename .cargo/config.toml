@@ -5,3 +5,6 @@
 # `cargo fixtures` rewrites testdata/fixtures; `cargo fixtures --check`
 # verifies it. See testdata/README.md.
 fixtures = "run --quiet --package ember-fixtures --"
+# `cargo golden` rewrites testdata/golden/ember-job; `cargo golden --check`
+# verifies it. See testdata/README.md.
+golden = "run --quiet --release --package ember-job --example golden --"

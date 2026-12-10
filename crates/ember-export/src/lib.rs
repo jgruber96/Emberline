@@ -2,6 +2,7 @@
 
 pub mod calibration;
 pub mod png;
+pub mod sheet;
 pub mod svg;
 mod xml;
 

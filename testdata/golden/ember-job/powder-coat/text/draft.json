@@ -1,0 +1,56 @@
+{
+  "format": "emberline.draft",
+  "version": 1,
+  "data": {
+    "name": "powder-coat text",
+    "source": "text",
+    "picture": null,
+    "material": {
+      "id": "powder-coat",
+      "name": "Powder coat",
+      "family": "powder_coat",
+      "burn_result": "light",
+      "lasers": [
+        "blue_diode"
+      ],
+      "notes": "The coating is removed and bare metal shows."
+    },
+    "module": null,
+    "object": {
+      "shape": "tapered",
+      "measured": "diameter",
+      "top_mm": 88.0,
+      "bottom_mm": 70.0,
+      "height_mm": 150.0
+    },
+    "rotary_mode": null,
+    "size": {
+      "fit": "width",
+      "mm": 50.0
+    },
+    "flat": {
+      "position_mm": null
+    },
+    "round": {
+      "from_top_mm": 25.0,
+      "handle_width_mm": null,
+      "center_deg": 180.0
+    },
+    "photo": null,
+    "trace": null,
+    "text": {
+      "mode": "single",
+      "text": "Ember & Ash",
+      "names": [],
+      "font": "montserrat",
+      "layout": "straight",
+      "arc_deg": 120.0,
+      "letter_spacing": 0.0,
+      "line_spacing": 1.4,
+      "align": "center",
+      "batch_output": "files",
+      "sheet_columns": 2
+    },
+    "layers": {}
+  }
+}

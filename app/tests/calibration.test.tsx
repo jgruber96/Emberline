@@ -4,7 +4,7 @@
  */
 import { afterEach, describe, expect, it } from "vitest";
 import type { CardSetup } from "../src/lib/engine";
-import { SAMPLE_FOLDERS, standIn } from "../src/mock";
+import { SAMPLE_FOLDERS, standIn } from "./double";
 import { all, button, click, close, field, fill, page, says, show, text, under } from "./helpers/app";
 import { dialog, material } from "./helpers/job";
 
@@ -70,17 +70,24 @@ describe("reading a ramp back", () => {
     await calibrating();
     await click("By eye");
     await fill("The first step that shows anything", "2");
-    await fill("The last step that differs from the one before", "8");
+    await fill("The last step that can still be told from the one after it", "8");
     await click("Read it");
     expect(all(".curve .curve-step")).toHaveLength(11);
     expect(says()).toContain("Dot gain");
     expect(says()).toContain("Read by eye from two steps");
 
+    // The curve holds for the power and speed the ramp was burned at, so
+    // the logbook takes it only with them.
+    await click("Save to the logbook");
+    expect(under("Power")).toBe("Must be given: it is what was burned, and the logbook records nothing else");
+    expect(standIn.state().logbook).toHaveLength(0);
+    await fill("Power", "35");
+    await fill("Speed", "250");
     await click("Save to the logbook");
     const entry = standIn.state().logbook.find((each) => each.material.name === "Wood" && each.operation === "dither_engrave");
     expect(entry?.tone_curve?.length).toBeGreaterThan(2);
     expect(entry?.lines_per_cm).toBe(125);
-    expect(entry?.power_percent).toBeNull();
+    expect([entry?.power_percent, entry?.speed_mm_per_s, entry?.passes]).toEqual([35, 250, 1]);
     expect(says()).toContain("Saved in the logbook.");
     expect(button("Update the logbook entry")).toBeTruthy();
     await click("Open the logbook");
@@ -91,9 +98,9 @@ describe("reading a ramp back", () => {
     await calibrating();
     await click("By eye");
     await fill("The first step that shows anything", "8");
-    await fill("The last step that differs from the one before", "3");
+    await fill("The last step that can still be told from the one after it", "3");
     await click("Read it");
-    expect(under("The last step that differs from the one before")).toBe("Must be a step at or after the first one that shows");
+    expect(under("The last step that can still be told from the one after it")).toBe("Must be a step at or after the first one that shows");
     expect(all(".curve")).toHaveLength(0);
   });
 

@@ -212,7 +212,7 @@ class Session {
       if (value) return value;
       await sleep(150);
     }
-    const state = await this.evaluate("`the page is ${location.href}, titled \"${document.title}\", and reads: ${document.body?.innerText.slice(0, 300)}`").catch((error) => `the page does not answer: ${error.message}`);
+    const state = await this.evaluate("`the page is ${location.href}, titled \"${document.title}\", says ${JSON.stringify([...document.querySelectorAll('.banner, .problem')].map((each) => each.innerText))}, and reads: ${document.body?.innerText.slice(0, 300)}`").catch((error) => `the page does not answer: ${error.message}`);
     throw new Error(`timed out waiting for ${what}; ${state}`);
   }
 
@@ -568,10 +568,39 @@ async function main() {
   check("system: no theme is forced", !(await page.evaluate("document.documentElement.hasAttribute('data-theme')")));
   check("there is no accent to choose", !(await page.evaluate("document.documentElement.hasAttribute('data-accent')")));
 
-  // A job as far as the stand-in engine takes it, so that what jsdom cannot
-  // show is seen here: the picture drawn to order loads under the content
-  // security policy, and the workspace is laid out in a real web view.
+  // A job on the real engine, so that what the interface's tests cannot
+  // show is seen here: the engine opens a picture, draws it to order, and
+  // what it draws loads under the content security policy, in a workspace
+  // laid out by a real web view.
+  //
+  // The system's file dialogs cannot be worked from here, so the two
+  // commands that open them are answered on their way to the app, with a
+  // fixture and a folder of the test's own, as an owner would answer by
+  // picking them. The page is not touched, and every other command reaches
+  // the engine as it always does.
   console.log("A job");
+  const picked = join(repoRoot, "testdata", "fixtures", "ramps", "photo.png");
+  const jobsFolder = join(dataFolder, "Laser jobs");
+  const answers = { picture_choose: picked, folder_choose: jobsFolder };
+  const dialogsAnswered = [];
+  page.on(({ method, params }) => {
+    if (method !== "Fetch.requestPaused") return;
+    const command = new URL(params.request.url).pathname.slice(1);
+    if (params.request.method === "POST" && command in answers) {
+      dialogsAnswered.push(command);
+      const body = Buffer.from(JSON.stringify(answers[command])).toString("base64");
+      const headers = [
+        ["Content-Type", "application/json"],
+        ["Tauri-Response", "ok"],
+        ["Access-Control-Allow-Origin", "*"],
+        ["Access-Control-Expose-Headers", "Tauri-Response"],
+      ].map(([name, value]) => ({ name, value }));
+      void page.send("Fetch.fulfillRequest", { requestId: params.requestId, responseCode: 200, responseHeaders: headers, body }).catch(() => {});
+    } else {
+      void page.send("Fetch.continueRequest", { requestId: params.requestId }).catch(() => {});
+    }
+  });
+  await page.send("Fetch.enable", { patterns: Object.keys(answers).map((command) => ({ urlPattern: `http://ipc.localhost/${command}*` })) });
   const pressIn = (within, label) =>
     page.evaluate(`(() => { const b = [...document.querySelectorAll(${JSON.stringify(`${within} button`)})].find((each) => each.textContent.includes(${JSON.stringify(label)}) && !each.disabled); b?.click(); return Boolean(b); })()`);
   const waitToPress = async (within, label) => {
@@ -581,7 +610,8 @@ async function main() {
   await page.evaluate("location.hash = '#/job/source'");
   await waitToPress(".kind-cards", "Photo");
   await waitToPress(".screen", "Choose a picture");
-  await waitToPress(".modal", "lighthouse-45mp.jpg");
+  const opened = await page.until("document.querySelector('.picture-facts') && document.querySelector('.picture-facts').textContent", "the engine to open the picture");
+  check("the engine opens the picture chosen", opened.includes("photo.png"), opened);
   await waitToPress(".screen-foot", "Next: material and object");
   await waitToPress('[aria-label="Materials"]', "Wood");
   await waitToPress(".screen-foot", "Next: adjust");
@@ -607,9 +637,10 @@ async function main() {
   }
   await waitToPress(".screen-foot", "Next: export");
   await waitToPress(".screen", "Choose a folder");
-  await waitToPress(".modal", "Laser jobs");
   const planned = await page.until("document.querySelectorAll('.export-plan li').length", "the files to write");
   check("the export says which files it will write", planned === 2, planned);
+  check("the dialogs were asked for by the page and answered for the owner", dialogsAnswered.join() === "picture_choose,folder_choose", dialogsAnswered);
+  await page.send("Fetch.disable");
   if (shotsDir) await page.screenshot(join(shotsDir, "job-export.png"));
 
   console.log("The workshop");
@@ -623,6 +654,18 @@ async function main() {
   const editor = await page.until("document.querySelector('.modal h1')?.textContent", "the logbook entry editor");
   check("the logbook opens an entry to write", editor === "A new logbook entry", editor);
   if (shotsDir) await page.screenshot(join(shotsDir, "logbook-entry.png"));
+
+  // The dialog plugin is loaded, and the page is given none of its
+  // commands (decision 17): the dialogs open only from the engine's side.
+  console.log("The dialogs");
+  const tryFromThePage = (commands) =>
+    page.evaluate(`Promise.all(${JSON.stringify(commands)}.map((command) =>
+      window.__TAURI_INTERNALS__.invoke(command, { options: {}, path: "C:/Windows/win.ini" }).then(() => command + ": answered", (error) => command + ": " + String(error))))`);
+  const dialogs = await tryFromThePage(["open", "save", "message", "ask", "confirm"].map((name) => `plugin:dialog|${name}`));
+  check("the page is given none of the dialog plugin's commands", dialogs.every((answer) => /not allowed/i.test(answer)), dialogs);
+  // The dialog plugin brings the file plugin with it; the page gets none of that either.
+  const files = await tryFromThePage(["plugin:fs|read_text_file", "plugin:fs|exists", "plugin:fs|read_dir"]);
+  check("nor any of the file plugin's", files.every((answer) => /not allowed|not found/i.test(answer)), files);
 
   console.log("The network");
   const own = (url) => url.startsWith(`${APP_ORIGIN}/`) || url.startsWith("http://ipc.localhost/") || url.startsWith("ipc:") || url.startsWith("data:") || url.startsWith("blob:");

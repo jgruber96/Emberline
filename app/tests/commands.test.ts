@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import document from "../../docs/app-commands.md?raw";
 import engineSource from "../src/lib/engine.ts?raw";
 import typesSource from "../src/lib/engine-types.ts?raw";
-import { standInCommands } from "../src/lib/engine";
+import { doubleCommands } from "./double";
 
 /** Every call in engine.ts: the command, and whether it is made as one that takes a while. */
 const calls = [...engineSource.matchAll(/\bcall<[^(]*>\(\s*"([a-z_]+)"([^;]*);/g)].map((match) => ({ command: match[1], long: /,\s*running\s*\)\s*$/.test(match[2]) }));
@@ -58,8 +58,9 @@ describe("docs/app-commands.md", () => {
     for (const name of named) expect(types.has(name) || rust.has(name), `${name} is named in the document and is not a type of engine-types.ts`).toBe(true);
   });
 
-  it("is still about a stand-in for as long as there is one", () => {
-    expect(standInCommands().length).toBeGreaterThan(0);
-    expect(document).toContain("app/src/mock");
+  it("is what the interface's tests are answered by, in place of the engine", () => {
+    // The test double answers every command the document describes, and
+    // no other: what the interface is tested against is what it calls.
+    expect(doubleCommands().sort()).toEqual([...described].sort());
   });
 });

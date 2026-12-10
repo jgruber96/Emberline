@@ -3,7 +3,7 @@
  * riser, one calibration import, what is unconfirmed, and the logbook folder.
  */
 import { afterEach, describe, expect, it } from "vitest";
-import { SAMPLE_FOLDERS, standIn } from "../src/mock";
+import { SAMPLE_FOLDERS, standIn } from "./double";
 import { all, button, click, close, page, says, show, text, tick } from "./helpers/app";
 
 afterEach(close);

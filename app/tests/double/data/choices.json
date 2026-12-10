@@ -1,0 +1,1401 @@
+{
+  "burn_results": [
+    {
+      "about": "The burn comes out lighter than the material, so the bright parts of a picture are the parts that are lasered.",
+      "id": "light",
+      "name": "Light"
+    },
+    {
+      "about": "The burn comes out darker than the material, so the dark parts of a picture are the parts that are lasered.",
+      "id": "dark",
+      "name": "Dark"
+    }
+  ],
+  "dither_methods": [
+    {
+      "about": "Error diffusion with the finest grain; single dots in light tones.",
+      "group": "Error diffusion",
+      "halftone": false,
+      "id": "floyd_steinberg",
+      "name": "Floyd-Steinberg"
+    },
+    {
+      "about": "Error diffusion over a wider reach: a coarser, more even grain.",
+      "group": "Error diffusion",
+      "halftone": false,
+      "id": "jarvis_judice_ninke",
+      "name": "Jarvis-Judice-Ninke"
+    },
+    {
+      "about": "Error diffusion like Jarvis-Judice-Ninke, a little crisper.",
+      "group": "Error diffusion",
+      "halftone": false,
+      "id": "stucki",
+      "name": "Stucki"
+    },
+    {
+      "about": "Error diffusion that deepens contrast: light tones go blank, dark ones solid.",
+      "group": "Error diffusion",
+      "halftone": false,
+      "id": "atkinson",
+      "name": "Atkinson"
+    },
+    {
+      "about": "Error diffusion close to Jarvis-Judice-Ninke.",
+      "group": "Error diffusion",
+      "halftone": false,
+      "id": "sierra",
+      "name": "Sierra"
+    },
+    {
+      "about": "An ordered pattern: a regular cross-hatch.",
+      "group": "Ordered",
+      "halftone": false,
+      "id": "bayer",
+      "name": "Bayer"
+    },
+    {
+      "about": "Scattered dots with no pattern and no preferred direction.",
+      "group": "Ordered",
+      "halftone": false,
+      "id": "blue_noise",
+      "name": "Blue noise"
+    },
+    {
+      "about": "Parallel lines that thicken with tone, at a chosen angle.",
+      "group": "Halftone",
+      "halftone": true,
+      "id": "halftone_line",
+      "name": "Halftone lines"
+    },
+    {
+      "about": "Round dots that grow with tone, as in print.",
+      "group": "Halftone",
+      "halftone": true,
+      "id": "halftone_dot",
+      "name": "Halftone dots"
+    },
+    {
+      "about": "No dithering: burned above a level, for black-and-white art.",
+      "group": "No dithering",
+      "halftone": false,
+      "id": "threshold",
+      "name": "Threshold"
+    }
+  ],
+  "laser_kinds": [
+    {
+      "id": "blue_diode",
+      "name": "Blue diode"
+    },
+    {
+      "id": "infrared",
+      "name": "Infrared"
+    }
+  ],
+  "line_intervals": [
+    {
+      "lines_per_cm": 10,
+      "mm": 1.0
+    },
+    {
+      "lines_per_cm": 11,
+      "mm": 0.9090909090909091
+    },
+    {
+      "lines_per_cm": 12,
+      "mm": 0.8333333333333334
+    },
+    {
+      "lines_per_cm": 13,
+      "mm": 0.7692307692307693
+    },
+    {
+      "lines_per_cm": 14,
+      "mm": 0.7142857142857143
+    },
+    {
+      "lines_per_cm": 15,
+      "mm": 0.6666666666666666
+    },
+    {
+      "lines_per_cm": 16,
+      "mm": 0.625
+    },
+    {
+      "lines_per_cm": 17,
+      "mm": 0.5882352941176471
+    },
+    {
+      "lines_per_cm": 18,
+      "mm": 0.5555555555555556
+    },
+    {
+      "lines_per_cm": 19,
+      "mm": 0.5263157894736842
+    },
+    {
+      "lines_per_cm": 20,
+      "mm": 0.5
+    },
+    {
+      "lines_per_cm": 21,
+      "mm": 0.47619047619047616
+    },
+    {
+      "lines_per_cm": 22,
+      "mm": 0.45454545454545453
+    },
+    {
+      "lines_per_cm": 23,
+      "mm": 0.43478260869565216
+    },
+    {
+      "lines_per_cm": 24,
+      "mm": 0.4166666666666667
+    },
+    {
+      "lines_per_cm": 25,
+      "mm": 0.4
+    },
+    {
+      "lines_per_cm": 26,
+      "mm": 0.38461538461538464
+    },
+    {
+      "lines_per_cm": 27,
+      "mm": 0.37037037037037035
+    },
+    {
+      "lines_per_cm": 28,
+      "mm": 0.35714285714285715
+    },
+    {
+      "lines_per_cm": 29,
+      "mm": 0.3448275862068966
+    },
+    {
+      "lines_per_cm": 30,
+      "mm": 0.3333333333333333
+    },
+    {
+      "lines_per_cm": 31,
+      "mm": 0.3225806451612903
+    },
+    {
+      "lines_per_cm": 32,
+      "mm": 0.3125
+    },
+    {
+      "lines_per_cm": 33,
+      "mm": 0.30303030303030304
+    },
+    {
+      "lines_per_cm": 34,
+      "mm": 0.29411764705882354
+    },
+    {
+      "lines_per_cm": 35,
+      "mm": 0.2857142857142857
+    },
+    {
+      "lines_per_cm": 36,
+      "mm": 0.2777777777777778
+    },
+    {
+      "lines_per_cm": 37,
+      "mm": 0.2702702702702703
+    },
+    {
+      "lines_per_cm": 38,
+      "mm": 0.2631578947368421
+    },
+    {
+      "lines_per_cm": 39,
+      "mm": 0.2564102564102564
+    },
+    {
+      "lines_per_cm": 40,
+      "mm": 0.25
+    },
+    {
+      "lines_per_cm": 41,
+      "mm": 0.24390243902439024
+    },
+    {
+      "lines_per_cm": 42,
+      "mm": 0.23809523809523808
+    },
+    {
+      "lines_per_cm": 43,
+      "mm": 0.23255813953488372
+    },
+    {
+      "lines_per_cm": 44,
+      "mm": 0.22727272727272727
+    },
+    {
+      "lines_per_cm": 45,
+      "mm": 0.2222222222222222
+    },
+    {
+      "lines_per_cm": 46,
+      "mm": 0.21739130434782608
+    },
+    {
+      "lines_per_cm": 47,
+      "mm": 0.2127659574468085
+    },
+    {
+      "lines_per_cm": 48,
+      "mm": 0.20833333333333334
+    },
+    {
+      "lines_per_cm": 49,
+      "mm": 0.20408163265306123
+    },
+    {
+      "lines_per_cm": 50,
+      "mm": 0.2
+    },
+    {
+      "lines_per_cm": 51,
+      "mm": 0.19607843137254902
+    },
+    {
+      "lines_per_cm": 52,
+      "mm": 0.19230769230769232
+    },
+    {
+      "lines_per_cm": 53,
+      "mm": 0.18867924528301888
+    },
+    {
+      "lines_per_cm": 54,
+      "mm": 0.18518518518518517
+    },
+    {
+      "lines_per_cm": 55,
+      "mm": 0.18181818181818182
+    },
+    {
+      "lines_per_cm": 56,
+      "mm": 0.17857142857142858
+    },
+    {
+      "lines_per_cm": 57,
+      "mm": 0.17543859649122806
+    },
+    {
+      "lines_per_cm": 58,
+      "mm": 0.1724137931034483
+    },
+    {
+      "lines_per_cm": 59,
+      "mm": 0.1694915254237288
+    },
+    {
+      "lines_per_cm": 60,
+      "mm": 0.16666666666666666
+    },
+    {
+      "lines_per_cm": 61,
+      "mm": 0.16393442622950818
+    },
+    {
+      "lines_per_cm": 62,
+      "mm": 0.16129032258064516
+    },
+    {
+      "lines_per_cm": 63,
+      "mm": 0.15873015873015872
+    },
+    {
+      "lines_per_cm": 64,
+      "mm": 0.15625
+    },
+    {
+      "lines_per_cm": 65,
+      "mm": 0.15384615384615385
+    },
+    {
+      "lines_per_cm": 66,
+      "mm": 0.15151515151515152
+    },
+    {
+      "lines_per_cm": 67,
+      "mm": 0.14925373134328357
+    },
+    {
+      "lines_per_cm": 68,
+      "mm": 0.14705882352941177
+    },
+    {
+      "lines_per_cm": 69,
+      "mm": 0.14492753623188406
+    },
+    {
+      "lines_per_cm": 70,
+      "mm": 0.14285714285714285
+    },
+    {
+      "lines_per_cm": 71,
+      "mm": 0.14084507042253522
+    },
+    {
+      "lines_per_cm": 72,
+      "mm": 0.1388888888888889
+    },
+    {
+      "lines_per_cm": 73,
+      "mm": 0.136986301369863
+    },
+    {
+      "lines_per_cm": 74,
+      "mm": 0.13513513513513514
+    },
+    {
+      "lines_per_cm": 75,
+      "mm": 0.13333333333333333
+    },
+    {
+      "lines_per_cm": 76,
+      "mm": 0.13157894736842105
+    },
+    {
+      "lines_per_cm": 77,
+      "mm": 0.12987012987012986
+    },
+    {
+      "lines_per_cm": 78,
+      "mm": 0.1282051282051282
+    },
+    {
+      "lines_per_cm": 79,
+      "mm": 0.12658227848101267
+    },
+    {
+      "lines_per_cm": 80,
+      "mm": 0.125
+    },
+    {
+      "lines_per_cm": 81,
+      "mm": 0.12345679012345678
+    },
+    {
+      "lines_per_cm": 82,
+      "mm": 0.12195121951219512
+    },
+    {
+      "lines_per_cm": 83,
+      "mm": 0.12048192771084337
+    },
+    {
+      "lines_per_cm": 84,
+      "mm": 0.11904761904761904
+    },
+    {
+      "lines_per_cm": 85,
+      "mm": 0.11764705882352941
+    },
+    {
+      "lines_per_cm": 86,
+      "mm": 0.11627906976744186
+    },
+    {
+      "lines_per_cm": 87,
+      "mm": 0.11494252873563218
+    },
+    {
+      "lines_per_cm": 88,
+      "mm": 0.11363636363636363
+    },
+    {
+      "lines_per_cm": 89,
+      "mm": 0.11235955056179775
+    },
+    {
+      "lines_per_cm": 90,
+      "mm": 0.1111111111111111
+    },
+    {
+      "lines_per_cm": 91,
+      "mm": 0.10989010989010989
+    },
+    {
+      "lines_per_cm": 92,
+      "mm": 0.10869565217391304
+    },
+    {
+      "lines_per_cm": 93,
+      "mm": 0.10752688172043011
+    },
+    {
+      "lines_per_cm": 94,
+      "mm": 0.10638297872340426
+    },
+    {
+      "lines_per_cm": 95,
+      "mm": 0.10526315789473684
+    },
+    {
+      "lines_per_cm": 96,
+      "mm": 0.10416666666666667
+    },
+    {
+      "lines_per_cm": 97,
+      "mm": 0.10309278350515463
+    },
+    {
+      "lines_per_cm": 98,
+      "mm": 0.10204081632653061
+    },
+    {
+      "lines_per_cm": 99,
+      "mm": 0.10101010101010101
+    },
+    {
+      "lines_per_cm": 100,
+      "mm": 0.1
+    },
+    {
+      "lines_per_cm": 101,
+      "mm": 0.09900990099009901
+    },
+    {
+      "lines_per_cm": 102,
+      "mm": 0.09803921568627451
+    },
+    {
+      "lines_per_cm": 103,
+      "mm": 0.0970873786407767
+    },
+    {
+      "lines_per_cm": 104,
+      "mm": 0.09615384615384616
+    },
+    {
+      "lines_per_cm": 105,
+      "mm": 0.09523809523809523
+    },
+    {
+      "lines_per_cm": 106,
+      "mm": 0.09433962264150944
+    },
+    {
+      "lines_per_cm": 107,
+      "mm": 0.09345794392523364
+    },
+    {
+      "lines_per_cm": 108,
+      "mm": 0.09259259259259259
+    },
+    {
+      "lines_per_cm": 109,
+      "mm": 0.09174311926605505
+    },
+    {
+      "lines_per_cm": 110,
+      "mm": 0.09090909090909091
+    },
+    {
+      "lines_per_cm": 111,
+      "mm": 0.09009009009009009
+    },
+    {
+      "lines_per_cm": 112,
+      "mm": 0.08928571428571429
+    },
+    {
+      "lines_per_cm": 113,
+      "mm": 0.08849557522123894
+    },
+    {
+      "lines_per_cm": 114,
+      "mm": 0.08771929824561403
+    },
+    {
+      "lines_per_cm": 115,
+      "mm": 0.08695652173913043
+    },
+    {
+      "lines_per_cm": 116,
+      "mm": 0.08620689655172414
+    },
+    {
+      "lines_per_cm": 117,
+      "mm": 0.08547008547008547
+    },
+    {
+      "lines_per_cm": 118,
+      "mm": 0.0847457627118644
+    },
+    {
+      "lines_per_cm": 119,
+      "mm": 0.08403361344537816
+    },
+    {
+      "lines_per_cm": 120,
+      "mm": 0.08333333333333333
+    },
+    {
+      "lines_per_cm": 121,
+      "mm": 0.08264462809917356
+    },
+    {
+      "lines_per_cm": 122,
+      "mm": 0.08196721311475409
+    },
+    {
+      "lines_per_cm": 123,
+      "mm": 0.08130081300813008
+    },
+    {
+      "lines_per_cm": 124,
+      "mm": 0.08064516129032258
+    },
+    {
+      "lines_per_cm": 125,
+      "mm": 0.08
+    },
+    {
+      "lines_per_cm": 126,
+      "mm": 0.07936507936507936
+    },
+    {
+      "lines_per_cm": 127,
+      "mm": 0.07874015748031496
+    },
+    {
+      "lines_per_cm": 128,
+      "mm": 0.078125
+    },
+    {
+      "lines_per_cm": 129,
+      "mm": 0.07751937984496124
+    },
+    {
+      "lines_per_cm": 130,
+      "mm": 0.07692307692307693
+    },
+    {
+      "lines_per_cm": 131,
+      "mm": 0.07633587786259542
+    },
+    {
+      "lines_per_cm": 132,
+      "mm": 0.07575757575757576
+    },
+    {
+      "lines_per_cm": 133,
+      "mm": 0.07518796992481203
+    },
+    {
+      "lines_per_cm": 134,
+      "mm": 0.07462686567164178
+    },
+    {
+      "lines_per_cm": 135,
+      "mm": 0.07407407407407407
+    },
+    {
+      "lines_per_cm": 136,
+      "mm": 0.07352941176470588
+    },
+    {
+      "lines_per_cm": 137,
+      "mm": 0.072992700729927
+    },
+    {
+      "lines_per_cm": 138,
+      "mm": 0.07246376811594203
+    },
+    {
+      "lines_per_cm": 139,
+      "mm": 0.07194244604316546
+    },
+    {
+      "lines_per_cm": 140,
+      "mm": 0.07142857142857142
+    },
+    {
+      "lines_per_cm": 141,
+      "mm": 0.07092198581560284
+    },
+    {
+      "lines_per_cm": 142,
+      "mm": 0.07042253521126761
+    },
+    {
+      "lines_per_cm": 143,
+      "mm": 0.06993006993006994
+    },
+    {
+      "lines_per_cm": 144,
+      "mm": 0.06944444444444445
+    },
+    {
+      "lines_per_cm": 145,
+      "mm": 0.06896551724137931
+    },
+    {
+      "lines_per_cm": 146,
+      "mm": 0.0684931506849315
+    },
+    {
+      "lines_per_cm": 147,
+      "mm": 0.06802721088435375
+    },
+    {
+      "lines_per_cm": 148,
+      "mm": 0.06756756756756757
+    },
+    {
+      "lines_per_cm": 149,
+      "mm": 0.06711409395973154
+    },
+    {
+      "lines_per_cm": 150,
+      "mm": 0.06666666666666667
+    },
+    {
+      "lines_per_cm": 151,
+      "mm": 0.06622516556291391
+    },
+    {
+      "lines_per_cm": 152,
+      "mm": 0.06578947368421052
+    },
+    {
+      "lines_per_cm": 153,
+      "mm": 0.06535947712418301
+    },
+    {
+      "lines_per_cm": 154,
+      "mm": 0.06493506493506493
+    },
+    {
+      "lines_per_cm": 155,
+      "mm": 0.06451612903225806
+    },
+    {
+      "lines_per_cm": 156,
+      "mm": 0.0641025641025641
+    },
+    {
+      "lines_per_cm": 157,
+      "mm": 0.06369426751592357
+    },
+    {
+      "lines_per_cm": 158,
+      "mm": 0.06329113924050633
+    },
+    {
+      "lines_per_cm": 159,
+      "mm": 0.06289308176100629
+    },
+    {
+      "lines_per_cm": 160,
+      "mm": 0.0625
+    },
+    {
+      "lines_per_cm": 161,
+      "mm": 0.062111801242236024
+    },
+    {
+      "lines_per_cm": 162,
+      "mm": 0.06172839506172839
+    },
+    {
+      "lines_per_cm": 163,
+      "mm": 0.06134969325153374
+    },
+    {
+      "lines_per_cm": 164,
+      "mm": 0.06097560975609756
+    },
+    {
+      "lines_per_cm": 165,
+      "mm": 0.06060606060606061
+    },
+    {
+      "lines_per_cm": 166,
+      "mm": 0.060240963855421686
+    },
+    {
+      "lines_per_cm": 167,
+      "mm": 0.059880239520958084
+    },
+    {
+      "lines_per_cm": 168,
+      "mm": 0.05952380952380952
+    },
+    {
+      "lines_per_cm": 169,
+      "mm": 0.05917159763313609
+    },
+    {
+      "lines_per_cm": 170,
+      "mm": 0.058823529411764705
+    },
+    {
+      "lines_per_cm": 171,
+      "mm": 0.05847953216374269
+    },
+    {
+      "lines_per_cm": 172,
+      "mm": 0.05813953488372093
+    },
+    {
+      "lines_per_cm": 173,
+      "mm": 0.057803468208092484
+    },
+    {
+      "lines_per_cm": 174,
+      "mm": 0.05747126436781609
+    },
+    {
+      "lines_per_cm": 175,
+      "mm": 0.05714285714285714
+    },
+    {
+      "lines_per_cm": 176,
+      "mm": 0.056818181818181816
+    },
+    {
+      "lines_per_cm": 177,
+      "mm": 0.05649717514124294
+    },
+    {
+      "lines_per_cm": 178,
+      "mm": 0.056179775280898875
+    },
+    {
+      "lines_per_cm": 179,
+      "mm": 0.055865921787709494
+    },
+    {
+      "lines_per_cm": 180,
+      "mm": 0.05555555555555555
+    },
+    {
+      "lines_per_cm": 181,
+      "mm": 0.055248618784530384
+    },
+    {
+      "lines_per_cm": 182,
+      "mm": 0.054945054945054944
+    },
+    {
+      "lines_per_cm": 183,
+      "mm": 0.0546448087431694
+    },
+    {
+      "lines_per_cm": 184,
+      "mm": 0.05434782608695652
+    },
+    {
+      "lines_per_cm": 185,
+      "mm": 0.05405405405405406
+    },
+    {
+      "lines_per_cm": 186,
+      "mm": 0.053763440860215055
+    },
+    {
+      "lines_per_cm": 187,
+      "mm": 0.053475935828877004
+    },
+    {
+      "lines_per_cm": 188,
+      "mm": 0.05319148936170213
+    },
+    {
+      "lines_per_cm": 189,
+      "mm": 0.05291005291005291
+    },
+    {
+      "lines_per_cm": 190,
+      "mm": 0.05263157894736842
+    },
+    {
+      "lines_per_cm": 191,
+      "mm": 0.05235602094240838
+    },
+    {
+      "lines_per_cm": 192,
+      "mm": 0.052083333333333336
+    },
+    {
+      "lines_per_cm": 193,
+      "mm": 0.05181347150259067
+    },
+    {
+      "lines_per_cm": 194,
+      "mm": 0.05154639175257732
+    },
+    {
+      "lines_per_cm": 195,
+      "mm": 0.05128205128205128
+    },
+    {
+      "lines_per_cm": 196,
+      "mm": 0.05102040816326531
+    },
+    {
+      "lines_per_cm": 197,
+      "mm": 0.050761421319796954
+    },
+    {
+      "lines_per_cm": 198,
+      "mm": 0.050505050505050504
+    },
+    {
+      "lines_per_cm": 199,
+      "mm": 0.05025125628140704
+    },
+    {
+      "lines_per_cm": 200,
+      "mm": 0.05
+    },
+    {
+      "lines_per_cm": 201,
+      "mm": 0.04975124378109453
+    },
+    {
+      "lines_per_cm": 202,
+      "mm": 0.04950495049504951
+    },
+    {
+      "lines_per_cm": 203,
+      "mm": 0.04926108374384237
+    },
+    {
+      "lines_per_cm": 204,
+      "mm": 0.049019607843137254
+    },
+    {
+      "lines_per_cm": 205,
+      "mm": 0.04878048780487805
+    },
+    {
+      "lines_per_cm": 206,
+      "mm": 0.04854368932038835
+    },
+    {
+      "lines_per_cm": 207,
+      "mm": 0.04830917874396135
+    },
+    {
+      "lines_per_cm": 208,
+      "mm": 0.04807692307692308
+    },
+    {
+      "lines_per_cm": 209,
+      "mm": 0.04784688995215311
+    },
+    {
+      "lines_per_cm": 210,
+      "mm": 0.047619047619047616
+    },
+    {
+      "lines_per_cm": 211,
+      "mm": 0.04739336492890995
+    },
+    {
+      "lines_per_cm": 212,
+      "mm": 0.04716981132075472
+    },
+    {
+      "lines_per_cm": 213,
+      "mm": 0.046948356807511735
+    },
+    {
+      "lines_per_cm": 214,
+      "mm": 0.04672897196261682
+    },
+    {
+      "lines_per_cm": 215,
+      "mm": 0.046511627906976744
+    },
+    {
+      "lines_per_cm": 216,
+      "mm": 0.046296296296296294
+    },
+    {
+      "lines_per_cm": 217,
+      "mm": 0.04608294930875576
+    },
+    {
+      "lines_per_cm": 218,
+      "mm": 0.045871559633027525
+    },
+    {
+      "lines_per_cm": 219,
+      "mm": 0.045662100456621
+    },
+    {
+      "lines_per_cm": 220,
+      "mm": 0.045454545454545456
+    },
+    {
+      "lines_per_cm": 221,
+      "mm": 0.04524886877828054
+    },
+    {
+      "lines_per_cm": 222,
+      "mm": 0.04504504504504504
+    },
+    {
+      "lines_per_cm": 223,
+      "mm": 0.04484304932735426
+    },
+    {
+      "lines_per_cm": 224,
+      "mm": 0.044642857142857144
+    },
+    {
+      "lines_per_cm": 225,
+      "mm": 0.044444444444444446
+    },
+    {
+      "lines_per_cm": 226,
+      "mm": 0.04424778761061947
+    },
+    {
+      "lines_per_cm": 227,
+      "mm": 0.04405286343612335
+    },
+    {
+      "lines_per_cm": 228,
+      "mm": 0.043859649122807015
+    },
+    {
+      "lines_per_cm": 229,
+      "mm": 0.043668122270742356
+    },
+    {
+      "lines_per_cm": 230,
+      "mm": 0.043478260869565216
+    },
+    {
+      "lines_per_cm": 231,
+      "mm": 0.04329004329004329
+    },
+    {
+      "lines_per_cm": 232,
+      "mm": 0.04310344827586207
+    },
+    {
+      "lines_per_cm": 233,
+      "mm": 0.04291845493562232
+    },
+    {
+      "lines_per_cm": 234,
+      "mm": 0.042735042735042736
+    },
+    {
+      "lines_per_cm": 235,
+      "mm": 0.0425531914893617
+    },
+    {
+      "lines_per_cm": 236,
+      "mm": 0.0423728813559322
+    },
+    {
+      "lines_per_cm": 237,
+      "mm": 0.04219409282700422
+    },
+    {
+      "lines_per_cm": 238,
+      "mm": 0.04201680672268908
+    },
+    {
+      "lines_per_cm": 239,
+      "mm": 0.04184100418410042
+    },
+    {
+      "lines_per_cm": 240,
+      "mm": 0.041666666666666664
+    },
+    {
+      "lines_per_cm": 241,
+      "mm": 0.04149377593360996
+    },
+    {
+      "lines_per_cm": 242,
+      "mm": 0.04132231404958678
+    },
+    {
+      "lines_per_cm": 243,
+      "mm": 0.0411522633744856
+    },
+    {
+      "lines_per_cm": 244,
+      "mm": 0.040983606557377046
+    },
+    {
+      "lines_per_cm": 245,
+      "mm": 0.04081632653061224
+    },
+    {
+      "lines_per_cm": 246,
+      "mm": 0.04065040650406504
+    },
+    {
+      "lines_per_cm": 247,
+      "mm": 0.04048582995951417
+    },
+    {
+      "lines_per_cm": 248,
+      "mm": 0.04032258064516129
+    },
+    {
+      "lines_per_cm": 249,
+      "mm": 0.040160642570281124
+    },
+    {
+      "lines_per_cm": 250,
+      "mm": 0.04
+    },
+    {
+      "lines_per_cm": 251,
+      "mm": 0.0398406374501992
+    },
+    {
+      "lines_per_cm": 252,
+      "mm": 0.03968253968253968
+    },
+    {
+      "lines_per_cm": 253,
+      "mm": 0.039525691699604744
+    },
+    {
+      "lines_per_cm": 254,
+      "mm": 0.03937007874015748
+    },
+    {
+      "lines_per_cm": 255,
+      "mm": 0.0392156862745098
+    },
+    {
+      "lines_per_cm": 256,
+      "mm": 0.0390625
+    },
+    {
+      "lines_per_cm": 257,
+      "mm": 0.038910505836575876
+    },
+    {
+      "lines_per_cm": 258,
+      "mm": 0.03875968992248062
+    },
+    {
+      "lines_per_cm": 259,
+      "mm": 0.03861003861003861
+    },
+    {
+      "lines_per_cm": 260,
+      "mm": 0.038461538461538464
+    },
+    {
+      "lines_per_cm": 261,
+      "mm": 0.038314176245210725
+    },
+    {
+      "lines_per_cm": 262,
+      "mm": 0.03816793893129771
+    },
+    {
+      "lines_per_cm": 263,
+      "mm": 0.03802281368821293
+    },
+    {
+      "lines_per_cm": 264,
+      "mm": 0.03787878787878788
+    },
+    {
+      "lines_per_cm": 265,
+      "mm": 0.03773584905660377
+    },
+    {
+      "lines_per_cm": 266,
+      "mm": 0.03759398496240601
+    },
+    {
+      "lines_per_cm": 267,
+      "mm": 0.03745318352059925
+    },
+    {
+      "lines_per_cm": 268,
+      "mm": 0.03731343283582089
+    },
+    {
+      "lines_per_cm": 269,
+      "mm": 0.03717472118959108
+    },
+    {
+      "lines_per_cm": 270,
+      "mm": 0.037037037037037035
+    },
+    {
+      "lines_per_cm": 271,
+      "mm": 0.03690036900369004
+    },
+    {
+      "lines_per_cm": 272,
+      "mm": 0.03676470588235294
+    },
+    {
+      "lines_per_cm": 273,
+      "mm": 0.03663003663003663
+    },
+    {
+      "lines_per_cm": 274,
+      "mm": 0.0364963503649635
+    },
+    {
+      "lines_per_cm": 275,
+      "mm": 0.03636363636363636
+    },
+    {
+      "lines_per_cm": 276,
+      "mm": 0.036231884057971016
+    },
+    {
+      "lines_per_cm": 277,
+      "mm": 0.036101083032490974
+    },
+    {
+      "lines_per_cm": 278,
+      "mm": 0.03597122302158273
+    },
+    {
+      "lines_per_cm": 279,
+      "mm": 0.035842293906810034
+    },
+    {
+      "lines_per_cm": 280,
+      "mm": 0.03571428571428571
+    },
+    {
+      "lines_per_cm": 281,
+      "mm": 0.03558718861209965
+    },
+    {
+      "lines_per_cm": 282,
+      "mm": 0.03546099290780142
+    },
+    {
+      "lines_per_cm": 283,
+      "mm": 0.0353356890459364
+    },
+    {
+      "lines_per_cm": 284,
+      "mm": 0.035211267605633804
+    },
+    {
+      "lines_per_cm": 285,
+      "mm": 0.03508771929824561
+    },
+    {
+      "lines_per_cm": 286,
+      "mm": 0.03496503496503497
+    },
+    {
+      "lines_per_cm": 287,
+      "mm": 0.03484320557491289
+    },
+    {
+      "lines_per_cm": 288,
+      "mm": 0.034722222222222224
+    },
+    {
+      "lines_per_cm": 289,
+      "mm": 0.03460207612456748
+    },
+    {
+      "lines_per_cm": 290,
+      "mm": 0.034482758620689655
+    },
+    {
+      "lines_per_cm": 291,
+      "mm": 0.03436426116838488
+    },
+    {
+      "lines_per_cm": 292,
+      "mm": 0.03424657534246575
+    },
+    {
+      "lines_per_cm": 293,
+      "mm": 0.034129692832764506
+    },
+    {
+      "lines_per_cm": 294,
+      "mm": 0.034013605442176874
+    },
+    {
+      "lines_per_cm": 295,
+      "mm": 0.03389830508474576
+    },
+    {
+      "lines_per_cm": 296,
+      "mm": 0.033783783783783786
+    },
+    {
+      "lines_per_cm": 297,
+      "mm": 0.03367003367003367
+    },
+    {
+      "lines_per_cm": 298,
+      "mm": 0.03355704697986577
+    },
+    {
+      "lines_per_cm": 299,
+      "mm": 0.033444816053511704
+    },
+    {
+      "lines_per_cm": 300,
+      "mm": 0.03333333333333333
+    }
+  ],
+  "material_families": [
+    {
+      "id": "powder_coat",
+      "name": "Powder coat",
+      "typical_burn_result": "light",
+      "typical_lasers": [
+        "blue_diode"
+      ]
+    },
+    {
+      "id": "wood",
+      "name": "Wood",
+      "typical_burn_result": "dark",
+      "typical_lasers": [
+        "blue_diode"
+      ]
+    },
+    {
+      "id": "stone_and_glass",
+      "name": "Slate, stone and glass",
+      "typical_burn_result": "light",
+      "typical_lasers": [
+        "blue_diode"
+      ]
+    },
+    {
+      "id": "leather",
+      "name": "Leather",
+      "typical_burn_result": "dark",
+      "typical_lasers": [
+        "blue_diode"
+      ]
+    },
+    {
+      "id": "acrylic",
+      "name": "Acrylic",
+      "typical_burn_result": null,
+      "typical_lasers": [
+        "blue_diode",
+        "infrared"
+      ]
+    },
+    {
+      "id": "metal_and_plastic",
+      "name": "Metal and plastic",
+      "typical_burn_result": null,
+      "typical_lasers": [
+        "infrared"
+      ]
+    }
+  ],
+  "operations": [
+    {
+      "id": "dither_engrave",
+      "name": "Dithered engrave",
+      "needs_line_interval": true,
+      "raster": true
+    },
+    {
+      "id": "grayscale_engrave",
+      "name": "Grayscale engrave",
+      "needs_line_interval": true,
+      "raster": true
+    },
+    {
+      "id": "fill_engrave",
+      "name": "Filled engrave",
+      "needs_line_interval": true,
+      "raster": false
+    },
+    {
+      "id": "score",
+      "name": "Score",
+      "needs_line_interval": false,
+      "raster": false
+    }
+  ],
+  "rotary_modes": [
+    {
+      "built": true,
+      "id": "roller",
+      "name": "Roller"
+    },
+    {
+      "built": true,
+      "id": "chuck",
+      "name": "Chuck"
+    },
+    {
+      "built": false,
+      "id": "sphere",
+      "name": "Sphere"
+    },
+    {
+      "built": false,
+      "id": "ring",
+      "name": "Ring"
+    }
+  ],
+  "source_kinds": [
+    {
+      "about": "A camera or phone picture, turned into laser dots.",
+      "id": "photo",
+      "name": "Photo",
+      "needs_picture": true
+    },
+    {
+      "about": "Traced to clean, filled shapes.",
+      "id": "clip_art",
+      "name": "Clip art, logo or silhouette",
+      "needs_picture": true
+    },
+    {
+      "about": "Set in a font and turned into outlines.",
+      "id": "text",
+      "name": "Name or text",
+      "needs_picture": false
+    },
+    {
+      "about": "Pencil or marker on paper, photographed, then traced.",
+      "id": "drawing",
+      "name": "Hand drawing",
+      "needs_picture": true
+    }
+  ],
+  "spot_orientations": [
+    {
+      "id": "unconfirmed",
+      "name": "Not confirmed yet"
+    },
+    {
+      "id": "long_axis_along_x",
+      "name": "Long axis along X"
+    },
+    {
+      "id": "long_axis_along_y",
+      "name": "Long axis along Y"
+    }
+  ]
+}

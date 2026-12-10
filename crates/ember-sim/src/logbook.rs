@@ -203,6 +203,25 @@ impl LogbookEntry {
         problems.finish("logbook entry")
     }
 
+    /// Checks the entry as it was read from the file named `file_name`
+    /// (with or without its extension): it must be valid, and the file must
+    /// be named for it, since an entry is found by its file's name.
+    pub fn check_file_name(&self, file_name: &str) -> Result<()> {
+        self.validate()?;
+        let named = LogbookKey::from_file_name(file_name);
+        if named.as_ref() == Some(&self.key()) {
+            return Ok(());
+        }
+        Err(Error::invalid(
+            "logbook entry",
+            "material",
+            format!(
+                "the file {file_name} holds the entry for {}: its name and its contents must agree",
+                self.key().file_stem()
+            ),
+        ))
+    }
+
     /// The entry's settings, each marked as proven in the logbook.
     pub fn settings(&self) -> LaserSettings {
         LaserSettings {
@@ -314,6 +333,26 @@ mod tests {
         ] {
             assert_eq!(LogbookKey::from_file_name(name), None, "{name}");
         }
+    }
+
+    #[test]
+    fn an_entry_read_back_must_be_in_the_file_named_for_it() {
+        let entry = entry();
+        entry
+            .check_file_name("wood.blue-20w.dither_engrave.json")
+            .unwrap();
+        entry
+            .check_file_name("wood.blue-20w.dither_engrave")
+            .unwrap();
+        for name in ["slate.blue-20w.dither_engrave.json", "notes.json", ""] {
+            let error = entry.check_file_name(name).unwrap_err();
+            assert!(error.to_string().contains("must agree"), "{name}: {error}");
+        }
+        let broken = LogbookEntry { passes: 0, ..entry };
+        let error = broken
+            .check_file_name("wood.blue-20w.dither_engrave.json")
+            .unwrap_err();
+        assert_eq!(error.problems()[0].field, "passes");
     }
 
     #[test]

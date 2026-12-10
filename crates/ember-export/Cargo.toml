@@ -1,6 +1,6 @@
 [package]
 name = "ember-export"
-description = "Emberline writers: SVG and PNG for xTool Studio, with their read-back and contract checks; the job sheet in Phase 2"
+description = "Emberline writers: SVG and PNG for xTool Studio and the job sheet as a PDF, with their read-back and contract checks"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true

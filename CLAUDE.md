@@ -82,12 +82,15 @@ Run from the repository root. The Rust toolchain is pinned in
 | Performance budgets | `cargo test --release --lib --bins --tests -- --ignored` |
 | Docs build clean | `cargo doc --no-deps` with `RUSTDOCFLAGS=-D warnings` |
 | Regenerate fixtures | `cargo fixtures` (verify with `cargo fixtures --check`) |
+| Regenerate golden jobs | `cargo golden` (verify with `cargo golden --check`) |
 | Run the command line | `cargo run -p emberline-cli -- --help` |
 | App: install | `npm ci` in `app/` |
 | App: types, build, tests | `npm run build` and `npm test` in `app/` |
 | App: lint and test the shell | `cargo clippy -p emberline-app --all-targets -- -D warnings` and `cargo test -p emberline-app` |
 | App: run it | `npm run tauri dev` in `app/` |
 | App: smoke test (Windows) | `npm run smoke` in `app/` |
+| App: third-party notices | `npm run notices` in `app/` (verify with `-- --check`) |
+| App: Windows installer | `npm run installer` in `app/` |
 
 Plain `cargo test`, `cargo clippy` and `cargo build` act on the engine, the
 command line and the fixture generator. The Tauri shell is in the workspace
@@ -101,12 +104,14 @@ above for anyone who touches `app/`.
 crates/ember-core       shared types; everything else depends on it
 crates/ember-import     shared: reads PNG and JPEG files into pictures
 crates/ember-export     shared: writes SVG and PNG, and reads them back;
-                        the job sheet comes in Phase 2
-crates/ember-trace      } empty until Phase 1; each has a README
-crates/ember-photo      } stating its scope, interfaces and
-crates/ember-geom       } "done when"
-crates/ember-text       }
+                        the job sheet as a PDF
+crates/ember-trace      } the engine, built in Phase 1: trace, photo,
+crates/ember-photo      } geometry, text, preview and calibration;
+crates/ember-geom       } each has a README stating its scope and
+crates/ember-text       } interfaces
 crates/ember-sim        }
+crates/ember-job        a whole job: the draft, its check, previews and
+                        export, for the app and the command line
 crates/ember-fixtures   test support: draws the fixtures; never shipped
 crates/emberline-cli    the command line; one file per subcommand, and
                         src/io.rs, the one place files are read and written

@@ -5,7 +5,7 @@
 import { act } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import type { JobDraft, View } from "../src/lib/engine";
-import { standIn } from "../src/mock";
+import { standIn } from "./double";
 import { all, button, click, close, field, fill, page, says, settle, text, under } from "./helpers/app";
 import { adjusting, dialog } from "./helpers/job";
 
@@ -156,9 +156,9 @@ describe("the photo workspace", () => {
     const method = field<HTMLSelectElement>("Method");
     expect([...method.querySelectorAll("optgroup")].map((group) => group.label).length).toBeGreaterThan(1);
     expect(() => field("Screen angle")).toThrow();
-    await fill(method, "line_halftone");
+    await fill(method, "halftone_line");
     expect(field("Screen angle").value).toBe("45");
-    expect(lastDraft().photo?.dither_method).toBe("line_halftone");
+    expect(lastDraft().photo?.dither_method).toBe("halftone_line");
   });
 
   it("makes greyscale instead of dots, and the layer follows", async () => {

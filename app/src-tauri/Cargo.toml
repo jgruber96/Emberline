@@ -29,9 +29,16 @@ tauri-build = { workspace = true }
 
 [dependencies]
 ember-core = { workspace = true }
+ember-export = { workspace = true }
+ember-import = { workspace = true }
+ember-job = { workspace = true }
+ember-photo = { workspace = true }
+ember-sim = { workspace = true }
+ember-text = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tauri = { workspace = true }
+tauri-plugin-dialog = { workspace = true }
 
 [lints]
 workspace = true

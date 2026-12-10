@@ -12,7 +12,8 @@
 //!   methods, the line intervals, or text and line widths.
 //! - `sim read` turns a burned grey ramp into the material's tone curve,
 //!   from a photo of it or from two patches counted by eye.
-//! - `sim logbook` records what worked, shows it, and starts a job from it.
+//! - `sim logbook` records what worked, shows it, lists it, and starts a job
+//!   from it.
 //!
 //! The material is named the same way throughout: `--job`, or `--material`
 //! (or `--burns` where no logbook is involved), with `--module` for the
@@ -373,6 +374,11 @@ enum LogbookAction {
     Record(Box<RecordArgs>),
     /// Show the entry for a material, a laser module and a kind of burn
     Show(Box<ShowArgs>),
+    /// List every entry in the logbook folder
+    ///
+    /// An entry that cannot be read is named on standard error and left
+    /// out; the others are listed all the same.
+    List(ListArgs),
     /// Start a job from the logbook
     ///
     /// Each layer of the job that has an entry for the job's material and
@@ -453,6 +459,14 @@ struct RecordArgs {
 struct ShowArgs {
     #[command(flatten)]
     entry: EntryOf,
+}
+
+/// The arguments of `sim logbook list`.
+#[derive(Debug, clap::Args)]
+struct ListArgs {
+    /// The logbook folder
+    #[arg(long, value_name = "FOLDER")]
+    logbook: PathBuf,
 }
 
 /// The arguments of `sim logbook apply`.
@@ -834,21 +848,25 @@ fn read_entry(folder: &Path, key: &LogbookKey) -> Result<Option<LogbookEntry>> {
     if !path.is_file() {
         return Ok(None);
     }
-    let entry: LogbookEntry = io::read_document(&path)?;
-    entry.validate()?;
-    if entry.key() != *key {
-        return Err(Error::invalid(
-            format!("logbook entry in {}", path.display()),
-            "material",
-            format!(
-                "the file holds the entry for {}, not for {}: its name and its contents must \
-                 agree",
-                entry.key().file_stem(),
-                key.file_stem()
-            ),
-        ));
-    }
-    Ok(Some(entry))
+    read_entry_file(&path).map(Some)
+}
+
+/// Reads the logbook entry in the file at `path`, which must be named for
+/// it.
+fn read_entry_file(path: &Path) -> Result<LogbookEntry> {
+    let entry: LogbookEntry = io::read_document(path)?;
+    let name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    entry.check_file_name(&name).map_err(|error| match error {
+        Error::Invalid { problems, .. } => Error::Invalid {
+            what: format!("logbook entry in {}", path.display()),
+            problems,
+        },
+        other => other,
+    })?;
+    Ok(entry)
 }
 
 fn entry_path(folder: &Path, key: &LogbookKey) -> PathBuf {
@@ -1617,6 +1635,80 @@ fn show(args: &ShowArgs, context: &Context) -> Result<()> {
     }
 }
 
+/// What `sim logbook list` reports.
+#[derive(Debug, Serialize)]
+struct Listing {
+    /// The folder listed.
+    folder: String,
+    /// Every entry that could be read, in the order of their files' names.
+    entries: Vec<LogbookEntry>,
+    /// The entries' files that could not be read, each with why.
+    unread: Vec<Unread>,
+}
+
+/// A file of the logbook that could not be read.
+#[derive(Debug, Serialize)]
+pub(crate) struct Unread {
+    file: String,
+    problem: String,
+}
+
+/// Every entry in a logbook's folder that can be read, in the order of
+/// their files' names, and the files named as entries that cannot, each
+/// with why; each of those is noted as left out.
+pub(crate) fn read_logbook(
+    folder: &Path,
+    context: &Context,
+) -> Result<(Vec<LogbookEntry>, Vec<Unread>)> {
+    let mut entries = Vec::new();
+    let mut unread = Vec::new();
+    for path in io::list_folder(folder, "json")? {
+        let name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        // Only the files named as entries are entries; anything else the
+        // owner keeps in the folder is theirs.
+        if LogbookKey::from_file_name(&name).is_none() {
+            continue;
+        }
+        match read_entry_file(&path) {
+            Ok(entry) => entries.push(entry),
+            Err(error) => {
+                context.note(&format!("{name} is left out: {error}"));
+                unread.push(Unread {
+                    file: name,
+                    problem: error.to_string(),
+                });
+            }
+        }
+    }
+    Ok((entries, unread))
+}
+
+fn list(args: &ListArgs, context: &Context) -> Result<()> {
+    let (entries, unread) = read_logbook(&args.logbook, context)?;
+    let listing = Listing {
+        folder: args.logbook.display().to_string(),
+        entries,
+        unread,
+    };
+    if context.json {
+        return print_json(&listing);
+    }
+    if listing.entries.is_empty() {
+        print_text(&format!(
+            "{} has no entries
+",
+            listing.folder
+        ));
+    }
+    for entry in &listing.entries {
+        print_text(&entry_text(entry));
+    }
+    Ok(())
+}
+
 /// What `sim logbook apply` did to one layer.
 #[derive(Debug, Serialize)]
 struct LayerReport {
@@ -1700,6 +1792,7 @@ pub fn run(args: &Args, context: &Context) -> Result<()> {
         Action::Read(args) => read(args, context),
         Action::Logbook(LogbookAction::Record(args)) => record(args, context),
         Action::Logbook(LogbookAction::Show(args)) => show(args, context),
+        Action::Logbook(LogbookAction::List(args)) => list(args, context),
         Action::Logbook(LogbookAction::Apply(args)) => apply(args, context),
     }
 }

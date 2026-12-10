@@ -10,7 +10,7 @@
  */
 
 import { useEffect, useState } from "react";
-import { Banner, Button, Fact, Section, Segmented, Select, problemFor, sentence } from "../components/controls";
+import { Banner, Button, Fact, NumberField, Section, Segmented, Select, problemFor, sentence } from "../components/controls";
 import { MaterialName } from "../components/MaterialName";
 import { PicturePane, WHOLE_PAGE, type PageView } from "../components/PicturePane";
 import { Screen } from "../components/Screen";
@@ -59,6 +59,9 @@ function CurveChart({ readBack }: { readBack: ReadBack }) {
   );
 }
 
+/** The fields whose problems are shown beside them, not in a banner. */
+const SHOWN_BESIDE = ["first_visible", "last_distinct", "power_percent", "speed_mm_per_s", "passes"];
+
 /** The ramp, read back: from a photo of it, or from two steps picked by eye. */
 function ReadRamp({ setup, card, linesPerCm }: { setup: CardSetup; card: CalibrationCard; linesPerCm: number }) {
   const { logbook } = useLoaded();
@@ -74,6 +77,13 @@ function ReadRamp({ setup, card, linesPerCm }: { setup: CardSetup; card: Calibra
 
   // The logbook entry a reading belongs to: one for each material, module and operation.
   const existing = logbook.entries.find((entry) => entry.material.id === setup.material.id && entry.module === setup.module && entry.operation === operation) ?? null;
+
+  // What the ramp was burned at: the curve holds for those settings, so the
+  // logbook keeps them with it. An entry already there offers its own.
+  const [burnedAt, setBurnedAt] = useState<{ power_percent: number | null; speed_mm_per_s: number | null; passes: number | null }>({ power_percent: null, speed_mm_per_s: null, passes: 1 });
+  useEffect(() => {
+    if (existing) setBurnedAt({ power_percent: existing.power_percent, speed_mm_per_s: existing.speed_mm_per_s, passes: existing.passes });
+  }, [existing?.id]);
 
   const begin = (what: string) => {
     setBusy(what);
@@ -119,8 +129,8 @@ function ReadRamp({ setup, card, linesPerCm }: { setup: CardSetup; card: Calibra
     if (!result) return;
     begin("Saving");
     const entry: LogbookEntry = existing
-      ? { ...existing, tone_curve: result.tone_curve, lines_per_cm: linesPerCm }
-      : { id: null, material: setup.material, module: setup.module, operation, power_percent: null, speed_mm_per_s: null, passes: null, lines_per_cm: linesPerCm, tone_curve: result.tone_curve, dot_gain: null, notes: "", photo: null, updated: null };
+      ? { ...existing, ...burnedAt, tone_curve: result.tone_curve, lines_per_cm: linesPerCm }
+      : { id: null, material: setup.material, module: setup.module, operation, ...burnedAt, lines_per_cm: linesPerCm, tone_curve: result.tone_curve, dot_gain: null, notes: "", photo: null, recorded_on: null };
     try {
       setSaved(await engine.logbookSave(entry));
       await refreshLogbook();
@@ -162,7 +172,7 @@ function ReadRamp({ setup, card, linesPerCm }: { setup: CardSetup; card: Calibra
       />
       {how === "photo" ? (
         <>
-          <p className="muted small">Photograph the card square on, in even light, with nothing shining on it.</p>
+          <p className="muted small">Photograph the card square on, in even light, with nothing shining on it, and crop the photo to the card's outer corners.</p>
           <div className="row">
             <Button icon="photo" disabled={busy !== null} onClick={() => void fromPhoto()}>
               Choose the photo…
@@ -174,7 +184,7 @@ function ReadRamp({ setup, card, linesPerCm }: { setup: CardSetup; card: Calibra
           <p className="muted small">Step 0 is untouched; step {last} is burned the most. Look at the burned card, not at the screen.</p>
           <div className="grid-2">
             <Select label="The first step that shows anything" value={String(first)} options={steps} problem={problem("first_visible")} onChange={(value) => setFirst(Number(value))} />
-            <Select label="The last step that differs from the one before" value={String(distinct)} options={steps} problem={problem("last_distinct")} onChange={(value) => setDistinct(Number(value))} />
+            <Select label="The last step that can still be told from the one after it" value={String(distinct)} options={steps} problem={problem("last_distinct")} onChange={(value) => setDistinct(Number(value))} />
           </div>
           <div className="row">
             <Button disabled={busy !== null} onClick={() => void byEye()}>
@@ -185,8 +195,14 @@ function ReadRamp({ setup, card, linesPerCm }: { setup: CardSetup; card: Calibra
       )}
       {busy && <p className="muted small">{busy}…</p>}
       {failure && failure.problems.length === 0 && <Banner tone="danger">{sentence(failure.message)}</Banner>}
-      {failure && failure.kind === "invalid" && failure.problems.some((each) => !["first_visible", "last_distinct"].includes(each.field)) && (
-        <Banner tone="danger">{failure.problems.map((each) => sentence(each.message)).join(". ")}.</Banner>
+      {failure && failure.kind === "invalid" && failure.problems.some((each) => !SHOWN_BESIDE.includes(each.field)) && (
+        <Banner tone="danger">
+          {failure.problems
+            .filter((each) => !SHOWN_BESIDE.includes(each.field))
+            .map((each) => sentence(each.message))
+            .join(". ")}
+          .
+        </Banner>
       )}
 
       {result && (
@@ -208,14 +224,19 @@ function ReadRamp({ setup, card, linesPerCm }: { setup: CardSetup; card: Calibra
                 {note}
               </p>
             ))}
+            <p className="small">What the ramp was burned at: the curve holds for these settings.</p>
+            <div className="grid-3">
+              <NumberField label="Power" unit="%" value={burnedAt.power_percent} emptyMeans="Not given yet" problem={problem("power_percent")} onChange={(power_percent) => setBurnedAt((each) => ({ ...each, power_percent }))} />
+              <NumberField label="Speed" unit="mm/s" value={burnedAt.speed_mm_per_s} emptyMeans="Not given yet" problem={problem("speed_mm_per_s")} onChange={(speed_mm_per_s) => setBurnedAt((each) => ({ ...each, speed_mm_per_s }))} />
+              <NumberField label="Passes" value={burnedAt.passes} decimals={0} emptyMeans="Not given yet" problem={problem("passes")} onChange={(passes) => setBurnedAt((each) => ({ ...each, passes }))} />
+            </div>
             <div className="row">
               <Button primary disabled={busy !== null} onClick={() => void save()}>
                 {existing ? "Update the logbook entry" : "Save to the logbook"}
               </Button>
             </div>
             <p className="muted small">
-              For <MaterialName name={setup.material.name} />, {OPERATION[operation].toLowerCase()}, at {number(linesPerCm, 0)} lines/cm.{" "}
-              {existing ? "The entry's power, speed and notes are kept." : "Power and speed are left for you to enter: the ramp does not find them."}
+              For <MaterialName name={setup.material.name} />, {OPERATION[operation].toLowerCase()}, at {number(linesPerCm, 0)} lines/cm.{existing ? " The entry's notes and photo are kept." : ""}
             </p>
             {saved && (
               <Banner

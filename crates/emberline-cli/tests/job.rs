@@ -257,3 +257,163 @@ fn control_characters_in_a_job_file_do_not_reach_the_terminal() {
     let output = run(&["job", "check", file.arg(), "--json"]);
     assert!(!output.stdout.contains(&0x1b));
 }
+
+#[test]
+fn a_draft_is_started_reported_previewed_and_exported() {
+    let scratch = TempDir::new("job-draft");
+    let draft = scratch.file("badge.json");
+    let output = run(&[
+        "job",
+        "new",
+        "--source",
+        "clip_art",
+        "--name",
+        "Badge",
+        "--picture",
+        &common::fixture("shapes/badge"),
+        "--material",
+        "slate",
+        "-o",
+        &draft,
+    ]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        stdout(&output).ends_with("badge.json: emberline.draft\n"),
+        "{}",
+        stdout(&output)
+    );
+
+    let output = run(&["job", "report", &draft]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = stdout(&output);
+    assert!(text.starts_with("Badge: ready to export\n"), "{text}");
+    assert!(
+        text.contains("Outline: filled engrave, 125 lines/cm (chosen for you)"),
+        "{text}"
+    );
+    let output = run(&["--json", "job", "report", &draft]);
+    let report: serde_json::Value = serde_json::from_str(&stdout(&output)).unwrap();
+    assert_eq!(report["ready"], true);
+    assert_eq!(report["layers"][0]["settings_state"], "empty");
+    assert!(report["layers"][0]["settings"]["power_percent"].is_null());
+    assert_eq!(report["geometry"]["shape"], "flat");
+
+    for stage in ["source", "prepared", "output", "burn"] {
+        let picture = scratch.file(&format!("{stage}.png"));
+        let output = run(&[
+            "job", "preview", &draft, "--stage", stage, "--width", "120", "-o", &picture,
+        ]);
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{stage}: {}",
+            stderr(&output)
+        );
+        assert!(stdout(&output).contains(": 120 x "), "{}", stdout(&output));
+    }
+    let output = run(&[
+        "job",
+        "preview",
+        &draft,
+        "--stage",
+        "sideways",
+        "-o",
+        &scratch.file("x.png"),
+    ]);
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+
+    let folder = scratch.file("out");
+    let output = run(&["job", "export", &draft, "-o", &folder]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = stdout(&output);
+    assert!(text.contains("Badge.svg: 80 x 80 mm, 1 layer"), "{text}");
+    assert!(
+        text.contains("Badge - job sheet.pdf: job sheet, 1 page"),
+        "{text}"
+    );
+    assert!(
+        text.contains("Next, in xTool Studio:\n  1. Import the SVG"),
+        "{text}"
+    );
+    assert_eq!(
+        common::names_in(&folder),
+        ["Badge - job sheet.pdf", "Badge.svg"]
+    );
+
+    // What was written passes its own check, the sheet included.
+    let output = run(&[
+        "export",
+        "check",
+        &format!("{folder}/Badge - job sheet.pdf"),
+    ]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        stdout(&output).contains("a job sheet, 1 page, with a thumbnail"),
+        "{}",
+        stdout(&output)
+    );
+    let output = run(&["--json", "export", "check", &format!("{folder}/Badge.svg")]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+
+    let output = run(&["--json", "job", "export", &draft, "-o", &folder]);
+    let exported: serde_json::Value = serde_json::from_str(&stdout(&output)).unwrap();
+    assert_eq!(exported["wrote"][1]["kind"], "job_sheet");
+    assert_eq!(exported["wrote"][1]["pages"], 1);
+    assert!(exported["next"].as_array().unwrap().len() >= 2);
+}
+
+#[test]
+fn a_draft_that_is_not_ready_is_reported_and_not_exported() {
+    let scratch = TempDir::new("job-unready");
+    let draft = scratch.file("words.json");
+    let output = run(&[
+        "job", "new", "--source", "text", "--name", "Words", "-o", &draft,
+    ]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+
+    // Checking is not failing.
+    let output = run(&["--json", "job", "report", &draft]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let report: serde_json::Value = serde_json::from_str(&stdout(&output)).unwrap();
+    assert_eq!(report["ready"], false);
+    let fields: Vec<&str> = report["problems"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["field"].as_str().unwrap())
+        .collect();
+    assert!(
+        fields.contains(&"material") && fields.contains(&"text.text"),
+        "{fields:?}"
+    );
+
+    let folder = scratch.file("out");
+    let output = run(&["job", "export", &draft, "-o", &folder]);
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert!(stderr(&output).contains("material"), "{}", stderr(&output));
+    assert!(!std::path::Path::new(&folder).exists());
+
+    // A text job has no picture, and the others need one.
+    let output = run(&[
+        "job",
+        "new",
+        "--source",
+        "photo",
+        "--name",
+        "P",
+        "-o",
+        &scratch.file("p.json"),
+    ]);
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    let output = run(&[
+        "job",
+        "new",
+        "--source",
+        "pottery",
+        "--name",
+        "P",
+        "-o",
+        &scratch.file("p.json"),
+    ]);
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+}

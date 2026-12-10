@@ -11,7 +11,8 @@ testdata/
     ramps/           tone: gradients, flat patches, a synthetic photograph
     text/            lettering drawn with a pen, in the fixtures' own font
     paper/           a drawing "photographed" on paper: shadow, noise, slant
-  golden/<crate>/    expected outputs of end-to-end jobs (none yet)
+  golden/<crate>/    expected outputs of end-to-end jobs
+    ember-job/       twenty whole jobs, written by `cargo golden`
 ```
 
 ## The fixtures
@@ -67,3 +68,30 @@ behaviour shows up as a difference. They belong under
 collide. Each crate that adds some documents, next to them, the one command
 that regenerates them, and regenerating is always a deliberate act with the
 reason in the commit message.
+
+### `ember-job`: whole jobs
+
+`testdata/golden/ember-job/<family>/<source>/` holds one whole job for each
+kind of source (photo, clip art, drawing, text) on each material family
+version 1 requires (powder coat, wood, stone and glass, leather, acrylic):
+twenty in all. Powder coat is a tapered tumbler on the rotary; the rest are
+flat. Each folder has the draft (`draft.json`), what the engine says of it
+(`report.json`), and every file the export writes: the PNG or SVG for xTool
+Studio and the job sheet. The drafts name their pictures from the fixtures,
+so any of them can be run by hand:
+
+```
+emberline-cli job export testdata/golden/ember-job/wood/photo/draft.json -o out
+```
+
+The jobs are defined in `crates/ember-job/tests/golden/mod.rs`, and
+`tests/golden.rs` fails if what they come to is not what is kept. A PNG is
+compared by its pixels and interval and a job sheet by its pages and text,
+so a new encoder that merely compresses differently does not fail it;
+everything else is compared byte for byte. When a change is meant:
+
+```
+cargo golden              # rewrite testdata/golden/ember-job
+cargo golden --check      # confirm it matches
+git diff --stat testdata  # look at what changed, and why
+```

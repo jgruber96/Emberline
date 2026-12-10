@@ -31,6 +31,10 @@ export default defineConfig({
     host: host || false,
     hmr: host ? { protocol: "ws", host, port: 1431 } : undefined,
     watch: { ignored: ["**/src-tauri/**"] },
+    // tests/commands.test.ts reads docs/app-commands.md, which is outside
+    // this folder; Vite serves nothing outside it unless told. In tests
+    // only, and that one file only.
+    fs: process.env.VITEST ? { allow: [".", "../docs/app-commands.md"] } : undefined,
   },
   build: {
     target: ["es2022", "chrome111", "safari16"],
@@ -39,8 +43,8 @@ export default defineConfig({
     environment: "jsdom",
     include: ["tests/**/*.test.{ts,tsx}"],
     setupFiles: ["tests/setup.ts"],
-    // The screen tests work the whole app against the stand-in, which draws
-    // real pictures: the longest take about 2 s here and over 5 s on a CI
+    // The screen tests work the whole app against the test double
+    // (tests/double), which draws real pictures: the longest take about 2 s here and over 5 s on a CI
     // Windows runner. Vitest's default of 5 s is no budget of the product's
     // (those are the perf_* tests in the engine); this leaves them room.
     testTimeout: 20_000,

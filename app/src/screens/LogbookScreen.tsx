@@ -11,7 +11,7 @@ import { MaterialName } from "../components/MaterialName";
 import { Screen } from "../components/Screen";
 import * as engine from "../lib/engine";
 import { pictureUrl, toEngineError, type EngineError, type LogbookEntry, type Material, type Operation } from "../lib/engine";
-import { interval, number, percent, when } from "../lib/format";
+import { day, interval, number, percent } from "../lib/format";
 import { navigate } from "../lib/route";
 import { refreshLogbook, useLoaded } from "../state/app";
 
@@ -93,9 +93,9 @@ function Editor({ start, onClose }: { start: LogbookEntry; onClose(): void }) {
           />
         </div>
         <div className="grid-3">
-          <NumberField label="Power" unit="%" value={entry.power_percent} emptyMeans="Not set" problem={problem("power_percent")} onChange={(power_percent) => change({ power_percent })} />
-          <NumberField label="Speed" unit="mm/s" value={entry.speed_mm_per_s} emptyMeans="Not set" problem={problem("speed_mm_per_s")} onChange={(speed_mm_per_s) => change({ speed_mm_per_s })} />
-          <NumberField label="Passes" value={entry.passes} decimals={0} emptyMeans="Not set" problem={problem("passes")} onChange={(passes) => change({ passes })} />
+          <NumberField label="Power" unit="%" value={entry.power_percent} emptyMeans="Not given yet" problem={problem("power_percent")} onChange={(power_percent) => change({ power_percent })} />
+          <NumberField label="Speed" unit="mm/s" value={entry.speed_mm_per_s} emptyMeans="Not given yet" problem={problem("speed_mm_per_s")} onChange={(speed_mm_per_s) => change({ speed_mm_per_s })} />
+          <NumberField label="Passes" value={entry.passes} decimals={0} emptyMeans="Not given yet" problem={problem("passes")} onChange={(passes) => change({ passes })} />
         </div>
         {operation?.needs_line_interval && (
           <Select
@@ -145,7 +145,7 @@ function Entry({ entry, onEdit, onDelete }: { entry: LogbookEntry; onEdit(): voi
           <strong className="grow">
             {operation?.name ?? entry.operation} <span className="muted">with the {module?.name ?? entry.module}</span>
           </strong>
-          {entry.updated && <span className="muted small">{when(entry.updated)}</span>}
+          {entry.recorded_on && <span className="muted small">{day(entry.recorded_on)}</span>}
         </div>
         <span className="small">{settingsLine(entry)}</span>
         {entry.tone_curve && (
@@ -190,13 +190,13 @@ export function LogbookScreen() {
     operation: choices.operations[0]?.id ?? "dither_engrave",
     power_percent: null,
     speed_mm_per_s: null,
-    passes: null,
+    passes: 1,
     lines_per_cm: null,
     tone_curve: null,
     dot_gain: null,
     notes: "",
     photo: null,
-    updated: null,
+    recorded_on: null,
   });
 
   const remove = async (entry: LogbookEntry) => {

@@ -14,6 +14,8 @@
 //! | vector artwork that Emberline wrote (SVG) | [`read_art`] | `ember-export` |
 //! | a raster for the laser that Emberline wrote (PNG) | [`read_burn`] | `ember-export` |
 //! | either of those two, whichever the file is | [`read_export`] | `ember-export` |
+//! | a job sheet that Emberline wrote (PDF) | [`read_sheet`] | `ember-export` |
+//! | any of those three, whichever the file is | [`read_made`] | `ember-export` |
 //! | a job, a profile, or any other document (JSON) | [`read_document`] | `ember-core` |
 //!
 //! | To write | Call |
@@ -22,8 +24,10 @@
 //! | a raster for the laser, as PNG | [`write_burn`] |
 //! | a preview or any other picture, as PNG | [`write_picture`] |
 //! | a document, as JSON | [`write_document`] |
+//! | a job sheet, as PDF | [`write_sheet`] |
 //!
 //! | a list of names, or any other plain text | [`read_text`] | |
+//! | the names of the files of one kind in a folder | [`list_folder`] | |
 //!
 //! Each writer returns a [`Written`]; a command collects them and hands them
 //! to [`report`], which prints one line a file, or JSON under `--json`.
@@ -57,7 +61,7 @@ use ember_core::job::Operation;
 use ember_core::json::{self, Document};
 use ember_core::raster::{BurnRaster, Picture};
 use ember_core::vector::VectorArt;
-use ember_export::{png, svg};
+use ember_export::{png, sheet, svg};
 use ember_import::Image;
 
 use crate::context::{Context, print_json};
@@ -187,6 +191,37 @@ pub fn read_export(path: &Path) -> Result<Export> {
     }
 }
 
+/// What is in a job sheet that Emberline wrote: its pages and its text.
+pub fn read_sheet(path: &Path) -> Result<sheet::SheetInfo> {
+    input(path)?;
+    let bytes = std::fs::read(path).map_err(|error| Error::io(path, error))?;
+    sheet::inspect(&bytes).map_err(|error| match error {
+        Error::Format { detail, .. } => Error::format(path.display().to_string(), detail),
+        other => other,
+    })
+}
+
+/// A file that Emberline made for the person, read back.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Made {
+    /// A file for xTool Studio.
+    Export(Export),
+    /// A job sheet, for the person at the laser.
+    Sheet(sheet::SheetInfo),
+}
+
+/// Reads any file that Emberline writes for the person: a job sheet, told
+/// by the PDF it begins as, or else a file for xTool Studio, read by
+/// [`read_export`].
+pub fn read_made(path: &Path) -> Result<Made> {
+    input(path)?;
+    if start_of(path)?.starts_with(b"%PDF-") {
+        read_sheet(path).map(Made::Sheet)
+    } else {
+        read_export(path).map(Made::Export)
+    }
+}
+
 /// What is in an SVG file that Emberline wrote: its size, and its layers
 /// with their colours.
 pub fn inspect_art(path: &Path) -> Result<svg::SvgInfo> {
@@ -202,6 +237,38 @@ fn start_of(path: &Path) -> Result<Vec<u8>> {
     let mut start = Vec::new();
     file.take(64).read_to_end(&mut start).map_err(failed)?;
     Ok(start)
+}
+
+/// The files directly in `folder` whose names end in `.extension` (in any
+/// case), in the order of their names. Folders inside it, and files whose
+/// names begin with a full stop (a save in progress, or a file the system
+/// keeps), are left out.
+///
+/// Fails if `folder` is not there or is a file. Listing reads nothing, so
+/// nothing is noted as an input; each file listed is read through the
+/// readers here, which note it.
+pub fn list_folder(folder: &Path, extension: &str) -> Result<Vec<PathBuf>> {
+    if folder.is_file() {
+        return Err(Error::format(
+            folder.display().to_string(),
+            "it is a file, not a folder",
+        ));
+    }
+    let failed = |error| Error::io(folder, error);
+    let suffix = format!(".{}", extension.to_lowercase());
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(folder).map_err(failed)? {
+        let entry = entry.map_err(failed)?;
+        let name = entry.file_name().to_string_lossy().to_lowercase();
+        if name.starts_with('.') || !name.ends_with(&suffix) {
+            continue;
+        }
+        if entry.file_type().map_err(failed)?.is_file() {
+            found.push(entry.path());
+        }
+    }
+    found.sort_by(|a, b| a.file_name().cmp(&b.file_name()));
+    Ok(found)
 }
 
 /// Reads a file of plain text, such as a list of names: UTF-8, with or
@@ -286,6 +353,11 @@ pub enum What {
         /// Its layout, such as `8-bit RGB`.
         layout: &'static str,
     },
+    /// A job sheet.
+    JobSheet {
+        /// How many pages it has.
+        pages: usize,
+    },
     /// A JSON document.
     Document {
         /// The kind of document, such as `emberline.job`.
@@ -325,6 +397,7 @@ impl Written {
                 format!("{size_px}, {operation}, {lines_per_cm} lines/cm, engraves at {size_mm:.2}")
             }
             What::Picture { size_px, layout } => format!("{size_px}, {layout}"),
+            What::JobSheet { pages } => format!("job sheet, {}", plural(*pages, "page")),
             What::Document { format } => (*format).to_owned(),
         };
         format!("wrote {}: {detail}", self.path)
@@ -379,6 +452,15 @@ pub fn write_picture(path: &Path, picture: &Picture) -> Result<Written> {
             layout: picture.label(),
         },
     ))
+}
+
+/// Writes a job sheet as a PDF.
+pub fn write_sheet(path: &Path, job_sheet: &sheet::JobSheet) -> Result<Written> {
+    let bytes = sheet::write(job_sheet)?;
+    let info = sheet::inspect(&bytes)?;
+    output(path)?;
+    ember_export::save(path, &bytes)?;
+    Ok(Written::new(path, What::JobSheet { pages: info.pages }))
 }
 
 /// Writes a document as JSON, in the wrapper every Emberline file has.
@@ -561,6 +643,37 @@ mod tests {
             std::env::temp_dir().join(format!("emberline-cli-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         folder
+    }
+
+    #[test]
+    fn a_folder_is_listed_by_kind_in_the_order_of_its_names() {
+        let folder = scratch("listing");
+        for name in [
+            "b.json",
+            "A.JSON",
+            ".partial.json",
+            "notes.txt",
+            "c.json.png",
+        ] {
+            std::fs::write(folder.join(name), "{}").unwrap();
+        }
+        std::fs::create_dir_all(folder.join("inner.json")).unwrap();
+        let listed = list_folder(&folder, "json");
+        let of_a_file = list_folder(&folder.join("b.json"), "json");
+        let missing = list_folder(&folder.join("missing"), "json");
+        std::fs::remove_dir_all(&folder).unwrap();
+
+        let names: Vec<String> = listed
+            .unwrap()
+            .iter()
+            .map(|path| path.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(names, ["A.JSON", "b.json"]);
+        let error = of_a_file.unwrap_err();
+        assert!(error.to_string().contains("not a folder"), "{error}");
+        let error = missing.unwrap_err();
+        assert_eq!(error.kind(), ember_core::error::ErrorKind::Io);
+        assert!(error.to_string().contains("missing"), "{error}");
     }
 
     #[test]

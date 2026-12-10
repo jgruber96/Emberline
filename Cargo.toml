@@ -17,6 +17,7 @@ members = [
     "crates/ember-text",
     "crates/ember-sim",
     "crates/ember-export",
+    "crates/ember-job",
     "crates/ember-fixtures",
     "crates/emberline-cli",
     "app/src-tauri",
@@ -30,6 +31,7 @@ default-members = [
     "crates/ember-text",
     "crates/ember-sim",
     "crates/ember-export",
+    "crates/ember-job",
     "crates/ember-fixtures",
     "crates/emberline-cli",
 ]
@@ -51,6 +53,7 @@ ember-geom = { path = "crates/ember-geom" }
 ember-text = { path = "crates/ember-text" }
 ember-sim = { path = "crates/ember-sim" }
 ember-export = { path = "crates/ember-export" }
+ember-job = { path = "crates/ember-job" }
 # Test support only: never a normal dependency of a shipped crate.
 ember-fixtures = { path = "crates/ember-fixtures" }
 
@@ -77,6 +80,9 @@ serde_json = { version = "1", features = ["float_roundtrip"] }
 # The app shell only (app/src-tauri); the brief names Tauri 2.
 tauri = { version = "2.13", features = [] }
 tauri-build = { version = "2.8", features = [] }
+# The system's own file dialogs, opened from the Rust side only (decisions
+# 15 and 17). The page is granted none of its commands.
+tauri-plugin-dialog = "2"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
