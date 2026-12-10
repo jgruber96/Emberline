@@ -372,7 +372,8 @@ Each item is committed and pushed when it is done.
 - [x] **One call for the whole pipeline** (`pipeline`): `process`, with the
       photo's own `Settings` as a document and what the job says as a
       `Target`; grayscale output as power by pixel; a preview at screen size.
-- [ ] `emberline-cli photo`.
+- [x] **`emberline-cli photo`**: `convert`, `preview`, `methods` and
+      `settings`, in place of the stub.
 - [ ] The performance budget.
 - [ ] The crate's README, and what is left for later phases.
 
@@ -380,6 +381,13 @@ Each item is committed and pushed when it is done.
 
 ```
 cargo test -p ember-photo
+cargo test -p emberline-cli --test photo
+
+cargo run -p emberline-cli -- photo convert testdata/fixtures/ramps/photo.png -o out/photo.png --width 40 --material wood
+cargo run -p emberline-cli -- export check out/photo.png
+cargo run -p emberline-cli -- photo preview testdata/fixtures/ramps/photo.png -o out/preview.png --width 40 --sharpen 1
+cargo run -p emberline-cli -- photo methods
+cargo run -p emberline-cli -- photo settings
 ```
 
 #### Testing checklist
@@ -414,6 +422,12 @@ cargo test -p ember-photo
 | A warp is applied in the one resample, and what it leaves blank is not burned | `pipeline::tests::a_warp_is_applied_in_the_same_step_and_its_blanks_are_not_burned` |
 | The settings are a document, and a job's raster layer gives the target | `pipeline::tests::the_settings_are_a_document`, `a_target_comes_from_the_jobs_raster_layer` |
 | The whole pipeline gives the same raster on every platform, for every method and for grayscale | `pipeline::tests::the_raster_is_the_same_on_every_platform` (pinned fingerprints, checked on Windows and Linux) |
+| `photo convert` writes a raster that passes the export contract: the machine grid, one bit a pixel, the resolution recorded | `emberline-cli` `tests/photo.rs`, `a_photo_becomes_a_raster_for_the_laser` |
+| The material decides the inversion and the owner can overrule it; every method makes a 1-bit raster; grayscale is 8 bits | `tests/photo.rs`, `the_material_decides_whether_the_photo_is_inverted`, `every_dither_method_makes_a_one_bit_raster`, `grayscale_output_is_eight_bits_of_power` |
+| A job document decides the size, the interval and the material; a job for an object that is not flat exits 3 | `tests/photo.rs`, `a_job_document_decides_the_size_the_interval_and_the_material`, `a_job_for_an_object_that_is_not_flat_waits_for_geometry` |
+| A picture already on the grid comes out dot for dot; a mask, a crop and a turn frame the photo | `tests/photo.rs`, `a_picture_already_on_the_grid_comes_out_dot_for_dot`, `a_mask_a_crop_and_a_turn_frame_the_photo` |
+| Settings can be kept in a document, and an option overrides it; a preview is the adjusted picture at screen size | `tests/photo.rs`, `settings_can_be_kept_in_a_document`, `a_preview_is_the_adjusted_picture_at_screen_size` |
+| What cannot be done is said plainly and nothing is written; the result is never written over the photo or the mask | `tests/photo.rs`, `what_cannot_be_done_is_said_plainly_and_nothing_is_written` |
 
 ### Workstream 3 — geometry (`ws-geom`, `ember-geom`)
 

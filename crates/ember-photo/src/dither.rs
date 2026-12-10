@@ -130,8 +130,7 @@ impl Method {
             }
             Method::Stucki => "Error diffusion like Jarvis-Judice-Ninke, a little crisper.",
             Method::Atkinson => {
-                "Error diffusion that keeps detail and deepens contrast; the lightest and \
-                 darkest tones go to nothing and to solid."
+                "Error diffusion that deepens contrast: light tones go blank, dark ones solid."
             }
             Method::Sierra => "Error diffusion close to Jarvis-Judice-Ninke.",
             Method::Bayer => "An ordered pattern: a regular cross-hatch.",
