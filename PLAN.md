@@ -412,7 +412,47 @@ do-not-laser warning wherever a material is named, a note when a picture is
 not sRGB, and line intervals as whole lines per cm from 10 to 300. Define
 the commands needed in `docs/app-commands.md`.
 
-- Not started.
+**In progress.** Not yet at "done when": only the first two items below are
+committed.
+
+- [x] **The command interface**: `docs/app-commands.md` describes every
+      command the interface asks of the engine, `app/src/lib/engine.ts` has
+      a typed function for each, and `app/src/lib/engine-types.ts` the
+      values that cross. A test holds the document and the code together.
+- [x] **A stand-in engine** (`app/src/mock`) that answers every command but
+      `app_info` until Phase 2, reached from `engine.ts` alone. Its copies
+      of the machine profile, the materials, the do-not-laser list and the
+      lists of choices are data files that tests in the app crate hold to
+      `ember-core`; its do-not-laser check is held to the engine's answers
+      for 26 names. It writes no files and ships no power or speed.
+- [ ] **The window and Settings**: written, not yet committed (the sidebar,
+      routing, shared controls, and Settings with the editable machine
+      profile and the theme control moved out of the title bar).
+      `app/tests/app.test.tsx` and the smoke test still describe the empty
+      shell and must be brought up to date with it before it is committed.
+- [ ] The job flow: source, material and object (with the turnable 3D
+      view), the four workspaces, preview, export.
+- [ ] Calibration, the logbook, and the first-run checklist.
+
+How to test what is committed: `npm run build` and `npm test` in `app/`,
+and `cargo test -p emberline-app`.
+
+| Feature | Proved by |
+|---|---|
+| Every command the interface calls is answered by the stand-in or by the Rust side, and is described in the document | `app/tests/engine.test.ts`, `commands.test.ts` |
+| The stand-in is reached from `engine.ts` alone | `engine.test.ts`, "the stand-in" |
+| A command that takes a while is given a task and a progress channel, and is told to stop when called off | `engine.test.ts`, "a command the Rust side answers" |
+| Line intervals are offered as whole lines per cm from 10 to 300, and any other is refused with the nearest | `stand-in.test.ts`, "what can be chosen", "a job in the making" |
+| The do-not-laser check answers as the engine does; a match warns and stops nothing | `stand-in.test.ts`, "the do-not-laser list", "a job in the making" |
+| A picture that is not sRGB is noted when opened and in the job | `stand-in.test.ts`, "opening a picture", "a job in the making" |
+| The stand-in's data is `ember-core`'s own | `app/src-tauri/src/lib.rs`, the four `the_stand_ins_*` tests |
+
+Stubs, all to be replaced in Phase 2 unless said otherwise:
+
+| What | Where |
+|---|---|
+| Every command but `app_info` is answered by the stand-in, with sample pictures, simple geometry and no files written | `app/src/mock` |
+| The system's file dialogs are not opened; Phase 2 must first decide what opens them (a dependency and a permission) | `docs/app-commands.md`, "For Phase 2" |
 
 ---
 
