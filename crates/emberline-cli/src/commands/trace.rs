@@ -5,12 +5,13 @@
 //! down the middle of pen lines (`--mode centreline`). The picture is read
 //! and the SVG written through [`crate::io`]; the tracing is `ember-trace`.
 //!
-//! A photograph of a page is made ready first: `--flatten` takes uneven
-//! light out of it, and `--prepared` writes the picture as it was traced.
+//! A photograph of a page is made ready first: `--straighten` redraws a
+//! page photographed at an angle as if from straight above, `--flatten`
+//! takes uneven light out of it, and `--prepared` writes the picture as it
+//! was traced.
 //!
-//! **Not here yet**, because `ember-trace` does not have them: perspective
-//! correction, multi-tone tracing and the minimum-feature check. `PLAN.md`
-//! lists them.
+//! **Not here yet**, because `ember-trace` does not have them: multi-tone
+//! tracing and the minimum-feature check. `PLAN.md` lists them.
 
 use std::fmt::Write as _;
 use std::path::PathBuf;
@@ -25,6 +26,9 @@ use ember_trace::centreline::{CentrelineOptions, trace_field_centreline};
 use ember_trace::field::Field;
 use ember_trace::flatten::{FlattenOptions, FlattenReport, flatten};
 use ember_trace::outline::{OutlineOptions, trace_field};
+use ember_trace::page::{
+    Corners, corners_from, describe, find_page, page_size, straighten, trimmed,
+};
 use ember_trace::source::{Ink, Source, suggest_ink};
 use ember_trace::threshold::{Threshold, threshold};
 
@@ -32,8 +36,27 @@ use crate::context::{Context, print_json};
 use crate::io::{self, Written};
 
 /// The arguments of `trace`.
+///
+/// They are kept behind one pointer: there are several times as many as
+/// any other subcommand has, and the command line holds one subcommand's
+/// arguments or another's in the same space.
 #[derive(Debug, clap::Args)]
 pub struct Args {
+    #[command(flatten)]
+    options: Box<Options>,
+}
+
+impl std::ops::Deref for Args {
+    type Target = Options;
+
+    fn deref(&self) -> &Options {
+        &self.options
+    }
+}
+
+/// What `trace` is asked to do.
+#[derive(Debug, clap::Args)]
+pub struct Options {
     /// The picture to trace: a PNG or a JPEG
     file: PathBuf,
 
@@ -89,6 +112,20 @@ pub struct Args {
     #[arg(long, value_name = "NAME")]
     layer: Option<String>,
 
+    /// Redraw the page of a photograph taken at an angle as if from straight
+    /// above, before anything else: `auto` finds the page on its desk, or
+    /// give its four corners in pixels, x,y of the top-left, top-right,
+    /// bottom-right and bottom-left. With both --width-mm and --height-mm
+    /// the page is redrawn in that shape; with one, in the shape its sides
+    /// appear to have
+    #[arg(
+        long,
+        value_name = "auto|X,Y,X,Y,X,Y,X,Y",
+        value_parser = parse_straighten,
+        allow_hyphen_values = true
+    )]
+    straighten: Option<StraightenChoice>,
+
     /// Take the uneven light out of a photograph of a page before it is
     /// divided into ink and paper, and quieten its grain: for a drawing
     /// photographed under a lamp
@@ -136,6 +173,33 @@ enum ThresholdChoice {
     Level(f64),
 }
 
+/// How the page of a photograph is straightened, as it is asked for.
+#[derive(Debug, Clone, PartialEq)]
+enum StraightenChoice {
+    /// The page is found in the picture.
+    Auto,
+    /// The page's corners are given.
+    Corners(Corners),
+}
+
+fn parse_straighten(text: &str) -> std::result::Result<StraightenChoice, String> {
+    if text == "auto" {
+        return Ok(StraightenChoice::Auto);
+    }
+    let numbers: std::result::Result<Vec<f64>, _> = text
+        .split(',')
+        .map(|number| number.trim().parse::<f64>())
+        .collect();
+    let numbers = numbers.map_err(|_| {
+        "give `auto`, or the page's four corners as eight numbers with commas between: x,y of \
+         the top-left, top-right, bottom-right and bottom-left"
+            .to_owned()
+    })?;
+    corners_from(&numbers)
+        .map(StraightenChoice::Corners)
+        .map_err(|error| error.to_string())
+}
+
 fn parse_threshold(text: &str) -> std::result::Result<ThresholdChoice, String> {
     match text {
         "auto" => Ok(ThresholdChoice::Auto),
@@ -158,6 +222,9 @@ struct Report {
     size_mm: Size,
     /// Which side was taken as the artwork.
     ink: Ink,
+    /// The page that was straightened, when one was. `size_px` is then the
+    /// size of the straightened page, which is what was traced.
+    page: Option<PageReport>,
     /// What flattening found, when the picture was flattened.
     flattened: Option<FlattenReport>,
     /// The lightness that divided ink from paper; `null` for an adaptive
@@ -178,6 +245,19 @@ struct Report {
     /// The width of the pen, as measured, for a centreline trace.
     stroke_width_mm: Option<f64>,
     wrote: Vec<Written>,
+}
+
+/// The page of a photograph, as it was straightened.
+#[derive(Debug, Serialize)]
+struct PageReport {
+    /// Its corners in the photograph, in pixels: top-left, top-right,
+    /// bottom-right, bottom-left, each `[x, y]`.
+    corners: [[f64; 2]; 4],
+    /// Whether the corners were found in the picture; `false` if they were
+    /// given.
+    found: bool,
+    /// The size it was redrawn at.
+    size_px: PixelSize,
 }
 
 fn plural(count: usize, one: &str, many: &str) -> String {
@@ -201,6 +281,19 @@ impl Report {
         let mut line = |label: &str, value: &str| {
             let _ = writeln!(text, "  {label:<LABEL$}{value}");
         };
+        if let Some(page) = &self.page {
+            let corners = page
+                .corners
+                .map(|[x, y]| ember_core::vector::Point::new(x, y));
+            line(
+                "Page",
+                &format!(
+                    "{} at {}; redrawn square",
+                    if page.found { "found" } else { "given" },
+                    describe(&corners)
+                ),
+            );
+        }
         if let Some(flattened) = &self.flattened {
             let mut found = format!(
                 "evened out; the darkest of the background had {:.0}% of the light of the \
@@ -282,6 +375,11 @@ fn engraved_size(args: &Args, pixels: PixelSize) -> Result<Size> {
             let height = positive("height-mm", height)?;
             Ok(Size::new(height * aspect, height))
         }
+        // A straightened page was drawn in the shape these two give.
+        (Some(width), Some(height)) if args.straighten.is_some() => Ok(Size::new(
+            positive("width-mm", width)?,
+            positive("height-mm", height)?,
+        )),
         (Some(_), Some(_)) => Err(Error::invalid(
             "arguments",
             "height-mm",
@@ -326,6 +424,83 @@ fn min_feature_mm(args: &Args, context: &Context) -> Result<f64> {
     Ok(spot.width.get().max(spot.height.get()))
 }
 
+/// How many pixels round the edge of a straightened page are made bare
+/// background: they are part page and part desk.
+const TRIM_PX: u32 = 2;
+
+/// A picture made ready for tracing.
+struct Prepared {
+    source: Source,
+    ink: Ink,
+    page: Option<PageReport>,
+    flattened: Option<FlattenReport>,
+}
+
+/// Makes `picture` ready: the page straightened, then the light flattened,
+/// each if asked for.
+fn prepare(args: &Args, picture: &Picture) -> Result<Prepared> {
+    // The side of the artwork may be guessed from the picture's edge, and
+    // the edge of a photograph of a page on a desk is desk. So when the
+    // page is straightened the guess is made afterwards, from the page.
+    let guess_later = args.ink == InkChoice::Auto && args.straighten.is_some();
+    let mut ink = match args.ink {
+        InkChoice::Dark => Ink::Dark,
+        InkChoice::Light => Ink::Light,
+        InkChoice::Auto if guess_later => Ink::Dark,
+        InkChoice::Auto => suggest_ink(picture),
+    };
+    let mut source = Source::new(picture, ink);
+
+    let mut page = None;
+    if let Some(choice) = &args.straighten {
+        let (corners, found) = match choice {
+            StraightenChoice::Corners(corners) => (*corners, false),
+            StraightenChoice::Auto => {
+                let guess = find_page(&source).ok_or_else(|| {
+                    Error::invalid(
+                        "arguments",
+                        "straighten",
+                        "no page was found in the picture: it may fill it, or have no straight \
+                         sides against the desk. Give its four corners instead",
+                    )
+                })?;
+                (guess.corners, true)
+            }
+        };
+        // Both sides given is the page's true shape; one, and its shape is
+        // taken from how long its sides appear.
+        let shape = match (args.width_mm, args.height_mm) {
+            (Some(width), Some(height)) if width > 0.0 && height > 0.0 => Some(width / height),
+            _ => None,
+        };
+        let size_px = page_size(&corners, shape)?;
+        source = trimmed(&straighten(&source, &corners, size_px)?, TRIM_PX);
+        if guess_later {
+            ink = suggest_ink(&source.to_picture());
+            source = Source::from_light(source.into_light(), ink);
+        }
+        page = Some(PageReport {
+            corners: corners.map(|corner| [corner.x, corner.y]),
+            found,
+            size_px,
+        });
+    }
+
+    let mut flattened = None;
+    if args.flatten {
+        let options = FlattenOptions::for_picture(source.width(), source.height());
+        let flat = flatten(&source, &options)?;
+        source = flat.source;
+        flattened = Some(flat.report);
+    }
+    Ok(Prepared {
+        source,
+        ink,
+        page,
+        flattened,
+    })
+}
+
 /// The picture as it was divided: ink black, paper white.
 fn preview_of(field: &Field) -> Picture {
     Picture::Gray8(field.mask().map(|&ink| if ink { 0 } else { u8::MAX }))
@@ -359,37 +534,30 @@ pub fn run(args: &Args, context: &Context) -> Result<()> {
             }
         }
     }
-    if args.prepared.is_some() && !args.flatten {
+    if args.prepared.is_some() && !args.flatten && args.straighten.is_none() {
         return Err(Error::invalid(
             "arguments",
             "prepared",
-            "nothing is done to the picture before it is traced: give --flatten as well",
+            "nothing is done to the picture before it is traced: give --flatten or --straighten \
+             as well",
         ));
     }
     let image = io::read_picture(&args.file, context)?;
-    let picture = &image.picture;
-    let size_px = picture.size();
+    let Prepared {
+        source,
+        ink,
+        page,
+        flattened,
+    } = prepare(args, &image.picture)?;
+    let size_px = source.size();
     let size_mm = engraved_size(args, size_px)?;
     let min_feature = min_feature_mm(args, context)?;
 
-    let ink = match args.ink {
-        InkChoice::Dark => Ink::Dark,
-        InkChoice::Light => Ink::Light,
-        InkChoice::Auto => suggest_ink(picture),
-    };
     let method = match args.threshold {
         ThresholdChoice::Auto => Threshold::Auto,
         ThresholdChoice::Adaptive => Threshold::adaptive_for(size_px.width, size_px.height),
         ThresholdChoice::Level(level) => Threshold::Level { level },
     };
-    let mut source = Source::new(picture, ink);
-    let mut flattened = None;
-    if args.flatten {
-        let options = FlattenOptions::for_picture(size_px.width, size_px.height);
-        let flat = flatten(&source, &options)?;
-        source = flat.source;
-        flattened = Some(flat.report);
-    }
     let prepared = args.prepared.as_ref().map(|_| source.to_picture());
     let divided = threshold(&source, method)?;
     let preview = args.preview.as_ref().map(|_| preview_of(&divided.field));
@@ -400,6 +568,7 @@ pub fn run(args: &Args, context: &Context) -> Result<()> {
         size_px,
         size_mm,
         ink,
+        page,
         flattened,
         level: divided.level,
         specks_removed: 0,
@@ -485,6 +654,7 @@ mod tests {
             size_px: PixelSize::new(512, 512),
             size_mm: Size::new(40.0, 40.0),
             ink: Ink::Dark,
+            page: None,
             flattened: None,
             level: Some(0.5),
             specks_removed: 3,

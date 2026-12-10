@@ -31,7 +31,9 @@ assert!((bounds.min.x - 10.0).abs() < 1e-6 && (bounds.max.x - 40.0).abs() < 1e-6
 ```
 
 From the command line: `emberline-cli trace logo.png --width-mm 50 -o
-logo.svg`, and `--mode centreline` for a pen drawing.
+logo.svg`, and `--mode centreline` for a pen drawing. For a photograph of
+a page, `--straighten auto` (or its four corners) and `--flatten` come
+first.
 
 ## Scope
 
@@ -46,8 +48,9 @@ logo.svg`, and `--mode centreline` for a pen drawing.
   the paper comes out white, and grain is blurred just enough for the
   line to be followed. After it the automatic threshold finds a drawing
   that was in shadow, or in faint pencil.
-- *Not built.* Perspective correction for drawings photographed at an angle:
-  a four-corner pick, with automatic page detection as a first guess.
+- **Built.** Perspective correction for drawings photographed at an angle:
+  the page is redrawn square from its four corners, which a person picks,
+  with the page found on its desk as the first guess.
 - *Not built.* Multi-tone trace: 2 to 4 grey levels as separate layers, each
   for a different power setting. (`threshold::otsu_levels` finds the levels.)
 - *Not built.* Minimum-feature check: strokes and gaps thinner than the laser
@@ -64,6 +67,7 @@ the result to an object (`ember-geom`), and anything with a user interface.
 | Module | What it does |
 |---|---|
 | `source` | A picture as one plane of light, and which side of it is the artwork (`Ink::Dark` or `Ink::Light`). Edges are looked for on the scale a file stores, where drawn artwork is blended. |
+| `page` | The page in a photograph. `straighten` redraws what lies between its four corners as a rectangle, through the projective map of Heckbert (1989), in linear light. `find_page` is the first guess at the corners: the picture is divided in two (Otsu), the part on the border is the desk, the largest area of the other is the page; its convex hull (Andrew, 1979) gives four rough corners, and each side is then measured in the photograph to a fraction of a pixel and the corners put where the sides' lines cross. |
 | `flatten` | Takes uneven light out of a photograph of a page: the background's tone is read off each tile of the picture as a quantile, taken to change steadily between tiles, and divided out in linear light. Measures the grain and blurs it down to what the contrast can bear. |
 | `threshold` | Divides ink from paper: `Auto` (Otsu, 1979), `Level`, or `Adaptive` (Sauvola and Pietikäinen, 2000). |
 | `field` | The result: one number a pixel, greater than zero for ink, whose size says how far the pixel is from the edge. The preview is its bitmap, `Field::mask`. |
@@ -110,7 +114,15 @@ Recorded so that nobody is surprised, and measured by the round-trip suite:
   instead of twice.
 - **Flattening filled artwork.** A solid area that fills more than three
   quarters of a tile is taken for background and comes out hollow, and a
-  desk around a page is flattened as if it were paper.
+  desk around a page is flattened as if it were paper: straighten first.
+- **Straightening.** Four corners give the page's shape as it appears,
+  not as it is: unless the true shape is given, a page seen well from
+  one side comes out up to a tenth too wide or too high. A page is only
+  found where the desk shows along all four of its sides and differs
+  from it in tone; otherwise none is reported and the corners must be
+  picked. The outermost two pixels of a straightened page, part page
+  and part desk, are best made background (`page::trimmed`), which
+  loses any artwork that runs to the very edge of the sheet.
 - **Speed.** A 512-pixel logo takes a quarter of a second, most of it in the
   search for the fewest curves round large circles. Nothing has been done
   for a photograph of a drawing at camera resolution, and there is no
@@ -143,3 +155,5 @@ shapes with their ground truth and the reference rasterizer.
 | Lettering with a 0.3 mm pen, and with a 1.2 mm pen | 92%, 94% | not measured | the same |
 | A pen drawing in shadow, flattened | 97.5% | not measured | the same |
 | A faint pencil drawing in grain, flattened | 94% | not measured | at most two and a half times |
+| A pen drawing photographed at an angle, straightened from picked corners and from found ones, then flattened | 96.5% | 0.1 mm for square corners; 0.3 mm on the diagonal | the same |
+| The corners of its page, as found | | a tenth of a pixel | |

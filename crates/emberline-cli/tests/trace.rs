@@ -420,7 +420,10 @@ fn the_prepared_picture_needs_something_done_and_a_file_of_its_own() {
         );
     };
     let other = scratch.file("other.png");
-    refused(&["--prepared", &other], "give --flatten as well");
+    refused(
+        &["--prepared", &other],
+        "give --flatten or --straighten as well",
+    );
     refused(
         &["--flatten", "--prepared", &svg],
         "the prepared picture and the SVG cannot be one file",
@@ -432,6 +435,134 @@ fn the_prepared_picture_needs_something_done_and_a_file_of_its_own() {
     refused(
         &["--flatten", "--prepared", &star],
         "is the input; writing the result there would replace it",
+    );
+    assert!(scratch.names().is_empty(), "{:?}", scratch.names());
+}
+
+#[test]
+fn a_page_photographed_at_an_angle_is_found_and_straightened() {
+    let scratch = TempDir::new("trace-straighten");
+    let (svg, prepared) = (scratch.file("drawing.svg"), scratch.file("page.png"));
+    let slanted = fixture("paper/drawing-perspective");
+    // The page is 48 x 36 mm; with both sides given it is redrawn in that
+    // shape.
+    let output = run(&[
+        "trace",
+        &slanted,
+        "--mode",
+        "centreline",
+        "--width-mm",
+        "48",
+        "--height-mm",
+        "36",
+        "--straighten",
+        "auto",
+        "--flatten",
+        "--prepared",
+        &prepared,
+        "-o",
+        &svg,
+        "--json",
+    ]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let report = json(&stdout(&output));
+    // The corners the fixture's page was photographed at.
+    let page = &report["page"];
+    assert_eq!(page["found"], true);
+    let truth = [[70.0, 40.0], [420.0, 62.0], [446.0, 318.0], [38.0, 300.0]];
+    for (corner, [x, y]) in truth.iter().enumerate() {
+        let found = &page["corners"][corner];
+        let (dx, dy) = (
+            found[0].as_f64().unwrap() - x,
+            found[1].as_f64().unwrap() - y,
+        );
+        assert!(dx.abs() < 0.1 && dy.abs() < 0.1, "corner {corner}: {found}");
+    }
+    // As wide as its longer side appears, and three quarters as high.
+    assert_eq!(page["size_px"]["width"], 408);
+    assert_eq!(page["size_px"]["height"], 306);
+    assert_eq!(report["size_px"]["width"], 408);
+    assert_eq!(report["size_mm"]["width"], 48.0);
+    assert_eq!(report["size_mm"]["height"], 36.0);
+    // The drawing: the strokes of the drawing in even light, its two loops,
+    // its pen.
+    assert_eq!(report["loops"], 2);
+    assert_eq!(report["paths"], 19);
+    let pen = report["stroke_width_mm"].as_f64().unwrap();
+    assert!((pen - 0.5).abs() < 0.1, "{pen}");
+    assert_eq!(report["wrote"][1]["size_px"]["width"], 408);
+
+    let checked = run(&["export", "check", &svg, "--json"]);
+    assert_eq!(checked.status.code(), Some(0), "{}", stderr(&checked));
+    assert_eq!(json(&stdout(&checked))["size_mm"]["height"], 36.0);
+
+    // The corners given, and one side: the page's shape is then as its
+    // sides appear, a little wider than it was.
+    let output = run(&[
+        "trace",
+        &slanted,
+        "--mode",
+        "centreline",
+        "--width-mm",
+        "48",
+        "--straighten",
+        "70,40,420,62,446,318,38,300",
+        "--flatten",
+        "--ink",
+        "auto",
+        "-o",
+        &svg,
+    ]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = stdout(&output);
+    assert!(
+        text.contains("drawing-perspective.png: centreline trace, 408 x 262 px to be engraved at"),
+        "{text}"
+    );
+    assert!(
+        text.contains(
+            "  Page       given at (70.0, 40.0), (420.0, 62.0), (446.0, 318.0), (38.0, 300.0); \
+             redrawn square\n"
+        ),
+        "{text}"
+    );
+    // The desk is dark and so is the pen: guessed from the page, not from
+    // the photograph's edge, the ink is the pen.
+    assert!(text.contains("  Ink        dark, "), "{text}");
+}
+
+#[test]
+fn a_page_that_cannot_be_straightened_is_refused() {
+    let scratch = TempDir::new("trace-no-page");
+    let svg = scratch.file("out.svg");
+    let refused = |picture: &str, straighten: &str, expected: &str| {
+        let output = run(&[
+            "trace",
+            picture,
+            "--width-mm",
+            "48",
+            "--straighten",
+            straighten,
+            "-o",
+            &svg,
+        ]);
+        assert_eq!(output.status.code(), Some(2), "{straighten}");
+        assert!(
+            stderr(&output).contains(expected),
+            "{straighten}: {}",
+            stderr(&output)
+        );
+    };
+    // The page fills this photograph: there is none to find.
+    let even = fixture("paper/drawing-even");
+    refused(&even, "auto", "no page was found in the picture");
+    refused(&even, "1,2,3", "four corners are eight numbers");
+    refused(&even, "here", "give `auto`, or the page's four corners");
+    // The wrong way round.
+    refused(
+        &even,
+        "38,300,446,318,420,62,70,40",
+        "in the order top-left, top-right, bottom-right, bottom-left",
     );
     assert!(scratch.names().is_empty(), "{:?}", scratch.names());
 }

@@ -43,7 +43,7 @@
 //! An area of solid ink that fills more than three quarters of a tile is
 //! taken for background and comes out hollow, as with the adaptive
 //! threshold: use larger tiles for filled artwork. A page lying on a desk
-//! should be straightened first, or the desk is flattened
+//! should be straightened first ([`crate::page`]), or the desk is flattened
 //! as if it were paper.
 
 use serde::{Deserialize, Serialize};

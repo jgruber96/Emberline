@@ -25,6 +25,7 @@ use ember_trace::centreline::{Centreline, CentrelineOptions, trace_centreline};
 use ember_trace::fit::joint_turns;
 use ember_trace::flatten::{FlattenOptions, flatten};
 use ember_trace::outline::{HARD_TOLERANCE_PX, Outline, OutlineOptions, trace_outline};
+use ember_trace::page::{Corners, find_page, page_size, straighten, trimmed};
 use ember_trace::source::{Ink, Source};
 
 /// A turn of more than this, in radians, is a corner: about 17 degrees.
@@ -546,4 +547,109 @@ fn flattening_leaves_a_drawing_in_even_light_as_it_was() {
     flat.check(0.98);
     assert_eq!(flat.traced.report.strokes, plain.traced.report.strokes);
     assert_eq!(flat.traced.report.segments, plain.traced.report.segments);
+}
+
+/// The page of a photograph taken at an angle, as tracing is given it:
+/// redrawn square from its `corners`, in the page's true shape and at the
+/// size that loses nothing the photograph shows, its margin trimmed of the
+/// desk, and flattened.
+fn straightened(source: &Source, corners: &Corners, fixture: &Fixture) -> Source {
+    let page = fixture.truth.art.as_ref().unwrap().size_mm;
+    let shape = page.width.get() / page.height.get();
+    let size = page_size(corners, Some(shape)).unwrap();
+    flattened(trimmed(&straighten(source, corners, size).unwrap(), 2))
+}
+
+/// The furthest any of the house's corners is from the nearest joint of a
+/// traced drawing: the four that are square to the page, and the three on
+/// the diagonal.
+fn house_corner_errors(drawing: &Penned) -> (f64, f64) {
+    let joints = drawing.joints();
+    let worst = |corners: &[(f64, f64)]| {
+        corners
+            .iter()
+            .map(|&(x, y)| {
+                joints
+                    .iter()
+                    .map(|joint| joint.distance(Point::new(x, y)))
+                    .fold(f64::INFINITY, f64::min)
+            })
+            .fold(0.0, f64::max)
+    };
+    (
+        worst(&[(20.0, 30.0), (8.0, 30.0), (12.5, 24.0), (15.5, 24.0)]),
+        worst(&[(8.0, 18.0), (20.0, 18.0), (14.0, 12.0)]),
+    )
+}
+
+#[test]
+fn the_page_is_found_in_a_photograph_taken_at_an_angle() {
+    // The drawing's page lying on a desk, photographed from one side under
+    // a lamp: the page is a quadrilateral that takes up a little over half
+    // of the photograph.
+    let fixture = catalog::build("paper/drawing-perspective").unwrap();
+    let truth = fixture.truth.page_corners.unwrap();
+    let source = Source::new(&picture_of(&fixture.pixels), Ink::Dark);
+    let guess = find_page(&source).expect("there is a page in the photograph");
+    for (found, corner) in guess.corners.iter().zip(&truth) {
+        let error = found.distance(*corner);
+        assert!(
+            error < 0.1,
+            "the corner at {corner:?} was found {error:.3} px away, at {found:?}"
+        );
+    }
+    assert!((0.55..0.58).contains(&guess.share), "{}", guess.share);
+
+    // Where the page fills the photograph there is none to find, shadow or
+    // no shadow, and a person picks the corners.
+    for id in [
+        "paper/drawing-even",
+        "paper/drawing-shadow",
+        "paper/pencil-faint",
+    ] {
+        let fixture = catalog::build(id).unwrap();
+        let source = Source::new(&picture_of(&fixture.pixels), Ink::Dark);
+        assert_eq!(find_page(&source), None, "{id}");
+    }
+}
+
+#[test]
+fn a_drawing_photographed_at_an_angle_traces_once_straightened() {
+    // As it is, the desk is the darker part of the photograph and the
+    // automatic threshold traces it.
+    let slanted = penned("paper/drawing-perspective");
+    assert!(slanted.overlap() < 0.5, "{}", slanted.overlap());
+
+    // With its four corners picked (here, the true ones) the page is
+    // redrawn square, and the drawing comes back at a bar a point and a
+    // half below the drawing in even light: every pixel of it has been
+    // through one more resampling.
+    let picked = penned_after("paper/drawing-perspective", |source, fixture| {
+        let corners = fixture.truth.page_corners.unwrap();
+        straightened(&source, &corners, fixture)
+    });
+    picked.check(0.965);
+    assert_eq!(picked.traced.report.loops, 2);
+    assert_eq!(
+        picked.traced.report.strokes,
+        penned("paper/drawing-even").traced.report.strokes
+    );
+    // The house's corners are where they were drawn on the page, not where
+    // they were in the photograph: the square ones within 0.1 mm, the ones
+    // on the diagonal within 0.3 mm as in even light.
+    let (square, diagonal) = house_corner_errors(&picked);
+    assert!(square <= 0.1, "a square corner is {square:.3} mm out");
+    assert!(diagonal <= 0.3, "a diagonal corner is {diagonal:.3} mm out");
+
+    // With the corners as the first guess finds them, nothing picked by
+    // hand, it is held to the same.
+    let found = penned_after("paper/drawing-perspective", |source, fixture| {
+        let guess = find_page(&source).expect("there is a page in the photograph");
+        straightened(&source, &guess.corners, fixture)
+    });
+    found.check(0.965);
+    assert_eq!(found.traced.report.strokes, picked.traced.report.strokes);
+    let (square, diagonal) = house_corner_errors(&found);
+    assert!(square <= 0.1, "a square corner is {square:.3} mm out");
+    assert!(diagonal <= 0.3, "a diagonal corner is {diagonal:.3} mm out");
 }

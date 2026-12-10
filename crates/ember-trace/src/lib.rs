@@ -7,6 +7,7 @@ pub mod fit;
 pub mod flatten;
 mod geom;
 pub mod outline;
+pub mod page;
 mod region;
 pub mod source;
 pub mod threshold;

@@ -264,7 +264,7 @@ else is.
 | `text` subcommand exits 3 | `.../commands/text.rs`, `tests/text.rs` | workstream 4 |
 | `sim` subcommand exits 3 | `.../commands/sim.rs`, `tests/sim.rs` | workstream 5 |
 | Four empty engine crates | `crates/ember-{photo,geom,text,sim}` | Phase 1 |
-| Tracing has no perspective correction, no multi-tone trace and no minimum-feature check | `crates/ember-trace` (its README, "Scope"); `emberline-cli trace` has no option for any of them | workstream 1's second pass, `ws-trace-2`, in progress |
+| Tracing has no multi-tone trace and no minimum-feature check | `crates/ember-trace` (its README, "Scope"); `emberline-cli trace` has no option for either | workstream 1's second pass, `ws-trace-2`, in progress |
 | Tracing has no performance budget, and nothing has been done for its speed | `crates/ember-trace`; a 512-pixel logo takes a quarter of a second | workstream 1's second pass, `ws-trace-2`, in progress |
 | `commands/mod.rs` still says five subcommands are stubs, and names `trace` in its example | `crates/emberline-cli/src/commands/mod.rs`, a shared file workstream 1 did not edit | whoever next edits the shared command-line files |
 | No job sheet, and no export of a whole job in one step | `ember-export`; `emberline-cli export` checks files and writes calibration files only | Phase 2 |
@@ -367,8 +367,13 @@ one builds what it left, in the owner's order.
       bear. `paper/drawing-shadow` and `paper/pencil-faint` now trace with
       the automatic threshold and nothing set by hand. `emberline-cli trace
       --flatten`, and `--prepared FILE` for the picture as it was traced.
-- [ ] Perspective correction: a four-corner pick, with automatic page
-      detection as the first guess.
+- [x] Perspective correction (`page`): `straighten` redraws the page
+      square from four corners, in linear light; `find_page` is the first
+      guess at them, to a tenth of a pixel on `paper/drawing-perspective`;
+      `page_size` and `trimmed` choose the size and clear the margin.
+      `emberline-cli trace --straighten auto` or `--straighten
+      x,y,x,y,x,y,x,y`; with both `--width-mm` and `--height-mm` the page
+      is redrawn in that shape.
 - [ ] The minimum-feature check and its thicken step.
 - [ ] Multi-tone trace: 2 to 4 grey levels as separate layers.
 - [ ] A performance budget for a drawing at camera resolution.
@@ -379,8 +384,6 @@ These are in the crate's scope (brief section 4.1) and are not built yet;
 each is also in "Stubs and placeholders" above. None has a stub in the code:
 there is nothing to call.
 
-- Perspective correction, with page detection. `paper/drawing-perspective`
-  is not traced by any test.
 - Multi-tone trace, 2 to 4 grey levels as layers.
 - The minimum-feature check and the step that thickens.
 - A performance budget, and anything done for speed.
@@ -394,7 +397,9 @@ wide, and corners on the diagonal; `--ink auto` is a guess from the
 picture's edge. Flattening blurs a grainy photograph, which widens a line
 only a few pixels across (a faint 0.35 mm pencil line measures up to 0.2 mm
 wider, and takes up to two and a half times its true lines and curves); a
-solid area that fills most of a tile comes out hollow.
+solid area that fills most of a tile comes out hollow. A straightened page
+has the shape its sides appear to have unless its true shape is given, and
+a page is found only where desk shows along all four sides.
 
 #### How to test it
 
@@ -415,6 +420,10 @@ cargo run -p emberline-cli -- trace testdata/fixtures/paper/drawing-shadow.png \
     -o out/shadow.svg
 cargo run -p emberline-cli -- trace testdata/fixtures/paper/pencil-faint.png \
     --mode centreline --width-mm 48 --flatten -o out/pencil.svg
+# A page on a desk, photographed at an angle.
+cargo run -p emberline-cli -- trace testdata/fixtures/paper/drawing-perspective.png \
+    --mode centreline --width-mm 48 --height-mm 36 --straighten auto --flatten \
+    --prepared out/page.png -o out/perspective.svg
 ```
 
 `out/` is ignored by git. Open the SVGs in a browser, or import them into
@@ -442,6 +451,11 @@ xTool Studio: the badge should measure 51.2 mm across.
 | Paper comes out white and ink keeps its share of the light; light that changes steadily is followed to the picture's edge; a dark ground is evened and keeps its tone; a black background and values that are not numbers do no harm | `ember-trace` `flatten::tests` |
 | Grain is measured, a clean picture is not blurred, a grainy one is, and a blur asked for is the blur applied | `flatten::tests` |
 | `trace --flatten` traces the drawing in shadow and says how uneven the light was; `--prepared` writes the flattened page, needs something done to the picture, and is a file of its own | `emberline-cli` `tests/trace.rs`, `a_drawing_in_shadow_is_flattened_before_it_is_traced`, `the_prepared_picture_needs_something_done_and_a_file_of_its_own` |
+| The page of a photograph taken at an angle is found to a tenth of a pixel at each corner; none is found where the page fills the photograph | `tests/roundtrip.rs`, `the_page_is_found_in_a_photograph_taken_at_an_angle` |
+| The drawing on it traces once straightened and flattened, from picked corners and from found ones: overlap 96.5%, the strokes of the drawing in even light, square corners within 0.1 mm; as photographed, the desk is traced | `tests/roundtrip.rs`, `a_drawing_photographed_at_an_angle_traces_once_straightened` |
+| A projection takes a rectangle to four corners and back; corners out of order, crossed or dented are refused; a page is sized by its longer sides or its given shape; a slanted page comes back square, a smaller one is the mean of what it covers, and what was out of frame is background | `ember-trace` `page::tests` |
+| A light page on a dark desk, a dark one on a light desk, a page turned 35 degrees and one in a large photograph are found; a page that fills the picture, a flat tone, a disc and a shadow's edge are not | `page::tests` |
+| `trace --straighten auto` finds the page, redraws it in the shape given and traces the drawing; given corners are used as given, and the ink is guessed from the page, not the desk; no page, too few numbers and corners out of order are refused | `emberline-cli` `tests/trace.rs`, `a_page_photographed_at_an_angle_is_found_and_straightened`, `a_page_that_cannot_be_straightened_is_refused` |
 | `trace` writes an SVG that passes `export check`, for both modes, from a PNG and a JPEG, with the preview | `emberline-cli` `tests/trace.rs` |
 | `trace` refuses a missing or bad size, level, module or tolerance with status 2 and writes nothing; never replaces its input | `tests/trace.rs`, `the_size_to_engrave_at_is_needed_and_checked`, `what_is_not_a_picture_is_a_failure_and_the_input_is_never_replaced` |
 

@@ -7,8 +7,8 @@
 //! - **Steps that follow the physics of a photograph** work in linear light,
 //!   because that is where light adds up: uneven lighting multiplies it, and
 //!   a lens or a resampling mixes it. Flattening the light is one
-//!   ([`crate::flatten`]). (Straightening a page is not built yet;
-//!   `PLAN.md` lists it.)
+//!   ([`crate::flatten`]), and straightening a page is another
+//!   ([`crate::page`]).
 //! - **Finding the edge of the artwork** works on [`Source::lightness`], the
 //!   same light on the scale an image file stores it in. Drawn artwork is
 //!   blended on that scale: the pixel half covered by a black shape on white
