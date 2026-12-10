@@ -371,10 +371,15 @@ when the "done when" condition is met.
       surface of a cylinder or a tapered tumbler, and `RotaryWarp`, the
       crate's implementation of `ember_core::warp::Warp`, tested against the
       worked examples and the round trip.
-- [ ] `docs/geometry.md`: the derivation and the worked examples the tests
-      use. The code's comments already point to it.
-- [ ] The rotary plan: wrap, handle zone, taper compensation for chuck and
-      roller, tilt, focus error.
+- [x] `docs/geometry.md`: the derivation, with five worked examples that
+      the tests check figure for figure. Its sections on vector artwork, the
+      flat bed, the fit check and the advisor describe what is built next.
+- [x] The rotary plan (`RotarySetup::plan`): wrap as a share and an angle
+      against a limit, the handle zone, taper compensation for chuck and
+      roller, tilt on the chuck and on rollers (measured or not), the drift
+      of the focus against the laser's depth of focus, and the file's size
+      and turn. A test holds the warp against a separate model of the
+      machine in three dimensions, for 40 setups.
 - [ ] Flat placement and the margin check.
 - [ ] The fit check and the rotary mode advisor.
 - [ ] Warping vector artwork through any warp.

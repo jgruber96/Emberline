@@ -96,7 +96,7 @@ impl Turn {
     /// canvas's `x`, with the top of the design towards `side`.
     ///
     /// This is the arrangement xTool documents for the S1; see
-    /// `docs/geometry.md`, "The canvas and the object", for how sure that is.
+    /// [`crate::rotary::AXIS_CONFIRMED`] for how sure that is.
     pub const fn for_top_toward(side: Side) -> Turn {
         match side {
             Side::Right => Turn::Clockwise,

@@ -18,7 +18,7 @@
 //!    travels.
 //! 3. **The whole is turned** to lie along the rotary on the canvas.
 //!
-//! The rotary plan (the `rotary` module) works out the numbers from an object
+//! [`crate::rotary::RotarySetup::plan`] works out the numbers from an object
 //! and a setup; [`RotaryWarp::new`] takes them as they are.
 
 use ember_core::error::{Problems, Result};
@@ -387,7 +387,7 @@ mod tests {
                 }
             }
         }
-        assert!(worst < 1e-9, "{worst}");
+        assert!(worst < 1e-12, "{worst}");
         assert!(worst < finest / 10.0 * 1e-6, "{worst}");
     }
 
