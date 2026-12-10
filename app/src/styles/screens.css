@@ -620,3 +620,74 @@
   margin: 0;
   padding-left: 20px;
 }
+
+/* Calibration: a card drawn to order, and a ramp read back into a curve. */
+.card-preview {
+  display: flex;
+}
+
+.card-preview .pane-frame {
+  min-height: 220px;
+}
+
+.card-preview > .picture-pane {
+  flex: 1;
+}
+
+.read-back {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.curve {
+  flex: none;
+  width: 240px;
+  margin: 0;
+}
+
+.curve svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+
+.curve-frame {
+  fill: var(--code-bg);
+  stroke: var(--border);
+}
+
+.curve-grid {
+  stroke: var(--border);
+  stroke-width: 0.5;
+}
+
+.curve-even {
+  stroke: var(--muted);
+  stroke-dasharray: 4 4;
+}
+
+.curve-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+
+.curve-step {
+  fill: var(--bg);
+  stroke: var(--accent);
+  stroke-width: 1.5;
+}
+
+.curve-label {
+  fill: var(--muted);
+  font-size: 11px;
+}
+
+@media (forced-colors: active) {
+  .curve-line,
+  .curve-step {
+    stroke: Highlight;
+  }
+}

@@ -462,7 +462,17 @@ to come.
       first), says which files it will write and which are there already,
       writes over nothing unasked, can be stopped, and then lists what it
       wrote and what to do next in the control software.
-- [ ] **Calibration**: the cards, and reading a ramp back.
+- [x] **Calibration**: the cards, and reading a ramp back. The engine's
+      cards, each drawn to order once a material is chosen (it labels the
+      card), for a module and at the interval that matches its spot or
+      another offered one; written a file for each operation, with nothing
+      written over unasked; the grey ramp read back from a photo of it or
+      from two steps picked by eye, into a tone curve drawn against the
+      straight line and a dot gain, and kept in the logbook entry for the
+      material, module and operation (new, or updated keeping its power,
+      speed and notes). Which cards Studio's own material test makes
+      unnecessary is still open in `docs/xtool-facts.md`; the screen shows
+      the cards the engine offers.
 - [ ] **The logbook.**
 
 How to test what is committed: `npm run build` and `npm test` in `app/`,
@@ -499,8 +509,10 @@ own where the system's would be.
 | Text: asks for text, takes a monogram of two or three letters, a batch from a file shown one by one or as a sheet, refuses a file that is not a list in the engine's words, and lists bundled fonts first | `adjust.test.tsx`, "the text workspace" |
 | The preview: the model notice shown until read, the burn or the output, two dither methods or two intervals side by side with one view, the one chosen kept, the object in 3D, the summary, a batch name by name | `app/tests/preview.test.tsx`, "the burn preview" |
 | The export: what stands in the way with the way there, the files it will write, nothing written over unasked, the last folder first, stopping it, its failure in the engine's words, and what to do next | `preview.test.tsx`, "the export" |
+| Calibration: the cards listed, drawn once a material is chosen, for a module and an interval; written a file for each operation, asking before writing over; a ramp read by eye or from a photo (which is let go of), the engine's problems beside the steps, and the curve kept in the logbook | `app/tests/calibration.test.tsx` |
 | In the real app, a first run opens on the checklist and the theme is chosen in Settings | `app/tests/smoke/launch.mjs`, "The window" and "The look" |
 | In the real app, a photo job goes from Adjust to Export: the picture drawn to order loads under the content security policy, two dither methods show side by side, and the export plan is listed | `launch.mjs`, "A job" |
+| In the real app, a calibration card is drawn for the material chosen | `launch.mjs`, "The workshop" |
 
 Stubs, all to be replaced in Phase 2 unless said otherwise:
 

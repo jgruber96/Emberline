@@ -7,6 +7,7 @@ import { appInfo, standInCommands } from "./lib/engine";
 import { navigate, useRoute, type Route } from "./lib/route";
 import { useStore } from "./lib/store";
 import { SampleDialog } from "./mock/SampleDialog";
+import { CalibrationScreen } from "./screens/CalibrationScreen";
 import { ChecklistScreen } from "./screens/ChecklistScreen";
 import { AdjustStep } from "./screens/job/AdjustStep";
 import { ExportStep } from "./screens/job/ExportStep";
@@ -25,6 +26,8 @@ function CurrentScreen({ route }: { route: Route }) {
       return <SettingsScreen />;
     case "checklist":
       return <ChecklistScreen />;
+    case "calibration":
+      return <CalibrationScreen />;
     case "job":
       // Every step after the first needs a draft, so without one the first is shown.
       if (route.step === "source" || !job.draft) return <SourceStep />;

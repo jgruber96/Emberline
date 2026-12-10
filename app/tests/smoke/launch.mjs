@@ -611,6 +611,13 @@ async function main() {
   check("the export says which files it will write", planned === 2, planned);
   if (shotsDir) await page.screenshot(join(shotsDir, "job-export.png"));
 
+  console.log("The workshop");
+  await page.evaluate("location.hash = '#/calibration'");
+  await waitToPress('[aria-label="Materials"]', "Wood");
+  const card = await page.until("(() => { const img = document.querySelector('.card-preview .pane-picture'); return img && img.complete && img.naturalWidth > 0 && `${img.naturalWidth}×${img.naturalHeight}`; })()", "the card to be drawn");
+  check("a calibration card is drawn for the material", Boolean(card), card);
+  if (shotsDir) await page.screenshot(join(shotsDir, "calibration.png"));
+
   console.log("The network");
   const own = (url) => url.startsWith(`${APP_ORIGIN}/`) || url.startsWith("http://ipc.localhost/") || url.startsWith("ipc:") || url.startsWith("data:") || url.startsWith("blob:");
   const foreign = requests.filter((url) => !own(url));
