@@ -364,51 +364,123 @@ about the rotary's axes and what is only inferred. Spheres and rings are not
 in version 1: the advisor may name those modes, and no geometry is built for
 them. Derive the taper maths in `docs/geometry.md` first.
 
-**In progress.** Pushed after each milestone; the pull request is opened
-when the "done when" condition is met.
+**Done:** the "done when" condition is met. Cylinder, taper and fit checks
+pass the hand-computed cases of `docs/geometry.md`, and the warp returns to
+where it started far within a tenth of a pixel.
 
-- [x] Notices (what a check has to say), quarter turns of a page, the
-      surface of a cylinder or a tapered tumbler, and `RotaryWarp`, the
-      crate's implementation of `ember_core::warp::Warp`, tested against the
-      worked examples and the round trip.
 - [x] `docs/geometry.md`: the derivation, with five worked examples that
-      the tests check figure for figure. Its sections on vector artwork, the
-      flat bed, the fit check and the advisor describe what is built next.
-- [x] The rotary plan (`RotarySetup::plan`): wrap as a share and an angle
-      against a limit, the handle zone, taper compensation for chuck and
-      roller, tilt on the chuck and on rollers (measured or not), the drift
-      of the focus against the laser's depth of focus, and the file's size
-      and turn. A test holds the warp against a separate model of the
-      machine in three dimensions, for 40 setups.
-- [x] Flat placement and the margin check (`FlatSetup::check`): where the
-      design sits on the bed, the room on each side, whether it keeps the
-      margin asked for, and the largest design of its shape that would.
-- [x] The fit check (`fit::FitSetup::check`): the height of the surface
-      from the rotary's stack height, held against each level of the riser's
-      base plate, with the level to use. The stack heights are inputs; until
-      they are measured, the levels are xTool's published ones, the chuck's
-      axis height is the one xTool's tables imply (71.4 mm), and the rollers
-      go by xTool's table of diameters.
-- [x] The rotary mode advisor (`advisor::advise`): roller, chuck, sphere or
-      ring from the object and the profile's ranges. Spheres and rings are
+      the tests check figure for figure.
+- [x] Flat placement and the margin check (`flat::FlatSetup::check`).
+- [x] The rotary plan (`rotary::RotarySetup::plan`): wrap as a share and an
+      angle against a limit, the handle zone, taper compensation for chuck
+      and roller, tilt in the chuck and on rollers (measured or not), the
+      drift of the focus against the laser's depth of focus, and the file's
+      size and turn.
+- [x] `warp::RotaryWarp`, the crate's implementation of
+      `ember_core::warp::Warp`. A flat job uses `Identity`.
+- [x] Warping vector artwork through any warp (`vector::warp_art`).
+- [x] The fit check (`fit::FitSetup::check`), with the rotary's stack
+      heights as inputs, and the level of the riser's base plate to use.
+- [x] The rotary mode advisor (`advisor::advise`). Spheres and rings are
       named and no more.
-- [x] Warping vector artwork through any warp (`vector::warp_art`): each
-      segment is followed along its length and fitted with cubics within a
-      tolerance (half a micrometre unless told otherwise); a plain turn
-      moves the points and adds none. Tested against the true warped curves
-      found independently, on this crate's warps and on one that is nobody's
-      geometry.
-- [x] The checkerboard fixture through the warp both ways: drawn as warped
-      paths and resampled as pixels it is the same picture, edge for edge,
-      to a hundredth of a pixel; warped forward and back it returns to
-      where it was, to a hundredth of a pixel (the brief asks a tenth).
-- [x] `emberline-cli geom`, replacing the stub: `flat`, `rotary`, `warp`,
-      `fit` and `advise`, each as text and as JSON. A check that finds a
-      problem prints its report and exits 2.
-- [ ] What xTool documents about the rotary, the riser's levels and depth of
-      focus, recorded in `docs/xtool-facts.md`.
+- [x] `emberline-cli geom`: `flat`, `rotary`, `warp`, `fit`, `advise`,
+      replacing the stub.
+- [x] What xTool documents about the rotary, the riser's levels, the cone
+      in the chuck and depth of focus, in `docs/xtool-facts.md`.
 
-How to test it so far: `cargo test -p ember-geom`.
+#### How to test it
+
+```
+cargo test -p ember-geom
+cargo test -p emberline-cli --test geom
+
+cargo run -p emberline-cli -- geom rotary --top-diameter-mm 88 --bottom-diameter-mm 70 \
+    --taper-height-mm 150 --mode chuck --width-mm 80 --height-mm 100 \
+    --offset-from-top-mm 25 --top right
+cargo run -p emberline-cli -- geom fit --top-diameter-mm 88 --bottom-diameter-mm 70 \
+    --taper-height-mm 150 --mode chuck
+cargo run -p emberline-cli -- geom advise --diameter-mm 88 --handle
+cargo run -p emberline-cli -- geom flat --width-mm 200 --height-mm 100 --margin-mm 5
+cargo run -p emberline-cli -- export calibration -o out/cal
+cargo run -p emberline-cli -- geom warp out/cal/square-100mm.svg -o out/on-tumbler.svg \
+    --top-diameter-mm 88 --bottom-diameter-mm 70 --taper-height-mm 150 --mode chuck \
+    --offset-from-top-mm 10 --top right
+```
+
+#### Testing checklist
+
+| Feature | Proved by |
+|---|---|
+| A cylinder's wrap, its limit and its handle zone are the hand-computed figures (worked example 1) | `ember-geom` `wrap::tests`; `rotary::tests::a_cylinder_in_the_chuck_is_only_turned`, `a_wide_design_is_warned_of_and_one_that_meets_itself_is_refused`, `a_design_that_reaches_the_handle_is_refused` |
+| A cone's side, half-angle and diameters are the hand-computed figures (examples 2 and 3) | `surface::tests` |
+| The taper's compensation in the chuck: rows, reference, scales, the file's size (examples 2 and 3) | `rotary::tests::the_tumbler_in_the_chuck`, `the_cup_whose_figures_are_exact`; `warp::tests` |
+| Tilt in the chuck, on a flat surface and on measured rollers, and how to level it (example 4) | `support::tests`; `rotary::tests::the_tumbler_on_unmeasured_rollers`, `the_tumbler_on_measured_rollers`, `a_levelled_tumbler_has_no_tilt_and_keeps_its_focus` |
+| The drift of the focus is held against xTool's published depth of focus | `rotary::tests::the_tumbler_in_the_chuck`, `a_shorter_design_keeps_its_focus`, `the_depth_of_focus_is_the_published_one_unless_given` |
+| Roller mode on a taper is compensated at the drive's diameter, and says that this is an estimate | `rotary::tests::the_tumbler_on_unmeasured_rollers`, `a_levelled_tumbler_on_rollers_is_driven_at_its_wide_end` |
+| Forward warp then inverse returns the original within a tenth of a pixel | `warp::tests::the_two_directions_undo_each_other` (a millionth of a millionth of a millimetre); `tests/checkerboard.rs`, `forward_then_inverse_returns_the_board` (every edge of the fixture to a fiftieth of a pixel) |
+| The warp agrees with the machine, not only with itself | `tests/machine.rs`: a separate model in three dimensions of what the design means and what the rotary does, 40 setups |
+| A cylinder's warp is a turn to the last bit; not turned, the identity | `warp::tests::a_cylinder_is_only_turned`; `turn::tests` |
+| Warped vector artwork stays within its tolerance of the true curve, on any warp | `tests/vector.rs`, `warped_paths_stay_within_the_tolerance_of_where_the_warp_puts_them` |
+| A turn moves the points and adds none; the identity gives the artwork back | `tests/vector.rs`, `a_turn_moves_every_point_and_adds_none`, `the_identity_gives_the_artwork_back` |
+| Smooth joins stay smooth, holes stay holes, closed stays closed | `tests/vector.rs` |
+| Warped artwork is valid, stays on its page, and passes the export contract | `tests/vector.rs`, `artwork_a_hair_outside_its_page_is_still_valid_when_warped`, `the_warped_artwork_is_a_valid_file` |
+| The board warped as paths is the board warped as pixels | `tests/checkerboard.rs` |
+| Flat placement and margins (section 12) | `flat::tests` |
+| The fit check gives the hand-computed levels (example 5), and gives back xTool's chuck table from the derived axis height | `fit::tests` |
+| The advisor follows the table of section 14, from the profile's ranges | `advisor::tests` |
+| A setup that makes no sense lists every problem; sphere and ring modes are unsupported | `rotary::tests::a_setup_that_makes_no_sense_is_invalid_and_every_problem_is_listed`, `the_sphere_and_ring_modes_are_not_built` |
+| Setup and report JSON shapes are stable | `rotary::tests`, `flat::tests`, `fit::tests`, `advisor::tests` |
+| `geom` works end to end, as text and JSON; a problem prints the report and exits 2; nothing is written over an input | `emberline-cli` `tests/geom.rs` |
+
+#### Not built, and assumed
+
+Everything of this workstream that is deliberately unfinished or rests on an
+assumption. The two `geom` rows of "Stubs and placeholders" above no longer
+hold: the subcommand and the crate are built.
+
+| What | Where | Until |
+|---|---|---|
+| Sphere and ring: the advisor names the modes; a setup or a fit check for one is refused as unsupported | `advisor`, `rotary::RotarySetup::validate`, `fit` | after version 1 (the owner, 2026-12-08) |
+| The canvas's Y is taken to be the turning of the rotary, unmirrored; inferred from xTool's documents | `rotary::AXIS_CONFIRMED` is `false`; every rotary report says so | the test engraving of `docs/geometry.md`, section 15 |
+| On rollers a tapered object is taken to be driven at the root-mean-square diameter of its ends, or at its wide end once levelled | `rotary`, with a warning in the report | a measurement; the chuck is exact |
+| The riser's levels, the table of level by diameter and the depth of focus are xTool's published figures; the chuck's axis height (71.4 mm) is derived from them | `fit::Levels::xtool_s1_riser`, `fit::XTOOL_RA2_PRO_CHUCK_AXIS_MM`, `rotary::published_depth_of_focus` | the owner's measurements, given as inputs |
+| The rollers' diameter and spacing are not known; tilt on rollers is reported as its least possible value, and the fit check goes by xTool's table of diameters | `rotary`, `fit` | measured and given as inputs |
+| A design is placed with its rows on circles round the tumbler; laying it on as a sticker is not offered | `docs/geometry.md`, section 5 | only if asked for |
+| `geom` takes the object from options, not from a job file | `commands/geom.rs` | Phase 2, where a job is exported in one step |
+| No golden files for this crate | `testdata/golden/ember-geom/` does not exist | Phase 2's end-to-end jobs |
+
+#### For the owner
+
+1. **One test engraving settles which way the file lies on the rotary.**
+   `docs/geometry.md`, section 15: a small "F" on a scrap cylinder, from a
+   file made with `--top right`. Until then every rotary report carries a
+   note that the arrangement is inferred.
+2. **xTool publishes the riser's levels**, so brief section 10's question 1
+   has an answer to go on with (`docs/xtool-facts.md`, "The riser's four
+   levels"). Measuring is still worth doing; the figures are inputs.
+3. **A tapered tumbler belongs in the chuck.** On rollers the width of the
+   engraving depends on where the object grips them, which nothing can
+   compute. The advisor says so.
+4. **Un-levelled, a tall design on a tumbler drifts out of focus**: 6 mm
+   over 100 mm on an 88 to 70 mm tumbler in the chuck. Levelling in the
+   chuck needs the L-shaped module, which is in xTool's separate accessory
+   kit for the RA2 Pro.
+
+#### For Phase 2
+
+- **The machine profile** (decision 7): what has to be measured is listed in
+  `docs/geometry.md`, section 15. The shapes are `fit::Levels`,
+  `fit::Stack`, `support::RollerCradle` and a depth of focus per module;
+  they are inputs here because `ember-core` is frozen.
+- **A photo on a tumbler**: build the warp with `RotarySetup::plan` and hand
+  `plan.warp()` to `ember-photo`. `RotarySetup` is a document
+  (`emberline.rotary-setup`), which `geom rotary --save-setup` writes.
+- **The job sheet** should print `report.reference` (the diameter to type
+  into Studio) and which end the top of the design points to.
+- **`commands/mod.rs`**: once all five stubs are replaced, `not_implemented`
+  is used only by its own test, and the lint will say so.
+- **`crates/emberline-cli/README.md`** still lists `geom` as a stub; it is
+  outside what a workstream may touch.
 
 ### Workstream 4 — text (`ws-text`, `ember-text`)
 

@@ -173,23 +173,122 @@ is here because it stands in for one that is missing (decision 20 in
 
 ### The rotary on the S1: what is documented
 
+Articles 2884, 1929 and 172, and the pages of the three entries after
+this one, were read on 2026-12-09 by workstream 3; article 1036 on
+2026-12-08.
+
 - **Fact.** The rotary sits with its long edges parallel to the front and
   rear edges of the S1. With the S1 in LightBurn, the rotary axis is set to
-  "Y Axis". The motor must face the S1's top right corner, or the engraving
-  comes out mirrored or flipped. In chuck mode Studio needs the object's
-  perimeter or diameter.
+  "Y Axis". The motor must face the S1's top right corner, "the only correct
+  and officially recommended orientation", or the engraving comes out
+  mirrored or flipped. In chuck mode Studio needs the object's perimeter or
+  diameter; in roller mode it asks for nothing. On the S1 the rotary can
+  only be used with the riser base.
+- **Fact.** The rotary takes the place of the machine's Y motor. For other
+  open-frame engravers xTool has the rotary's cable unplugged from "the
+  y-axis motor", and for LaserGRBL in chuck mode it gives the "Y-axis travel
+  resolution" as 12 800 divided by the circumference of the object: a
+  distance along Y becomes an angle through the object's circumference.
+- **Fact.** The RA2's rollers have three settings, A, B and C, for
+  diameters of 3 to 50 mm, 45 to 60 mm, and over 60 mm. Its kit includes a
+  support module with wheels of adjustable height, for "irregular objects
+  or objects that are too long", and a mini level.
 - **Sources.** "(xTool Studio) Use Rotary Attachment 2 (RA2) with xTool S1",
   <https://support.xtool.com/article/2884> (Nov 18, 2026); "Operate xTool S1
   with LightBurn", <https://support.xtool.com/article/1036> (Jun 11, 2024);
   "Troubleshooting Mirrored or Flipped Engravings using S1 with Rotary
-  Attachment", <https://support.xtool.com/article/1929> (Jan 10, 2025, XCS).
-- **Limits of the sources.** No page says which way of the canvas runs
-  around the object. That the canvas's Y runs around it and its X along it
-  follows from the three statements above, and is an inference, not
+  Attachment", <https://support.xtool.com/article/1929> (Jan 10, 2025, XCS);
+  "xTool Rotary Attachment 2 (RA2) User Guide",
+  <https://support.xtool.com/article/172> (Nov 19, 2026).
+- **Limits of the sources.** No page says in a sentence which way of the
+  canvas runs around the object. That the canvas's Y runs around it and its
+  X along it, and that what is on the canvas is seen unmirrored on the
+  object from the front of the machine, follows from the statements above
+  and from xTool's own figure in the next entry. It is an inference, not
   something xTool states.
-- **Used by.** Nothing yet. Workstream 3 (geometry) needs it, and should
-  have the owner confirm the inference before the wrap and taper maths
-  depend on it.
+- **Used by.** `ember_geom::turn` and `ember_geom::rotary`: the file for a
+  rotary job is turned a quarter, towards the end of the rotary the object's
+  top is at. `ember_geom::rotary::AXIS_CONFIRMED` is `false`, and every
+  rotary report says the arrangement is inferred, until the owner has
+  engraved the test in `docs/geometry.md`, section 15.
+
+### A cone in the chuck engraves as a trapezium
+
+- **Fact.** With the chuck on the RA2 Pro's L-shaped module, which tilts
+  it, "a circle is processed as an ellipse, and a square is processed as a
+  trapezoid", because "when the material rotates at the same angle, the
+  length rotated differs in different positions". xTool's remedy is to
+  redraw the pattern by the ratio of the two arcs it spans on the cone. Its
+  figure of the redrawn pattern has the two unequal sides upright and the
+  cone's axis running left and right.
+- **Source.** "Tips for using the L-shaped module of RA2 Pro",
+  <https://support.xtool.com/article/1255> (Jan 2024).
+- **Evidence from another rotary.** For the Rotary Attachment 3, on other
+  machines, Studio has an "image correction" that takes a taper's two
+  diameters, its height and "the diameter or circumference at the engraving
+  position"; xTool recommends gripping the wider end and using "the support
+  module and the mini level to raise the tapered workpiece until the surface
+  to be engraved is level". "xTool Rotary Attachment 3's Image Correction
+  Feature", <https://support.xtool.com/article/3535> (Jun 22, 2026). Nothing
+  found offers that correction for the RA2 Pro on the S1.
+- **Limits of the sources.** The L-shaped module comes in a separate
+  accessory kit, and the page does not give how far it tilts. A figure of
+  26 degrees appears in search results for xTool's product page, whose text
+  could not be read; nothing depends on it.
+- **Used by.** `ember_geom::warp::RotaryWarp` draws each row by the
+  reference diameter over the diameter under it, which is xTool's remedy
+  made exact (`docs/geometry.md`, sections 6 and 7). The plan tells the
+  owner to tilt the chuck with the L-shaped module to level the surface.
+
+### The riser's four levels
+
+- **Fact.** The S1's riser base that supports the conveyor feeder has four
+  levels for the base plate, A (highest) to D. The height of material each
+  takes: A, 15.5 to 70.5 mm; B, 36.5 to 91.5 mm; C, 57.5 to 112.5 mm; D,
+  78.5 to 133.5 mm. The honeycomb panel takes 26 mm of that and the slats
+  8 mm. With this riser the S1 "should be classified as a Class 4 laser
+  machine".
+- **Fact.** With the rotary, the same page and the rotary's own give the
+  level by the object's diameter. Roller mode: A, 3 to 60 mm; B, 4 to 72
+  mm; C, 20 to 88 mm; D, 50 to 106 mm. Chuck mode: C, 4 to 82.2 mm; D, 14.2
+  to 100 mm.
+- **Sources.** "User Guide for xTool S1 Riser Base Supporting Conveyor
+  Feeder", <https://support.xtool.com/article/1592> (Jun 29, 2026); article
+  2884, above, which repeats the second table. The levels' letters are in
+  the pages' pictures, not their text.
+- **Derived, not stated.** Two figures of the chuck's rows can only come
+  from the heights: `112.5 - 82.2 / 2` and `78.5 - 14.2 / 2` are both 71.4.
+  So xTool's tables put the chuck's axis 71.4 mm above the base plate. The
+  roller rows cannot be read the same way, because the rollers have three
+  settings and the table does not say which was used.
+- **Limits of the sources.** These are published figures, not the owner's
+  measurements (brief section 10, questions 1 and 2, still ask for those).
+  The brief's 133.5 mm is level D's upper figure. Whether the owner's riser is this one is taken from the
+  brief's description: open, 106 mm tall, four positions.
+- **Used by.** `ember_geom::fit`: `Levels::xtool_s1_riser`, its table of
+  diameters, and `XTOOL_RA2_PRO_CHUCK_AXIS_MM`. Every fit report names the
+  page and says which figures are not measurements.
+
+### Depth of focus
+
+- **Fact.** xTool gives the depth of focus of its 455 nm modules of 5, 10
+  and 20 W as "about 4mm to 6mm", and of its 1064 nm 2 W module as "only
+  1mm": "a material can be processed as long as it is placed within this
+  distance range". Its page for the S1's infrared module says "the effective
+  focal depth for the infrared laser module is 3.6mm".
+- **Sources.** "About the Focus Setting of xTool 1064nm Infrared Laser
+  Module", <https://support.xtool.com/article/270> (Dec 21, 2023), written
+  for the D1 series; "FAQs on the Infrared Laser Module for xTool S1",
+  <https://support.xtool.com/article/1032> (Dec 19, 2023).
+- **Limits of the sources.** No figure was found for the S1's own 20 W
+  blue module; the first page's is for the D1 series' modules of the same
+  wavelength. The two pages disagree about the infrared module. Both speak
+  of where a material can still be processed, not of where an engraving is
+  still sharp.
+- **Used by.** `ember_geom::rotary::published_depth_of_focus`: 4 mm for a
+  blue module and 1 mm for the infrared one, the smaller figure each time.
+  It is what the drift of the focus over a tilted surface is held against,
+  and it can be set to anything else.
 
 ## Open: what the documentation does not say
 
@@ -219,5 +318,6 @@ machine in Phase 3, before code depends on it being right.
 |---|---|---|
 | Raster scan lines run along the machine's X axis, so the spacing between lines is across Y. | `LaserModule::spot_matched_interval` takes the spot's extent along Y. | photo, preview |
 | In an image sent for engraving, darker means more laser. The brief's inversion rule (section 3) implies it. | `ember_export::png` writes black for laser on. | photo, export |
-| On the rotary, the canvas's Y runs around the object and its X along it (an inference; see "The rotary on the S1" above). | not used yet | geometry |
+| On the rotary, the canvas's Y runs around the object and its X along it, unmirrored (an inference; see "The rotary on the S1" above). | `ember_geom::turn::Turn::for_top_toward` turns the file by it; every rotary report says it is inferred. | geometry; the test engraving of `docs/geometry.md`, section 15, settles it |
+| On rollers a tapered object is driven at the root-mean-square diameter of the part that rests on them (`docs/geometry.md`, section 6). Nothing of xTool's says where. | `ember_geom::rotary`, as the reference for roller mode on a taper, with a warning. | geometry |
 | What Studio's built-in material test covers (brief 4.6). | not used yet | preview and calibration |
