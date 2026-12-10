@@ -190,7 +190,7 @@ export function LogbookScreen() {
     operation: choices.operations[0]?.id ?? "dither_engrave",
     power_percent: null,
     speed_mm_per_s: null,
-    passes: null,
+    passes: 1,
     lines_per_cm: null,
     tone_curve: null,
     dot_gain: null,

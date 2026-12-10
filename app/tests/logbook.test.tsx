@@ -92,7 +92,7 @@ describe("the logbook", () => {
     expect(standIn.state().logbook).toHaveLength(0);
     await fill("Power", "80");
     await fill("Speed", "20");
-    await fill("Passes", "1");
+    expect(field("Passes").value).toBe("1");
     await click(button("Save", modal()));
     expect(standIn.state().logbook[0].lines_per_cm).toBeNull();
   });

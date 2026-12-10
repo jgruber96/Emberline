@@ -10,7 +10,7 @@ The command lines below run from the repository root as
 `cargo run -p emberline-cli -- <command>`; an installed copy runs the same
 commands as `emberline-cli <command>`. Every command has `--help`.
 
-Write down your version of xTool Studio before you start (Help, About).
+Write down the version of xTool Studio you use before you start.
 Everything you find is true of that version, and each answer below is
 recorded with it.
 

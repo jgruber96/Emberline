@@ -1119,8 +1119,8 @@ Phase 2 is asked for a Windows installer (brief, "Phase 2"). `npm run installer`
 
 - **One installer, NSIS, for the user who runs it.** Tauri's NSIS bundle,
   with `installMode` `currentUser`: it asks for no administrator rights,
-  installs in the user's own local data folder with an uninstaller, and
-  keeps its uninstall entry under the user's own registry key. No MSI: one installer is what the brief asks for, and
+  installs for that user alone with an uninstaller, and keeps its
+  uninstall entry under the user's own registry key. No MSI: one installer is what the brief asks for, and
   MSI needs WiX besides. `bundle.targets` stays `all` for the macOS build
   to come; the script asks for NSIS alone.
 - **The installer reaches nothing on the network.** Tauri's default is to
