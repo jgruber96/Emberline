@@ -374,7 +374,9 @@ Each item is committed and pushed when it is done.
       `Target`; grayscale output as power by pixel; a preview at screen size.
 - [x] **`emberline-cli photo`**: `convert`, `preview`, `methods` and
       `settings`, in place of the stub.
-- [ ] The performance budget.
+- [x] **The performance budget** (`tests/budget.rs`): a 45-megapixel photo
+      to a 45-megapixel raster within 15 s (45 s with every adjustment on),
+      any dither alone within 10 s, and 9.5 bytes of memory a pixel.
 - [ ] The crate's README, and what is left for later phases.
 
 #### How to test it
@@ -382,6 +384,7 @@ Each item is committed and pushed when it is done.
 ```
 cargo test -p ember-photo
 cargo test -p emberline-cli --test photo
+cargo test --release -p ember-photo --test budget -- --ignored --nocapture   # the budget, with what it measured
 
 cargo run -p emberline-cli -- photo convert testdata/fixtures/ramps/photo.png -o out/photo.png --width 40 --material wood
 cargo run -p emberline-cli -- export check out/photo.png
@@ -428,6 +431,7 @@ cargo run -p emberline-cli -- photo settings
 | A picture already on the grid comes out dot for dot; a mask, a crop and a turn frame the photo | `tests/photo.rs`, `a_picture_already_on_the_grid_comes_out_dot_for_dot`, `a_mask_a_crop_and_a_turn_frame_the_photo` |
 | Settings can be kept in a document, and an option overrides it; a preview is the adjusted picture at screen size | `tests/photo.rs`, `settings_can_be_kept_in_a_document`, `a_preview_is_the_adjusted_picture_at_screen_size` |
 | What cannot be done is said plainly and nothing is written; the result is never written over the photo or the mask | `tests/photo.rs`, `what_cannot_be_done_is_said_plainly_and_nothing_is_written` |
+| A 45-megapixel photo becomes dots within 15 s, or 45 s with every adjustment on; any dither alone within 10 s; memory within 9.5 bytes a pixel of the raster (measured: 0.5 s, 0.8 s, 0.5 s and 8.0 on the development PC) | `ember-photo` `tests/budget.rs`: `perf_a_45_megapixel_photo_is_dithered_within_its_budget` (release build), and the memory rule at a small size in every run |
 
 ### Workstream 3 — geometry (`ws-geom`, `ember-geom`)
 
