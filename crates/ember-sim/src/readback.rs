@@ -566,5 +566,25 @@ pub fn from_taps(burns: &[f64], first: usize, last: usize) -> Result<ToneCurve> 
     ToneCurve::from_points(points)
 }
 
+/// A ramp read by eye, as a [`Reading`] for the card `ticket` describes:
+/// [`from_taps`] over the ticket's patches, with the card's kind of raster
+/// and line interval, which the curve belongs to.
+///
+/// `first` and `last` count the patches as [`from_taps`] does. The reading
+/// has no appearance and no measured patches: nothing was measured.
+pub fn read_taps(ticket: &RampTicket, first: usize, last: usize) -> Result<Reading> {
+    ticket.validate()?;
+    let burns: Vec<f64> = ticket.steps.iter().map(|step| step.burn).collect();
+    Ok(Reading {
+        operation: ticket.operation,
+        line_interval_mm: ticket.line_interval_mm,
+        tone_curve: from_taps(&burns, first, last)?,
+        appearance: None,
+        steps: Vec::new(),
+        turned: false,
+        warnings: Vec::new(),
+    })
+}
+
 #[cfg(test)]
 mod tests;

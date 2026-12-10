@@ -361,6 +361,31 @@ fn two_patches_counted_by_eye_make_a_curve() {
 }
 
 #[test]
+fn a_reading_by_eye_belongs_to_the_card() {
+    let spec = RampSpec {
+        steps: 11,
+        ..RampSpec::new(Operation::GrayscaleEngrave, interval(100))
+    };
+    let card = ramp(&spec).unwrap();
+    let reading = read_taps(&card.ticket, 3, 7).unwrap();
+    assert_eq!(reading.operation, Operation::GrayscaleEngrave);
+    assert_eq!(reading.line_interval_mm, interval(100));
+    assert_eq!(
+        reading.tone_curve.points(),
+        [(0.0, 0.0), (0.2, 0.0), (0.8, 1.0), (1.0, 1.0)]
+    );
+    assert_eq!(reading.appearance, None);
+    assert!(reading.steps.is_empty() && reading.warnings.is_empty() && !reading.turned);
+    // The taps are checked against the card's own patches.
+    let error = read_taps(&card.ticket, 3, 10).unwrap_err();
+    assert_eq!(error.problems()[0].field, "last");
+    // And a ticket that does not describe a card is refused first.
+    let mut broken = card.ticket.clone();
+    broken.steps.truncate(1);
+    assert!(read_taps(&broken, 1, 0).is_err());
+}
+
+#[test]
 fn a_reading_is_a_document() {
     let curve = material_curve();
     let card = ramp(&RampSpec::new(Operation::DitherEngrave, interval(125))).unwrap();
