@@ -438,8 +438,20 @@ to come.
       is named, the laser module, and the object: flat on the bed, or a
       cylinder or tapered tumbler, with the engine's wrap, handle, taper, focus
       and fit figures and the turnable 3D view.
-- [ ] **Adjust**: the photo workspace, the trace workspace for clip art and
-      drawings, and the text workspace.
+- [x] **Adjust**: the photo workspace, the trace workspace for clip art and
+      drawings, and the text workspace, each beside a picture the engine
+      draws to order for the part in view at the size shown (zoom, move,
+      and dot for dot at the layer's line interval). Photo: turn,
+      straighten, crop and the subject brush drawn on the original, tone,
+      the tone-curve correction, dither or greyscale, halftone screens, and
+      inversion by the material. Trace: the page's corners (found or placed
+      and dragged), clean-up, filled shapes, centre lines or grey levels,
+      and the check of what the laser can hold, marked on the picture.
+      Text: a line, a monogram or a batch of names (typed or from a file,
+      looked at one by one or as a sheet), fonts bundled and installed,
+      spacing and the arc. Under each, every layer's line interval, its
+      size on the machine grid, its colour in the SVG, and power, speed and
+      passes, with where each came from and nothing suggested.
 - [ ] **Preview**, with the side-by-side comparison, and **Export**.
 - [ ] **Calibration**: the cards, and reading a ramp back.
 - [ ] **The logbook.**
@@ -471,7 +483,13 @@ own where the system's would be.
 | The engine chooses a module that marks the material, or says why the owner's does not | `job.test.tsx`, "the laser module" |
 | Flat placement, size by either side, cylinder and taper figures, wrap and handle warnings, the advisor, and the fit check that waits for measurements, all from the engine | `job.test.tsx`, "the object" |
 | The first-run checklist: Class 1 or not, the calibration files written and not written over unasked, what to do when an import is not so, the logbook's folder | `app/tests/checklist.test.tsx` |
+| The picture is asked for the part in view, at the size shown; zooming asks for less of it; dot for dot is one laser line to a pixel | `app/tests/adjust.test.tsx`, "the picture, drawn to order" |
+| Photo: every adjustment reaches the engine; turns, the crop and the brush drawn on the original; dither methods by group and halftone settings; inversion by the material, or as told | `adjust.test.tsx`, "the photo workspace" |
+| A layer offers the offered intervals only, shows its size on the machine grid, starts empty with no suggestion, says where each value came from, and puts the engine's problem beside the field | `adjust.test.tsx`, "the layer settings" |
+| Trace: grey levels make a layer each; the check of what the laser can hold marks what is too thin, goes stale when the job changes, and waits for a material; a drawing's corners are found, placed, dragged or dropped | `adjust.test.tsx`, "the trace workspace" |
+| Text: asks for text, takes a monogram of two or three letters, a batch from a file shown one by one or as a sheet, refuses a file that is not a list in the engine's words, and lists bundled fonts first | `adjust.test.tsx`, "the text workspace" |
 | In the real app, a first run opens on the checklist and the theme is chosen in Settings | `app/tests/smoke/launch.mjs`, "The window" and "The look" |
+| In the real app, a photo job reaches Adjust and the picture drawn to order loads under the content security policy | `launch.mjs`, "A job" |
 
 Stubs, all to be replaced in Phase 2 unless said otherwise:
 

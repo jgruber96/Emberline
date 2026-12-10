@@ -8,6 +8,7 @@ import { navigate, useRoute, type Route } from "./lib/route";
 import { useStore } from "./lib/store";
 import { SampleDialog } from "./mock/SampleDialog";
 import { ChecklistScreen } from "./screens/ChecklistScreen";
+import { AdjustStep } from "./screens/job/AdjustStep";
 import { MaterialStep } from "./screens/job/MaterialStep";
 import { SourceStep } from "./screens/job/SourceStep";
 import { SettingsScreen } from "./screens/SettingsScreen";
@@ -26,6 +27,7 @@ function CurrentScreen({ route }: { route: Route }) {
       // Every step after the first needs a draft, so without one the first is shown.
       if (route.step === "source" || !job.draft) return <SourceStep />;
       if (route.step === "material") return <MaterialStep />;
+      if (route.step === "adjust") return <AdjustStep />;
       return <Standby />;
     default:
       return <Standby />;

@@ -568,6 +568,34 @@ async function main() {
   check("system: no theme is forced", !(await page.evaluate("document.documentElement.hasAttribute('data-theme')")));
   check("there is no accent to choose", !(await page.evaluate("document.documentElement.hasAttribute('data-accent')")));
 
+  // A job as far as the stand-in engine takes it, so that what jsdom cannot
+  // show is seen here: the picture drawn to order loads under the content
+  // security policy, and the workspace is laid out in a real web view.
+  console.log("A job");
+  const pressIn = (within, label) =>
+    page.evaluate(`(() => { const b = [...document.querySelectorAll(${JSON.stringify(`${within} button`)})].find((each) => each.textContent.includes(${JSON.stringify(label)}) && !each.disabled); b?.click(); return Boolean(b); })()`);
+  const waitToPress = async (within, label) => {
+    await page.until(`[...document.querySelectorAll(${JSON.stringify(`${within} button`)})].some((each) => each.textContent.includes(${JSON.stringify(label)}) && !each.disabled)`, `the button "${label}"`);
+    return pressIn(within, label);
+  };
+  await page.evaluate("location.hash = '#/job/source'");
+  await waitToPress(".kind-cards", "Photo");
+  await waitToPress(".screen", "Choose a picture");
+  await waitToPress(".modal", "lighthouse-45mp.jpg");
+  await waitToPress(".screen-foot", "Next: material and object");
+  await waitToPress('[aria-label="Materials"]', "Wood");
+  await waitToPress(".screen-foot", "Next: adjust");
+  const heading = await page.until("document.querySelector('.screen-head h1')?.textContent === 'Adjust the photo' && 'Adjust the photo'", "the Adjust step");
+  check("a photo job reaches the Adjust step", heading === "Adjust the photo", heading);
+  const drawn = await page.until("(() => { const img = document.querySelector('.pane-picture'); return img && img.complete && img.naturalWidth > 0 && `${img.naturalWidth}×${img.naturalHeight}`; })()", "the picture to be drawn");
+  check("the picture drawn to order loads in the web view", Boolean(drawn), drawn);
+  const pane = await page.evaluate("(() => { const box = document.querySelector('.pane-frame').getBoundingClientRect(); return { width: Math.round(box.width), height: Math.round(box.height) }; })()");
+  check("the picture has most of the window", pane.width >= 480 && pane.height >= 400, pane);
+  if (shotsDir) {
+    await sleep(250);
+    await page.screenshot(join(shotsDir, "job-adjust.png"));
+  }
+
   console.log("The network");
   const own = (url) => url.startsWith(`${APP_ORIGIN}/`) || url.startsWith("http://ipc.localhost/") || url.startsWith("ipc:") || url.startsWith("data:") || url.startsWith("blob:");
   const foreign = requests.filter((url) => !own(url));

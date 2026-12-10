@@ -331,3 +331,232 @@
     outline-offset: -2px;
   }
 }
+
+/* A workspace: the picture, large, and its controls beside it. */
+
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 380px);
+  gap: 16px;
+  flex: 1;
+  min-height: 0;
+}
+
+.workspace-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+/* A picture drawn to order, with its zoom along the top. */
+.picture-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.pane-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 30px;
+}
+
+.pane-tools .spacer {
+  flex: 1;
+}
+
+.pane-zoom {
+  min-width: 44px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.pane-frame {
+  position: relative;
+  flex: 1;
+  min-height: 280px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--code-bg);
+  box-shadow: inset 0 0 0 1px var(--border);
+  touch-action: none;
+}
+
+.pane-frame.movable {
+  cursor: grab;
+}
+
+.pane-frame.with-tool {
+  cursor: crosshair;
+}
+
+.pane-picture {
+  position: absolute;
+  max-width: none;
+  image-rendering: pixelated;
+  pointer-events: none;
+  user-select: none;
+}
+
+.pane-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.pane-empty,
+.pane-failure {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.pane-failure {
+  color: var(--text);
+}
+
+.pane-busy {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--bar);
+  box-shadow: 0 0 0 1px var(--border);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.pane-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.small-btn {
+  height: 26px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.btn.on {
+  border-color: var(--accent);
+  background: var(--selected);
+}
+
+/* What is drawn over a picture: the crop, the brush, the page's corners, and what the laser cannot hold. */
+.marks {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+
+.marks .stroke {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.45;
+}
+
+.marks .stroke.keep {
+  stroke: var(--ok);
+}
+
+.marks .stroke.drop {
+  stroke: var(--pop-pink);
+}
+
+.marks .crop-shade {
+  fill: var(--scrim);
+}
+
+.marks .crop-edge,
+.marks .page-edge {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.marks .page-edge {
+  fill: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.marks .handle {
+  fill: var(--bg);
+  stroke: var(--accent);
+  stroke-width: 2.5;
+}
+
+.marks .finding {
+  fill: none;
+  stroke: var(--pop-pink);
+  stroke-width: 2;
+  stroke-dasharray: 4 3;
+}
+
+/* A layer, with the colour that is its layer in the control software. */
+.swatch {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.layer h3 .muted {
+  font-weight: 400;
+}
+
+.batch-items {
+  gap: 4px;
+}
+
+.corner-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 12px;
+}
+
+.stale {
+  opacity: 0.6;
+}
+
+@media (max-width: 1100px) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+    overflow-y: auto;
+  }
+
+  .workspace-controls {
+    overflow: visible;
+  }
+
+  .pane-frame {
+    min-height: 360px;
+  }
+}
+
+@media (forced-colors: active) {
+  .marks .crop-edge,
+  .marks .page-edge,
+  .marks .handle,
+  .marks .finding {
+    stroke: Highlight;
+  }
+
+  .btn.on {
+    outline: 2px solid Highlight;
+  }
+}

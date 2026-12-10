@@ -63,7 +63,8 @@ export function useDrawn(request: string | null, draw: (running: Running) => Pro
 export function useDesignPicture(job: JobState, across = 768): Picture | null {
   const draft = job.draft;
   const size = job.report?.design_size_mm ?? null;
-  const item = draft?.text?.mode === "batch" ? job.item : null;
+  // A batch exported a file to a name is looked at one name at a time.
+  const item = draft?.text?.mode === "batch" && draft.text.batch_output === "files" ? job.item : null;
   const request = draft && size ? JSON.stringify([draft, item, size, across]) : null;
   const drawn = useDrawn(request, (running) => {
     if (!draft || !size) return Promise.reject(new Error("there is no design to draw"));

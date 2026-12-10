@@ -5,20 +5,11 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { standIn } from "../src/mock";
 import { all, button, click, close, field, fill, go, page, says, show, text, tick, under } from "./helpers/app";
+import { dialog, material, sidebar, start } from "./helpers/job";
 
 afterEach(close);
 
 const heading = () => text(".screen-head h1");
-const dialog = () => page().querySelector(".modal") as HTMLElement;
-const sidebar = () => page().querySelector(".sidebar") as HTMLElement;
-
-/** Picks a kind of source, and for a picture the sample file whose name is given. */
-async function start(kind: string, file?: string): Promise<void> {
-  await click(button(kind, page().querySelector(".kind-cards") as HTMLElement));
-  if (file === undefined) return;
-  await click("Choose a picture…");
-  await click(button(file, dialog()));
-}
 
 /** Starts a photo job and goes on to the second step. */
 async function toMaterial(): Promise<void> {
@@ -26,9 +17,6 @@ async function toMaterial(): Promise<void> {
   await start("Photo", "lighthouse-45mp.jpg");
   await click("Next: material and object");
 }
-
-/** Picks a material from the list by its name. */
-const material = (name: string) => click(button(name, page().querySelector('[aria-label="Materials"]') as HTMLElement));
 
 describe("the source", () => {
   it("offers the four kinds of source, and asks for a picture for three of them", async () => {
