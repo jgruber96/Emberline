@@ -33,7 +33,7 @@ use ember_core::vector::{Contour, Path, Point, Segment, VectorArt, VectorLayer};
 use crate::contour::{Contours, follow};
 use crate::field::Field;
 use crate::fit::{FitOptions, fit_closed, fit_open};
-use crate::outline::{CORNER_RADIUS_PX, point_mm, tolerance_for};
+use crate::outline::{CORNER_RADIUS_PX, onto_page, tolerance_for};
 use crate::region::{Cleaned, clean};
 use crate::source::Source;
 use crate::threshold::{Threshold, threshold};
@@ -151,16 +151,7 @@ pub fn trace_field_centreline(mut field: Field, options: &CentrelineOptions) -> 
         tolerance: tolerance_px,
         corner_radius: CORNER_RADIUS_PX,
     };
-    let (page_width, page_height) = (options.size_mm.width.get(), options.size_mm.height.get());
-    let place = |contour: Contour| {
-        contour.map_points(|point| {
-            let point = point_mm(point, pixel_mm);
-            Point::new(
-                point.x.clamp(0.0, page_width),
-                point.y.clamp(0.0, page_height),
-            )
-        })
-    };
+    let place = |contour: Contour| onto_page(contour, pixel_mm, options.size_mm);
     let mut paths = Vec::with_capacity(strokes.len());
     let mut loops = 0;
     for stroke in &strokes {

@@ -53,7 +53,8 @@ pub struct FitOptions {
 }
 
 impl FitOptions {
-    /// Options with the given tolerance and a corner rounding to match.
+    /// Options with the given tolerance and the usual corner rounding, of
+    /// one unit.
     pub fn new(tolerance: f64) -> Self {
         Self {
             tolerance,
@@ -430,8 +431,8 @@ struct Run {
     lo: f64,
     hi: f64,
     /// How far the path is to the right of the line at `x` along it:
-    /// `bow[0] + bow[1] * x + bow[2] * x * x`. All zero unless the run is
-    /// bowed.
+    /// `bow[0] + bow[1] * x + bow[2] * x * x`. All zero for a run that is
+    /// known to be straight, or too short to say anything of.
     bow: [f64; 3],
     /// How much of each end was left out of the line, as too near another
     /// run to be trusted: the path is not known there.

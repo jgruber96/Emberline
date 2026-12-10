@@ -148,28 +148,8 @@ pub fn trace_field(mut field: Field, options: &OutlineOptions) -> Result<Outline
     let tolerance_px = options
         .tolerance_px
         .unwrap_or_else(|| tolerance_for(contours.softness));
-    let (page_width, page_height) = (options.size_mm.width.get(), options.size_mm.height.get());
     let paths = fit_shapes(&contours, tolerance_px, |contour| {
-        let placed = contour.map_points(|point| point_mm(point, pixel_mm));
-        // A shape that runs off the picture is closed along its edge, and
-        // a curve fitted there may bulge a hair past it. Only then are its
-        // points held to the page: a curve's handles may lie outside the
-        // page while the curve itself does not, and are left alone.
-        let bounds = placed.bounds();
-        let on_page = bounds.min.x >= 0.0
-            && bounds.min.y >= 0.0
-            && bounds.max.x <= page_width
-            && bounds.max.y <= page_height;
-        if on_page {
-            placed
-        } else {
-            placed.map_points(|point| {
-                Point::new(
-                    point.x.clamp(0.0, page_width),
-                    point.y.clamp(0.0, page_height),
-                )
-            })
-        }
+        onto_page(contour, pixel_mm, options.size_mm)
     });
     let report = OutlineReport {
         level: None,
@@ -192,9 +172,27 @@ pub fn trace_field(mut field: Field, options: &OutlineOptions) -> Result<Outline
     Ok(Outline { art, report })
 }
 
-/// A point in pixels as a point in millimetres.
-pub(crate) fn point_mm(point: Point, pixel_mm: [f64; 2]) -> Point {
-    Point::new(point.x * pixel_mm[0], point.y * pixel_mm[1])
+/// A fitted contour, in pixels, as it goes into the artwork: in millimetres,
+/// and on the page.
+///
+/// A shape that runs off the picture is closed along its edge, and a curve
+/// fitted there may bulge a hair past it. Only then are the contour's
+/// points held to the page: a curve's handles may lie outside the page
+/// while the curve itself does not, and are left alone.
+pub(crate) fn onto_page(contour: Contour, pixel_mm: [f64; 2], page: Size) -> Contour {
+    let (width, height) = (page.width.get(), page.height.get());
+    let placed =
+        contour.map_points(|point| Point::new(point.x * pixel_mm[0], point.y * pixel_mm[1]));
+    let bounds = placed.bounds();
+    let on_page = bounds.min.x >= 0.0
+        && bounds.min.y >= 0.0
+        && bounds.max.x <= width
+        && bounds.max.y <= height;
+    if on_page {
+        placed
+    } else {
+        placed.map_points(|point| Point::new(point.x.clamp(0.0, width), point.y.clamp(0.0, height)))
+    }
 }
 
 /// Fits a path to each shape of `contours`, and puts every contour through
@@ -337,6 +335,30 @@ mod tests {
         assert!(bounds.min.x >= 0.0 && bounds.min.y >= 0.0);
         assert!(bounds.max.x <= 20.0 && bounds.max.y <= 15.0);
         assert!(bounds.width() > 19.9 && bounds.height() > 14.9);
+    }
+
+    #[test]
+    fn a_curve_keeps_handles_that_lie_off_the_page() {
+        let page = Size::new(10.0, 10.0);
+        // An arch whose handles reach above the page while it stays on it:
+        // its top is at three quarters of their height.
+        let arch = Contour::new(Point::new(2.0, 4.0)).cubic_to(
+            Point::new(2.0, -1.0),
+            Point::new(8.0, -1.0),
+            Point::new(8.0, 4.0),
+        );
+        assert!(arch.bounds().min.y > 0.0);
+        assert_eq!(onto_page(arch.clone(), [1.0, 1.0], page), arch);
+        // Pixels become millimetres on the way.
+        let half = onto_page(arch.clone(), [0.5, 0.25], page);
+        assert_eq!(half.start, Point::new(1.0, 1.0));
+
+        // One that does leave the page is held to it, handles and all.
+        let high = arch.map_points(|point| Point::new(point.x, point.y - 2.0));
+        assert!(high.bounds().min.y < 0.0);
+        let held = onto_page(high, [1.0, 1.0], page);
+        assert!(held.bounds().min.y >= 0.0);
+        assert!(held.points().all(|point| point.y >= 0.0));
     }
 
     #[test]

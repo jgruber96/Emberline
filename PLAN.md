@@ -350,7 +350,10 @@ quality; `LaserModule::effective_spot` for the minimum feature; and
       in place of the stub, with the threshold preview as a PNG.
 - [x] The crate's README and this section brought up to date: what is
       built, what is not, how to test it, and the testing checklist.
-- [ ] Own review of the whole diff, then the pull request.
+- [x] Own review of the whole diff, then the pull request. The review found
+      one defect, fixed with a test: a centreline curve near the edge of the
+      page had its handles pulled onto the page, which bent it
+      (`outline::onto_page` is now shared by both tracers).
 
 #### Not built
 
