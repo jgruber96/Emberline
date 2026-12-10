@@ -15,8 +15,8 @@
 //! thinner than it: the report says what was found, `--highlight` writes
 //! the picture with them marked, and `--thicken` widens them.
 //!
-//! **Not here yet**, because `ember-trace` does not have it: multi-tone
-//! tracing. `PLAN.md` lists it.
+//! `--mode tones` traces artwork in a few flat tones to a layer for each,
+//! `--tones` of them.
 
 use std::fmt::Write as _;
 use std::path::PathBuf;
@@ -37,6 +37,7 @@ use ember_trace::page::{
 };
 use ember_trace::source::{Ink, Source, suggest_ink};
 use ember_trace::threshold::{Threshold, threshold};
+use ember_trace::tones::{ToneLayer, TonesOptions, trace_tones};
 
 use crate::context::{Context, print_json};
 use crate::io::{self, Written};
@@ -114,7 +115,12 @@ pub struct Options {
     #[arg(long, value_name = "PX", allow_negative_numbers = true)]
     tolerance_px: Option<f64>,
 
-    /// The name of the layer in the SVG
+    /// How many tones of artwork a multi-tone trace finds, besides the
+    /// paper: 2 to 4, each a layer of its own. 3 unless given
+    #[arg(long, value_name = "COUNT")]
+    tones: Option<u8>,
+
+    /// The name of the layer in the SVG; a multi-tone trace adds a number
     #[arg(long, value_name = "NAME")]
     layer: Option<String>,
 
@@ -182,6 +188,9 @@ enum Mode {
     /// Single strokes down the middle of pen lines, for scoring
     #[value(alias = "centerline")]
     Centreline,
+    /// One layer of filled shapes for each of a few flat tones, for a
+    /// power setting each
+    Tones,
 }
 
 /// Which side of the picture is the artwork, as it is asked for.
@@ -265,6 +274,11 @@ struct Report {
     min_feature_mm: f64,
     specks_removed: usize,
     holes_filled: usize,
+    /// The lightnesses that divided the tones of a multi-tone trace.
+    levels: Option<Vec<f64>>,
+    /// The tones of a multi-tone trace, the strongest first: one layer
+    /// each.
+    tones: Option<Vec<ToneLayer>>,
     /// What the minimum-feature check found: for an outline trace with a
     /// minimum feature.
     features: Option<FeatureReport>,
@@ -351,6 +365,7 @@ impl Report {
             match self.mode {
                 Mode::Outline => "outline trace",
                 Mode::Centreline => "centreline trace",
+                Mode::Tones => "multi-tone trace",
             },
             self.size_px,
             self.size_mm
@@ -388,9 +403,14 @@ impl Report {
         }
         line(
             "Ink",
-            &match self.level {
-                Some(level) => format!("{}, divided from the rest at {level:.3}", self.ink),
-                None => format!("{}, divided from the rest pixel by pixel", self.ink),
+            &match (&self.levels, self.level) {
+                (Some(levels), _) => {
+                    let each: Vec<String> =
+                        levels.iter().map(|level| format!("{level:.3}")).collect();
+                    format!("{}, in tones divided at {}", self.ink, each.join(", "))
+                }
+                (None, Some(level)) => format!("{}, divided from the rest at {level:.3}", self.ink),
+                (None, None) => format!("{}, divided from the rest pixel by pixel", self.ink),
             },
         );
         if self.specks_removed + self.holes_filled > 0 {
@@ -428,9 +448,27 @@ impl Report {
             };
             line("Thickened", &format!("{what}; {left}"));
         }
+        for tone in self.tones.iter().flatten() {
+            line(
+                &tone.name,
+                &format!(
+                    "lightness {:.2}, {:.0}% of the picture: {} with {}, in {}",
+                    tone.lightness,
+                    tone.share * 100.0,
+                    plural(tone.shapes, "shape", "shapes"),
+                    plural(tone.holes, "hole", "holes"),
+                    plural(tone.segments, "line or curve", "lines and curves")
+                ),
+            );
+        }
         let pieces = plural(self.segments, "line or curve", "lines and curves");
         let found = match self.mode {
             Mode::Outline => format!(
+                "{} with {}, in {pieces}",
+                plural(self.paths, "shape", "shapes"),
+                plural(self.holes.unwrap_or(0), "hole", "holes")
+            ),
+            Mode::Tones => format!(
                 "{} with {}, in {pieces}",
                 plural(self.paths, "shape", "shapes"),
                 plural(self.holes.unwrap_or(0), "hole", "holes")
@@ -603,6 +641,16 @@ fn prepare(args: &Args, picture: &Picture) -> Result<Prepared> {
     })
 }
 
+/// What there is to trace.
+enum Work {
+    /// A picture divided into ink and paper, to be traced to shapes.
+    Outline(Field),
+    /// One to be traced to strokes.
+    Centreline(Field),
+    /// The picture itself, to be divided into tones.
+    Tones,
+}
+
 /// The picture as it was divided: ink black, paper white.
 fn preview_of(field: &Field) -> Picture {
     Picture::Gray8(field.mask().map(|&ink| if ink { 0 } else { u8::MAX }))
@@ -685,24 +733,64 @@ pub fn run(args: &Args, context: &Context) -> Result<()> {
             "the smallest feature the laser holds is needed: give --min-feature-mm or --module",
         ));
     }
+    if args.tones.is_some() && args.mode != Mode::Tones {
+        return Err(Error::invalid(
+            "arguments",
+            "tones",
+            "the number of tones is for a multi-tone trace: give --mode tones as well",
+        ));
+    }
+    if args.mode == Mode::Tones {
+        // A multi-tone trace finds its own levels, and has no one division
+        // into ink and paper to show.
+        let unused = if args.threshold != ThresholdChoice::Auto {
+            Some((
+                "threshold",
+                "the levels of a multi-tone trace are found from the picture",
+            ))
+        } else if args.preview.is_some() {
+            Some((
+                "preview",
+                "the preview is of one division into ink and paper; a multi-tone trace has \
+                 several",
+            ))
+        } else {
+            None
+        };
+        if let Some((name, why)) = unused {
+            return Err(Error::invalid("arguments", name, why));
+        }
+    }
     let prepared = args.prepared.as_ref().map(|_| source.to_picture());
-    let divided = threshold(&source, method)?;
-    let preview = args.preview.as_ref().map(|_| preview_of(&divided.field));
-    let mut field = divided.field;
+    // What there is to trace: a picture divided into ink and paper, or for
+    // a multi-tone trace the picture itself.
+    let (level, preview, mut work) = match args.mode {
+        Mode::Tones => (None, None, Work::Tones),
+        Mode::Outline | Mode::Centreline => {
+            let divided = threshold(&source, method)?;
+            let preview = args.preview.as_ref().map(|_| preview_of(&divided.field));
+            let work = if args.mode == Mode::Outline {
+                Work::Outline(divided.field)
+            } else {
+                Work::Centreline(divided.field)
+            };
+            (divided.level, preview, work)
+        }
+    };
 
     // The minimum-feature check, wherever there is a minimum to go by.
     let (mut features, mut thickened, mut highlight) = (None, None, None);
-    if args.mode == Mode::Outline && min_feature > 0.0 {
+    if let (Work::Outline(field), true) = (&mut work, min_feature > 0.0) {
         let options = FeatureOptions {
             size_mm,
             min_feature_mm: min_feature,
         };
-        let found = check_features(&field, &options)?;
+        let found = check_features(field, &options)?;
         highlight = args.highlight.as_ref().map(|_| found.highlighted());
         features = Some(found.report);
         if let Some(what) = args.thicken {
             let wider = thicken(
-                &field,
+                field,
                 &options,
                 match what {
                     ThickenChoice::Strokes => Thicken::Strokes,
@@ -710,7 +798,7 @@ pub fn run(args: &Args, context: &Context) -> Result<()> {
                     ThickenChoice::Both => Thicken::Both,
                 },
             )?;
-            field = wider.field;
+            *field = wider.field;
             thickened = Some(ThickenedReport {
                 what,
                 passes: wider.passes,
@@ -727,7 +815,9 @@ pub fn run(args: &Args, context: &Context) -> Result<()> {
         ink,
         page,
         flattened,
-        level: divided.level,
+        level,
+        levels: None,
+        tones: None,
         features,
         thickened,
         min_feature_mm: min_feature,
@@ -743,8 +833,8 @@ pub fn run(args: &Args, context: &Context) -> Result<()> {
     };
     // Everything is traced before anything is written, so that a bad
     // argument leaves no files behind.
-    let art = match args.mode {
-        Mode::Outline => {
+    let art = match work {
+        Work::Outline(field) => {
             let mut options = OutlineOptions::new(size_mm);
             options.threshold = method;
             options.min_feature_mm = min_feature;
@@ -761,7 +851,26 @@ pub fn run(args: &Args, context: &Context) -> Result<()> {
             report.segments = traced.report.segments;
             traced.art
         }
-        Mode::Centreline => {
+        Work::Tones => {
+            let mut options = TonesOptions::new(size_mm, args.tones.unwrap_or(3));
+            options.min_feature_mm = min_feature;
+            options.tolerance_px = args.tolerance_px;
+            if let Some(layer) = &args.layer {
+                options.layer_name.clone_from(layer);
+            }
+            let traced = trace_tones(&source, &options)?;
+            let layers = &traced.report.layers;
+            report.specks_removed = layers.iter().map(|l| l.cleaned.specks_removed).sum();
+            report.holes_filled = layers.iter().map(|l| l.cleaned.holes_filled).sum();
+            report.tolerance_px = layers.iter().map(|l| l.tolerance_px).fold(0.0, f64::max);
+            report.paths = layers.iter().map(|l| l.shapes).sum();
+            report.holes = Some(layers.iter().map(|l| l.holes).sum());
+            report.segments = layers.iter().map(|l| l.segments).sum();
+            report.levels = Some(traced.report.levels);
+            report.tones = Some(traced.report.layers);
+            traced.art
+        }
+        Work::Centreline(field) => {
             let mut options = CentrelineOptions::new(size_mm);
             options.threshold = method;
             options.min_feature_mm = min_feature;
@@ -829,6 +938,8 @@ mod tests {
             flattened: None,
             level: Some(0.5),
             min_feature_mm: 0.0,
+            levels: None,
+            tones: None,
             features: None,
             thickened: None,
             specks_removed: 3,

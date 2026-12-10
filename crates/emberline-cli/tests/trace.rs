@@ -711,3 +711,124 @@ fn thickening_needs_an_outline_trace_and_a_minimum_feature() {
     );
     assert!(scratch.names().is_empty(), "{:?}", scratch.names());
 }
+
+#[test]
+fn artwork_in_flat_tones_is_traced_to_a_layer_for_each() {
+    let scratch = TempDir::new("trace-tones");
+    let svg = scratch.file("wedge.svg");
+    // A step wedge of 16 flat bands from black to white, in four tones and
+    // the paper: each tone is a block of bands.
+    let wedge = fixture("ramps/steps-16");
+    let output = run(&[
+        "trace",
+        &wedge,
+        "--mode",
+        "tones",
+        "--tones",
+        "4",
+        "--width-mm",
+        "40",
+        "-o",
+        &svg,
+    ]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(stderr(&output), "");
+    let text = stdout(&output);
+    assert!(
+        text.contains("steps-16.png: multi-tone trace, 512 x 64 px to be engraved at"),
+        "{text}"
+    );
+    assert!(
+        text.contains("  Ink        dark, in tones divided at 0.167, 0.367, 0.567, 0.767\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains(
+            "  Tone 1     lightness 0.07, 19% of the picture: 1 shape with 0 holes, in 4 lines \
+             and curves\n"
+        ),
+        "{text}"
+    );
+    assert!(text.contains("  Tone 4     lightness 0.67, "), "{text}");
+    assert!(
+        text.contains("  Traced     4 shapes with 0 holes, in 16 lines and curves\n"),
+        "{text}"
+    );
+    assert!(text.contains("4 layers, 4 paths"), "{text}");
+
+    // The SVG reads back with its four layers.
+    let checked = run(&["export", "check", &svg, "--json"]);
+    assert_eq!(checked.status.code(), Some(0), "{}", stderr(&checked));
+    let read = json(&stdout(&checked));
+    assert_eq!(read["layers"].as_array().unwrap().len(), 4, "{read}");
+
+    // Three tones unless told, the layers named as asked, as JSON.
+    let output = run(&[
+        "trace",
+        &fixture("ramps/patches"),
+        "--mode",
+        "tones",
+        "--width-mm",
+        "40",
+        "--layer",
+        "Grey",
+        "-o",
+        &svg,
+        "--json",
+    ]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let report = json(&stdout(&output));
+    assert_eq!(report["mode"], "tones");
+    assert_eq!(report["level"], serde_json::Value::Null);
+    assert_eq!(report["levels"].as_array().unwrap().len(), 3);
+    let tones = report["tones"].as_array().unwrap();
+    assert_eq!(tones.len(), 3);
+    assert_eq!(tones[0]["name"], "Grey 1");
+    assert_eq!(tones[2]["name"], "Grey 3");
+    assert_eq!(tones[1]["shapes"], 1);
+    let lightness = tones[1]["lightness"].as_f64().unwrap();
+    assert!((lightness - 0.5).abs() < 0.01, "{lightness}");
+    assert_eq!(report["paths"], 3);
+}
+
+#[test]
+fn a_multi_tone_trace_refuses_what_it_has_no_use_for() {
+    let scratch = TempDir::new("trace-tones-refused");
+    let svg = scratch.file("out.svg");
+    let wedge = fixture("ramps/steps-16");
+    let refused = |extra: &[&str], expected: &str| {
+        let mut arguments = vec!["trace", wedge.as_str(), "--width-mm", "40", "-o", &svg];
+        arguments.extend_from_slice(extra);
+        let output = run(&arguments);
+        assert_eq!(output.status.code(), Some(2), "{extra:?}");
+        assert!(
+            stderr(&output).contains(expected),
+            "{extra:?}: {}",
+            stderr(&output)
+        );
+    };
+    refused(&["--tones", "3"], "give --mode tones as well");
+    refused(&["--mode", "tones", "--tones", "5"], "must be from 2 to 4");
+    refused(&["--mode", "tones", "--tones", "1"], "must be from 2 to 4");
+    refused(
+        &["--mode", "tones", "--threshold", "0.5"],
+        "the levels of a multi-tone trace are found from the picture",
+    );
+    let preview = scratch.file("preview.png");
+    refused(
+        &["--mode", "tones", "--preview", &preview],
+        "a multi-tone trace has several",
+    );
+    refused(
+        &[
+            "--mode",
+            "tones",
+            "--min-feature-mm",
+            "0.3",
+            "--thicken",
+            "both",
+        ],
+        "the minimum-feature check is for an outline trace",
+    );
+    assert!(scratch.names().is_empty(), "{:?}", scratch.names());
+}

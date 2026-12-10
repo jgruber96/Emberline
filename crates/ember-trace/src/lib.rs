@@ -12,5 +12,6 @@ pub mod page;
 mod region;
 pub mod source;
 pub mod threshold;
+pub mod tones;
 
 pub use region::Cleaned;

@@ -15,12 +15,15 @@
 //! the second is centreline tracing, on the `text` fixtures and the pen
 //! drawing of the `paper` ones.
 
-use ember_core::raster::{GrayImage, Picture};
-use ember_core::vector::{Point, Segment, VectorArt};
+use ember_core::geometry::Size;
+use ember_core::job::Operation;
+use ember_core::raster::{GrayImage, Picture, Raster};
+use ember_core::vector::{Path, Point, Segment, VectorArt, VectorLayer};
 use ember_fixtures::Pixels;
 use ember_fixtures::catalog::{self, Fixture, PIXELS_PER_MM};
 use ember_fixtures::jpeg;
-use ember_fixtures::render::{RasterizeOptions, rasterize};
+use ember_fixtures::render::{RasterizeOptions, paint, rasterize, to_gray};
+use ember_fixtures::shapes;
 use ember_trace::centreline::{Centreline, CentrelineOptions, trace_centreline};
 use ember_trace::feature::{FeatureOptions, Thicken, check_features, thicken};
 use ember_trace::field::Field;
@@ -32,6 +35,7 @@ use ember_trace::outline::{
 use ember_trace::page::{Corners, find_page, page_size, straighten, trimmed};
 use ember_trace::source::{Ink, Source};
 use ember_trace::threshold::{Threshold, threshold};
+use ember_trace::tones::{TonesOptions, trace_tones};
 
 /// A turn of more than this, in radians, is a corner: about 17 degrees.
 const CORNER_TURN: f64 = 0.3;
@@ -793,4 +797,140 @@ fn shapes_with_nothing_thin_pass_the_check_and_sharp_points_do_not() {
     let star = report("shapes/star");
     assert_eq!((star.thin_strokes, star.narrow_gaps), (5, 0));
     assert!(star.thin_stroke_px < 60, "{}", star.thin_stroke_px);
+}
+
+// ---- Multi-tone tracing
+
+/// Artwork in three tones on a 40 by 30 mm page, with the paths of each
+/// tone, the strongest first: black, a middle grey and a light grey.
+/// Shapes of one tone lie on shapes of another, so the lighter have holes
+/// where the darker are.
+fn three_tones() -> (Picture, Size, [Vec<Path>; 3]) {
+    const TONES: [f64; 3] = [0.0, 0.45, 0.75];
+    let size = Size::new(40.0, 30.0);
+    let triangle = shapes::regular_polygon(Point::new(13.0, 16.0), 6.0, 3, -90.0);
+    let disc = shapes::circle(Point::new(31.5, 9.5), 3.0);
+    let star = shapes::star(Point::new(31.5, 22.5), 5.0, 2.2, 5, -90.0);
+    let square = shapes::rectangle(26.0, 4.0, 11.0, 11.0);
+    let plate = shapes::rounded_rectangle(3.0, 3.0, 20.0, 24.0, 3.0);
+    let layers = [
+        vec![triangle.clone().into(), disc.clone().into(), star.into()],
+        vec![Path::new(vec![square, disc.reversed()])],
+        vec![Path::new(vec![plate, triangle.reversed()])],
+    ];
+    // Painted the lightest first, each over what is there, with soft
+    // edges: the edge of the black triangle on the light grey plate passes
+    // through the middle grey.
+    let mut page = Raster::new(400, 300, 1.0f64).unwrap();
+    let options = RasterizeOptions {
+        pixels_per_mm: PIXELS_PER_MM,
+        stroke_width_mm: 0.1,
+    };
+    for (paths, tone) in layers.iter().zip(TONES).rev() {
+        // Each tone's own outlines, without the holes the darker make.
+        let whole: Vec<Path> = paths
+            .iter()
+            .map(|path| Path::from(path.contours[0].clone()))
+            .collect();
+        let coverage = rasterize(&one_layer(size, whole), options).unwrap();
+        paint(&mut page, &coverage, tone);
+    }
+    (Picture::Gray8(to_gray(&page)), size, layers)
+}
+
+fn one_layer(size_mm: Size, paths: Vec<Path>) -> VectorArt {
+    VectorArt {
+        size_mm,
+        layers: vec![VectorLayer {
+            name: "Ink".to_owned(),
+            operation: Operation::FillEngrave,
+            paths,
+        }],
+    }
+}
+
+#[test]
+fn artwork_in_three_tones_comes_back_as_three_layers() {
+    let (picture, size, truth) = three_tones();
+    let source = Source::new(&picture, Ink::Dark);
+    let traced = trace_tones(&source, &TonesOptions::new(size, 3)).unwrap();
+    assert_eq!(traced.art.size_mm, size);
+    traced.art.validate().unwrap();
+
+    // Three levels, found from the picture, between its four tones.
+    let levels = &traced.report.levels;
+    let codes = [0.0, 115.0 / 255.0, 191.0 / 255.0, 1.0];
+    for (index, level) in levels.iter().enumerate() {
+        assert!(
+            codes[index] < *level && *level < codes[index + 1],
+            "{levels:?}"
+        );
+    }
+
+    // Each layer is its tone and nothing else: the shapes that were drawn,
+    // with the holes the darker tones make, at the bar of clean shapes
+    // less half a point, and in no more than twice the lines and curves.
+    let shapes_and_holes = [(3, 0), (1, 1), (1, 1)];
+    for (index, paths) in truth.iter().enumerate() {
+        let layer = &traced.art.layers[index];
+        let report = &traced.report.layers[index];
+        assert_eq!(layer.name, format!("Tone {}", index + 1));
+        assert_eq!(layer.operation, Operation::FillEngrave);
+        assert_eq!(
+            (report.shapes, report.holes),
+            shapes_and_holes[index],
+            "{}",
+            layer.name
+        );
+        let wanted = one_layer(size, paths.clone());
+        let found = overlap(&one_layer(size, layer.paths.clone()), &wanted);
+        assert!(found >= 0.992, "{}: the overlap is {found:.4}", layer.name);
+        let budget = 2 * wanted.segment_count();
+        assert!(
+            report.segments <= budget,
+            "{}: {} lines and curves, more than {budget}",
+            layer.name,
+            report.segments
+        );
+        // Its lightness is the tone it was painted in, to a code or two.
+        let painted = codes[index];
+        assert!(
+            (report.lightness - painted).abs() < 0.01,
+            "{}: {}",
+            layer.name,
+            report.lightness
+        );
+    }
+    // The soft edges were taken for edges, not for artwork.
+    assert!(
+        traced.report.edge_pixels > 300,
+        "{}",
+        traced.report.edge_pixels
+    );
+
+    // Asked for two tones, the two greys are one.
+    let two = trace_tones(&source, &TonesOptions::new(size, 2)).unwrap();
+    assert_eq!(two.art.layers.len(), 2);
+    let shapes: Vec<usize> = two.report.layers.iter().map(|l| l.shapes).collect();
+    assert_eq!(shapes, [3, 2]);
+    // And the same picture traces the same every time.
+    let again = trace_tones(&source, &TonesOptions::new(size, 3)).unwrap();
+    assert!(again == traced, "the second trace differs");
+}
+
+#[test]
+fn a_two_tone_logo_asked_for_more_tones_has_no_rings() {
+    // Black on white with soft edges, asked for three tones: there are no
+    // greys but the edges', and the levels fall among those. Every edge
+    // pixel is given to black or to white, the two layers between come out
+    // empty, and the black layer is the plain outline trace's.
+    let fixture = catalog::build("shapes/badge").unwrap();
+    let truth = fixture.truth.art.as_ref().unwrap();
+    let source = Source::new(&picture_of(&fixture.pixels), Ink::Dark);
+    let traced = trace_tones(&source, &TonesOptions::new(truth.size_mm, 3)).unwrap();
+    let shapes: Vec<usize> = traced.report.layers.iter().map(|l| l.shapes).collect();
+    assert_eq!(shapes[1..], [0, 0], "{shapes:?}");
+    let black = one_layer(truth.size_mm, traced.art.layers[0].paths.clone());
+    let found = overlap(&black, truth);
+    assert!(found >= 0.997, "the overlap is {found:.4}");
 }
