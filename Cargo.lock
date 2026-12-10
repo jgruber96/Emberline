@@ -871,6 +871,7 @@ dependencies = [
  "ember-export",
  "ember-fixtures",
  "libm",
+ "serde",
  "ttf-parser",
 ]
 

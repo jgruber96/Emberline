@@ -9,6 +9,9 @@ publish.workspace = true
 
 [dependencies]
 ember-core = { workspace = true }
+# What a font says of itself, and what was made of a text, as JSON for the
+# command line and the app.
+serde = { workspace = true }
 # Trigonometry for text on arcs and circles, the same on every platform
 # (decision 10 in docs/decisions.md).
 libm = { workspace = true }
