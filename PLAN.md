@@ -380,7 +380,9 @@ when the "done when" condition is met.
       of the focus against the laser's depth of focus, and the file's size
       and turn. A test holds the warp against a separate model of the
       machine in three dimensions, for 40 setups.
-- [ ] Flat placement and the margin check.
+- [x] Flat placement and the margin check (`FlatSetup::check`): where the
+      design sits on the bed, the room on each side, whether it keeps the
+      margin asked for, and the largest design of its shape that would.
 - [ ] The fit check and the rotary mode advisor.
 - [x] Warping vector artwork through any warp (`vector::warp_art`): each
       segment is followed along its length and fitted with cubics within a

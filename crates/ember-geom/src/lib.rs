@@ -1,5 +1,6 @@
 #![doc = include_str!("../README.md")]
 
+pub mod flat;
 pub mod notice;
 pub mod rotary;
 pub mod support;
@@ -10,6 +11,7 @@ pub mod vector;
 pub mod warp;
 pub mod wrap;
 
+pub use flat::{FlatPosition, FlatSetup};
 pub use notice::{Notice, Severity};
 pub use rotary::{RotaryPlan, RotaryReport, RotarySetup};
 pub use support::RollerCradle;
