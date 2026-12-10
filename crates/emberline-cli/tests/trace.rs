@@ -832,3 +832,46 @@ fn a_multi_tone_trace_refuses_what_it_has_no_use_for() {
     );
     assert!(scratch.names().is_empty(), "{:?}", scratch.names());
 }
+
+#[test]
+fn the_ink_of_a_straightened_page_is_guessed_from_the_page() {
+    // The perspective fixture in the negative: chalk on a slate, lying on
+    // a light table. The photograph's edge is light table, the page is
+    // dark, and the artwork is the light side of the page.
+    let scratch = TempDir::new("trace-slate");
+    let svg = scratch.file("slate.svg");
+    let fixture = catalog::build("paper/drawing-perspective").unwrap();
+    let Pixels::Gray(photo) = &fixture.pixels else {
+        panic!("the fixture is grey");
+    };
+    let negative = photo.map(|&value| u8::MAX - value);
+    let slate = scratch.write(
+        "slate.png",
+        &png_io::encode(&Pixels::Gray(negative)).unwrap(),
+    );
+    let output = run(&[
+        "trace",
+        &slate,
+        "--mode",
+        "centreline",
+        "--width-mm",
+        "48",
+        "--height-mm",
+        "36",
+        "--straighten",
+        "auto",
+        "--flatten",
+        "--ink",
+        "auto",
+        "-o",
+        &svg,
+        "--json",
+    ]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let report = json(&stdout(&output));
+    assert_eq!(report["ink"], "light");
+    assert_eq!(report["page"]["found"], true);
+    // The drawing, and no frame round it.
+    assert_eq!(report["paths"], 19);
+    assert_eq!(report["loops"], 2);
+}

@@ -576,10 +576,40 @@ struct Prepared {
     flattened: Option<FlattenReport>,
 }
 
+/// Which side of a straightened page is the artwork: the page itself is
+/// most of what is there, so the artwork is light if most of the page,
+/// inside the `margin` that is part desk, is darker than mid-grey.
+///
+/// [`suggest_ink`] goes by the picture's edge and by a division of its
+/// tones, and a page under a lamp divides into its lit side and its dim
+/// one; this does not.
+fn ink_of_page(page: &Source, margin: u32) -> Ink {
+    let (width, height) = (page.width(), page.height());
+    let lightness = page.lightness();
+    let inside = |x: u32, y: u32| {
+        let whole = width <= 2 * margin || height <= 2 * margin;
+        whole || (x >= margin && y >= margin && x + margin < width && y + margin < height)
+    };
+    let (mut dark, mut all) = (0u64, 0u64);
+    for y in 0..height {
+        for (x, &value) in (0u32..).zip(lightness.row(y)) {
+            if inside(x, y) {
+                all += 1;
+                dark += u64::from(value < 0.5);
+            }
+        }
+    }
+    if dark * 2 > all {
+        Ink::Light
+    } else {
+        Ink::Dark
+    }
+}
+
 /// Makes `picture` ready: the page straightened, then the light flattened,
 /// each if asked for.
 fn prepare(args: &Args, picture: &Picture) -> Result<Prepared> {
-    // The side of the artwork may be guessed from the picture's edge, and
+    // The side of the artwork is guessed from the picture's edge, and
     // the edge of a photograph of a page on a desk is desk. So when the
     // page is straightened the guess is made afterwards, from the page.
     let guess_later = args.ink == InkChoice::Auto && args.straighten.is_some();
@@ -614,11 +644,20 @@ fn prepare(args: &Args, picture: &Picture) -> Result<Prepared> {
             _ => None,
         };
         let size_px = page_size(&corners, shape)?;
-        source = trimmed(&straighten(&source, &corners, size_px)?, TRIM_PX);
+        let mut straight = straighten(&source, &corners, size_px)?;
         if guess_later {
-            ink = suggest_ink(&source.to_picture());
-            source = Source::from_light(source.into_light(), ink);
+            // Guessed from the page inside the margin that will be cleared:
+            // the margin itself is part desk, and once cleared it is
+            // background whatever the page is. If the guess is
+            // light, the page is drawn again so that what was out of frame
+            // is filled with that background.
+            ink = ink_of_page(&straight, TRIM_PX);
+            if ink != source.ink() {
+                source = Source::new(picture, ink);
+                straight = straighten(&source, &corners, size_px)?;
+            }
         }
+        source = trimmed(&straight, TRIM_PX);
         page = Some(PageReport {
             corners: corners.map(|corner| [corner.x, corner.y]),
             found,

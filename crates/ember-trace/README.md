@@ -2,6 +2,7 @@
 
 Raster to clean vector, for logos, clip art, silhouettes and hand drawings
 (brief section 4.1).
+
 **Status: everything in the scope below is built** (workstream 1, branches
 `ws-trace` and `ws-trace-2`) and passes the round-trip suite of brief
 section 7. `PLAN.md` has the checklist and the limits.
