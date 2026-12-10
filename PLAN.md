@@ -394,7 +394,53 @@ shared types; and the document wrapper in `ember_core::json` for the
 logbook. First record in `docs/` what Studio's own material test covers;
 `docs/xtool-facts.md` has what is known of its bitmap modes.
 
-- Not started.
+In progress on `ws-sim`.
+
+#### Done
+
+- [x] **What Studio's own material test covers**, looked up before any card
+      was designed and recorded in `docs/xtool-facts.md`, "Studio's own
+      material test is a grid of power against speed". Emberline builds no
+      such grid; its cards cover what the grid does not.
+- [x] **The burn preview** (`ember_sim::preview`): a predicted picture of a
+      raster for the laser, dithered or in power, and of vector artwork,
+      filled or scored, for light-burning and dark-burning materials alike.
+      Dots are drawn at the real spot size, exposure adds up where passes
+      overlap, and the material saturates; the result is exact, not
+      sampled, at any zoom. With a tone curve from the logbook the preview
+      is held to what was measured. Also here: two outputs side by side at
+      one scale, and a preview redrawn as it sits on an object that is not
+      flat.
+
+#### Next
+
+- The built-in lettering, the four calibration cards, reading a grey ramp
+  back, the logbook, and all of it from `emberline-cli sim`.
+
+#### How to test it
+
+```
+cargo test -p ember-sim
+cargo test --release -p ember-sim --test budget -- --ignored    # the preview's budget
+```
+
+#### Testing checklist
+
+| Feature | Proved by |
+|---|---|
+| The preview is the model's definition added up, at any zoom and any spot | `preview::tests::the_exposure_is_the_models_definition_added_up` (a second calculation that shares only the definition) |
+| Dots looked up in a table give exactly what working them out gives | `preview::tests::looking_dots_up_gives_exactly_what_working_them_out_does` |
+| Nothing is lost between pixels: the marks add up to the same at every scale, and a part of the picture is the same made alone | `the_marks_add_up_to_the_same_at_every_scale`, `a_part_of_the_picture_is_the_same_made_alone` |
+| At the interval that matches the spot tone is kept; finer, the same dots come out darker; coarser, a solid area is striped | `at_an_interval_that_matches_the_spot_tone_is_kept`, `at_a_finer_interval_the_same_share_of_dots_comes_out_darker`, `at_a_coarser_interval_a_solid_area_is_striped` |
+| Detail finer than the spot is lost along a pass | `detail_finer_than_the_spot_is_lost_along_a_pass_and_kept_across` |
+| Light-burning and dark-burning materials are drawn the right way round, each built-in material with a look of its own | `light_burning_and_dark_burning_materials_are_drawn_the_right_way_round`, `every_material_has_a_look_that_burns_its_way` |
+| Colours are mixed in linear light | `colours_are_mixed_in_linear_light` |
+| A raster that varies power marks in proportion until passes overlap | `a_raster_that_varies_power_marks_in_proportion_until_passes_overlap` |
+| A tone curve is what the preview of a whole job shows; a picture corrected with the curve previews as the picture; close in, the dots stay | `a_tone_curve_is_what_the_preview_of_a_whole_job_shows`, `a_picture_corrected_with_the_curve_previews_as_the_picture`, `close_in_a_tone_curve_keeps_the_dots_and_the_measured_mean`; `preview::tone::tests` |
+| Vector artwork: a filled shape marks its own area, a hole stays a hole, layers mark as strongly as they are given, a scored line is as wide as the spot | `preview::tests::artwork`, `preview::art::tests` |
+| Two outputs are compared over the same area at the same scale | `two_outputs_are_compared_over_the_same_area_at_the_same_scale` |
+| A preview is redrawn as it sits on the object, through any warp | `a_preview_is_redrawn_as_it_sits_on_the_object`, `a_warp_that_points_nowhere_leaves_the_object_bare` |
+| A 45-megapixel raster previews at screen size within 4 s at the matched interval, 15 s at the finest, 20 s in power | `crates/ember-sim/tests/budget.rs` (release build) |
 
 ### Workstream 6 — app UI (`ws-app`, `app`)
 

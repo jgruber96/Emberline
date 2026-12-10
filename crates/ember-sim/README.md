@@ -3,7 +3,9 @@
 The burn preview, the calibration cards and the logbook (brief sections 4.5
 and 4.6).
 
-**Status: empty.** Built in Phase 1 by workstream 5 on branch `ws-sim`.
+**Status: being built** in Phase 1 by workstream 5 on branch `ws-sim`. The
+burn preview is in place (`preview`); the cards, the read-back and the
+logbook follow. `PLAN.md` says where it stands.
 
 ## Scope
 
