@@ -329,7 +329,26 @@ pictures on a transparent or non-white background; `shapes/*`, `text/*` and
 quality; `LaserModule::effective_spot` for the minimum feature; and
 `io::write_art` for the SVG, which holds at most eight layers.
 
-- Not started.
+#### Checklist
+
+- [x] Threshold and cleanup: a picture as one plane of light with its ink
+      side (`source`); automatic (Otsu), given and adaptive (Sauvola)
+      thresholds (`threshold`); ink and paper with the edge known to a
+      fraction of a pixel (`field`); specks removed and pinholes filled
+      (`region`).
+- [x] Outline trace (`outline::trace_outline`): outlines followed at
+      sub-pixel precision (`contour`), then the fewest lines and cubic
+      Béziers within a tolerance, corners kept sharp (`fit`). Passes the
+      round-trip suite on the `shapes` fixtures.
+- [x] Centreline trace (`centreline::trace_centreline`): thinning, strokes
+      and meeting places, each stroke moved to the middle of its ink, then
+      the same fitting. Passes the round-trip suite on the `text` fixtures
+      and `paper/drawing-even`.
+- [ ] `emberline-cli trace`: outline and centreline from the command line,
+      in place of the stub.
+- [ ] The crate's README and this section brought up to date: what is
+      built, what is not, how to test it, and the testing checklist.
+- [ ] Own review of the whole diff, then the pull request.
 
 ### Workstream 2 — photo (`ws-photo`, `ember-photo`)
 

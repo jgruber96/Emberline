@@ -1,5 +1,6 @@
 #![doc = include_str!("../README.md")]
 
+pub mod centreline;
 pub mod contour;
 pub mod field;
 pub mod fit;

@@ -123,14 +123,6 @@ pub(crate) fn best_line(points: &[Point]) -> Option<Line> {
     })
 }
 
-/// The total length of the polyline through `points`.
-pub(crate) fn path_length(points: &[Point]) -> f64 {
-    points
-        .windows(2)
-        .map(|pair| pair[0].distance(pair[1]))
-        .sum()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -212,9 +204,5 @@ mod tests {
         let one = best_line(&[pt(2.0, 2.0)]).unwrap();
         assert_eq!((one.origin, one.dir), (pt(2.0, 2.0), pt(1.0, 0.0)));
         assert!(best_line(&[]).is_none());
-        assert_eq!(
-            path_length(&[pt(0.0, 0.0), pt(3.0, 4.0), pt(3.0, 5.0)]),
-            6.0
-        );
     }
 }

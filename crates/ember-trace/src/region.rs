@@ -6,7 +6,7 @@
 //! that is small **in every direction**: one that fits in a square of the
 //! given side. A hairline is long, so it is not a speck however little ink
 //! it holds; it is the minimum-feature check's business
-//! ([`crate::feature`]). The same goes for paper: a pinhole in an area of
+//! (not built yet; `PLAN.md`). The same goes for paper: a pinhole in an area of
 //! ink is filled, a thin white line across it is not.
 //!
 //! Regions are joined exactly as the outlines will go round them
@@ -194,6 +194,7 @@ impl Regions {
     }
 
     /// How many regions of ink there are.
+    #[cfg(test)]
     pub(crate) fn ink_regions(&self) -> usize {
         self.regions.iter().filter(|region| region.ink).count()
     }

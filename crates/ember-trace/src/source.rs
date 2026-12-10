@@ -5,9 +5,9 @@
 //! its luminance in linear light. Two kinds of step work on it:
 //!
 //! - **Steps that follow the physics of a photograph** work in linear light,
-//!   because that is where light adds up: uneven lighting multiplies it
-//!   ([`crate::flatten`]), and a lens or a resampling mixes it
-//!   ([`crate::perspective`]).
+//!   because that is where light adds up: uneven lighting multiplies it, and
+//!   a lens or a resampling mixes it. (Flattening the light and
+//!   straightening a page are not built yet; `PLAN.md` lists them.)
 //! - **Finding the edge of the artwork** works on [`Source::lightness`], the
 //!   same light on the scale an image file stores it in. Drawn artwork is
 //!   blended on that scale: the pixel half covered by a black shape on white

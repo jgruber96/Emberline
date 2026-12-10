@@ -11,7 +11,7 @@
 //! its pixels.
 //!
 //! Thresholding makes a field ([`crate::threshold`]); cleanup changes it in
-//! place ([`crate::region`]); a bitmap can be turned into one
+//! place (the tracers do, before they follow anything); a bitmap can be turned into one
 //! ([`Field::from_mask`]), with its edges then half-way between pixels.
 
 use ember_core::geometry::PixelSize;
@@ -113,12 +113,6 @@ impl Field {
         }
     }
 
-    /// Whether the pixel at `(x, y)`, which may lie outside the picture, is
-    /// ink.
-    pub(crate) fn ink_at(&self, x: i64, y: i64) -> bool {
-        x >= 0 && y >= 0 && self.is_ink(x as u32, y as u32)
-    }
-
     /// In a block of two by two pixels where ink and paper sit on opposite
     /// diagonals, whether the two ink pixels are joined (`true`) or the two
     /// paper ones are. `(x, y)` is the block's top-left pixel.
@@ -216,7 +210,6 @@ mod tests {
         assert_eq!(field.at(0, -1), -0.25);
         assert_eq!(field.at(-5, 9), -0.25);
         assert_eq!(field.at(2, 0), -0.75);
-        assert!(!field.ink_at(-1, 0) && field.ink_at(0, 0) && !field.ink_at(1, 0));
     }
 
     #[test]

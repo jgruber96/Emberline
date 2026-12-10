@@ -2,7 +2,7 @@
 //! curves, with sharp corners kept sharp and as few pieces as will do.
 //!
 //! The points are what [`crate::contour`] follows round a shape, or what
-//! [`crate::centerline`] finds down the middle of a stroke: one about every
+//! [`crate::centreline`] finds down the middle of a stroke: one about every
 //! pixel, each a little off the true edge. The path that comes out stays
 //! within a stated tolerance of them.
 //!
@@ -162,7 +162,7 @@ fn solve3(m: [[f64; 3]; 3], rhs: [f64; 3]) -> Option<[f64; 3]> {
     };
     let whole = det(&m);
     let size = m.iter().flatten().fold(0.0f64, |a, b| a.max(b.abs()));
-    if !(whole.abs() > 1e-12 * size * size * size) {
+    if !whole.is_finite() || whole.abs() <= 1e-12 * size * size * size {
         return None;
     }
     let mut x = [0.0; 3];
@@ -951,7 +951,7 @@ fn piece_between(
 ) -> Option<Piece> {
     let chord = b.at - a.at;
     let length = chord.length();
-    if !(length > 1e-9) {
+    if length <= 1e-9 {
         return None;
     }
     ring.sample(a.cut, b.cut, scratch);
@@ -1110,7 +1110,7 @@ fn closest_pieces(ring: &Ring, nodes: &[Node], tolerance: f64) -> Vec<Piece> {
 /// counted on by `shift`.
 fn candidates(ring: &Ring, run: &Run, shift: usize, tolerance: f64, nodes: &mut Vec<Node>) {
     let length = run.length();
-    if run.first == run.last || !(length > 0.0) {
+    if run.first == run.last || length <= 0.0 {
         return;
     }
     // The middle, where the run's line is surest of the path; and towards
@@ -1189,8 +1189,8 @@ fn polygon(points: &[Point], closed: bool, options: &FitOptions) -> Contour {
     // again either side of it.
     let mut pending: Vec<(usize, usize)> = Vec::new();
     let mut previous = 0;
-    for index in 1..points.len() {
-        if keep[index] {
+    for (index, &kept) in keep.iter().enumerate().skip(1) {
+        if kept {
             pending.push((previous, index));
             previous = index;
         }
@@ -1659,7 +1659,8 @@ mod tests {
         let corners: Vec<Point> = (0..10)
             .map(|index| {
                 let radius = if index % 2 == 0 { 110.0 } else { 46.0 };
-                let angle = std::f64::consts::TAU * index as f64 / 10.0 - 1.5708;
+                let angle =
+                    std::f64::consts::TAU * index as f64 / 10.0 - std::f64::consts::FRAC_PI_2;
                 pt(
                     centre.x + radius * libm::cos(angle),
                     centre.y + radius * libm::sin(angle),

@@ -281,9 +281,9 @@ fn levels_of(counts: &[f64; BINS], count: usize) -> Vec<f64> {
     let classes = count + 1;
     let mut best = vec![vec![f64::NEG_INFINITY; BINS + 1]; classes];
     let mut cut = vec![vec![0usize; BINS + 1]; classes];
-    for to in 1..=BINS {
+    for (to, slot) in best[0].iter_mut().enumerate().skip(1) {
         if let Some(value) = class(0, to) {
-            best[0][to] = value;
+            *slot = value;
         }
     }
     for c in 1..classes {
