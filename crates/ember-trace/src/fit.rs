@@ -71,11 +71,7 @@ impl FitOptions {
         };
         Self {
             tolerance: positive(self.tolerance, 0.5),
-            corner_radius: if self.corner_radius.is_finite() {
-                self.corner_radius.max(0.0)
-            } else {
-                0.0
-            },
+            corner_radius: positive(self.corner_radius, 1.0),
         }
     }
 }
@@ -575,10 +571,11 @@ impl Run {
     }
 }
 
-fn runs_of(points: &[Point], tolerance: f64, closed: bool) -> Vec<Run> {
+fn runs_of(points: &[Point], options: &FitOptions, closed: bool) -> Vec<Run> {
+    let tolerance = options.tolerance;
     let spans = straight_runs(points, tolerance);
     let count = spans.len();
-    spans
+    let runs = spans
         .into_iter()
         .enumerate()
         .map(|(index, (first, last))| {
@@ -586,7 +583,8 @@ fn runs_of(points: &[Point], tolerance: f64, closed: bool) -> Vec<Run> {
             let ends = [closed || index > 0, closed || index + 1 < count];
             Run::new(points, first, last, tolerance, ends)
         })
-        .collect()
+        .collect();
+    without_caps(points, runs, closed, options)
 }
 
 // ---- Corners
@@ -594,8 +592,9 @@ fn runs_of(points: &[Point], tolerance: f64, closed: bool) -> Vec<Run> {
 /// The smallest turn that can be a corner, in radians: ten degrees.
 const LEAST_CORNER: f64 = 0.1745;
 
-/// How far back along each run a corner is judged from, at most.
-const CORNER_REACH: f64 = 20.0;
+/// The turn between two straight sides that is a corner without more ado,
+/// in radians: about seventeen degrees.
+const PLAIN_CORNER: f64 = 0.3;
 
 /// What lies between two runs that follow each other.
 #[derive(Debug, Clone, Copy)]
@@ -607,9 +606,19 @@ struct Joint {
     corner: bool,
 }
 
+/// How far the crossing of two sides' lines may be from where the sides
+/// meet in the points, for a turn of `angle`: a few tolerances, and what a
+/// corner of that angle loses of its point, to rounding and to the picture
+/// fading out where the shape is narrower than a pixel. Both grow as the
+/// corner gets sharper; the allowance stops growing at twelve.
+fn corner_allowance(angle: f64, options: &FitOptions) -> f64 {
+    let sharpness = 1.0 / libm::cos(angle / 2.0).max(0.05);
+    let lost = options.corner_radius * (sharpness - 1.0) + 0.5 * sharpness;
+    ((4.0 * options.tolerance).max(2.5) + lost).min(12.0)
+}
+
 /// The joint between run `a` and run `b`, which follows it.
 fn joint(points: &[Point], a: &Run, b: &Run, options: &FitOptions) -> Joint {
-    let tolerance = options.tolerance;
     let gap = (points[a.last] + points[b.first]) * 0.5;
     // Where each run says the path is, and which way it runs, at the end
     // that faces the other. For the side of a curve that is the curve's
@@ -636,42 +645,185 @@ fn joint(points: &[Point], a: &Run, b: &Run, options: &FitOptions) -> Joint {
     let Some(crossing) = line_a.meet(&line_b) else {
         return smooth;
     };
-    // The lines must cross about where the runs meet, give or take what a
-    // rounded corner of this angle is short of its point.
-    let rounding = options.corner_radius * (1.0 / libm::cos(angle / 2.0).max(0.05) - 1.0);
-    if crossing.distance(gap) > (4.0 * tolerance).max(2.5) + rounding {
+    // The lines must cross about where the runs meet.
+    if crossing.distance(gap) > corner_allowance(angle, options) {
         return smooth;
     }
 
-    // How far the crossing stands off the straight line between a point a
-    // little way back along one run and a point a little way on along the
-    // other. Two runs too short to show their own bend are judged by their
-    // lines, and round a smooth curve those meet at about four tolerances
-    // by this measure, whatever the curve; at a corner between long sides
-    // the measure is many times that.
-    let back = (a.length() / 2.0).min(CORNER_REACH);
-    let on = (b.length() / 2.0).min(CORNER_REACH);
-    let base = (back * back + on * on + 2.0 * back * on * libm::cos(angle)).sqrt();
-    let standoff = if base > 0.0 {
-        back * on * libm::sin(angle) / base
-    } else {
-        0.0
-    };
-    let bend_known = |run: &Run| run.bend != Bend::Unknown || run.bow != [0.0; 3];
-    let needed = if a.bend == Bend::Straight && b.bend == Bend::Straight {
-        // Two sides known to be straight: any real turn is a corner.
-        1.5
-    } else if bend_known(a) && bend_known(b) {
-        // The directions are the path's own, so a smooth curve gives next
-        // to nothing.
-        2.5
-    } else {
-        5.5
-    };
+    // Two sides that are each long enough to be known straight, meeting at
+    // a plain angle, make a corner. A curve gentle enough to have sides
+    // that pass for straight turns less than this from one to the next.
+    if a.bend == Bend::Straight && b.bend == Bend::Straight && angle >= PLAIN_CORNER {
+        return Joint {
+            at: crossing,
+            corner: true,
+        };
+    }
+    // Otherwise the question is the one a person would ask: could a smooth
+    // curve go round here? If one does, within the tolerance, there is no
+    // corner.
     Joint {
         at: crossing,
-        corner: standoff >= needed * tolerance,
+        corner: !smooth_curve_passes(points, a, b, options),
     }
+}
+
+/// How far from a joint, at most, the smooth curve that would rule out a
+/// corner there is asked to begin and end.
+const SMOOTH_REACH: f64 = 6.0;
+
+/// Whether one smooth curve from a point of run `a` a little way before its
+/// end to a point of run `b` a little way after its start stays within
+/// `tolerance` of the points between.
+///
+/// The curve is free at both ends: it is held to the points and to nothing
+/// that was worked out about the runs, so that a run which is partly curve
+/// and partly straight, and so is neither, does not mislead. To count as
+/// smooth it must also turn no more tightly than a rounded corner is
+/// allowed to (`FitOptions::corner_radius`).
+fn smooth_curve_passes(points: &[Point], a: &Run, b: &Run, options: &FitOptions) -> bool {
+    let tolerance = options.tolerance;
+    let reach = |run: &Run| (run.length() / 2.0).min(SMOOTH_REACH);
+    let (leave, join) = (a.hi - reach(a), b.lo + reach(b));
+    let mut first = a.last;
+    while first > a.first && a.line.along(points[first]) > leave {
+        first -= 1;
+    }
+    let mut last = b.first;
+    while last < b.last && b.line.along(points[last]) < join {
+        last += 1;
+    }
+    // The points between the two, going round the end of the points if
+    // the runs do.
+    let mut data = Vec::new();
+    let mut index = (first + 1) % points.len();
+    while index != last && data.len() < points.len() {
+        data.push(points[index]);
+        index = (index + 1) % points.len();
+    }
+    if data.is_empty() || points[first].distance(points[last]) < 1e-9 {
+        return true;
+    }
+    let (cubic, error) = fit_cubic(
+        &data,
+        points[first],
+        None,
+        points[last],
+        None,
+        tolerance,
+        false,
+    );
+    if error > tolerance {
+        return false;
+    }
+    // A cubic left free can still get round a corner, by doubling back on
+    // itself almost to a point. That is no smooth curve: it is told by how
+    // tightly it turns.
+    let mut tightest = f64::INFINITY;
+    for step in 1..TURN_SAMPLES {
+        let u = step as f64 / TURN_SAMPLES as f64;
+        let velocity = cubic_velocity(&cubic, u);
+        let speed = velocity.length();
+        let turning = velocity.cross(cubic_acceleration(&cubic, u)).abs();
+        if turning > 0.0 {
+            tightest = tightest.min(speed * speed * speed / turning);
+        }
+    }
+    tightest >= SHARPEST_SMOOTH * options.corner_radius
+}
+
+/// At how many places along it a curve's tightness is measured.
+const TURN_SAMPLES: usize = 32;
+
+/// A curve that turns in less than this many times the corner rounding is
+/// a corner.
+const SHARPEST_SMOOTH: f64 = 3.5;
+
+// ---- The tips of sharp corners
+
+/// A run this short, in points and in length, may be the blunted tip of a
+/// sharp corner.
+const CAP_POINTS: usize = 4;
+const CAP_LENGTH: f64 = 3.0;
+
+/// The most points a blunted tip is made of.
+const CAP_GROUP: usize = 6;
+
+/// The smallest turn, in radians, whose tip is looked for: about 35 degrees.
+const CAP_TURN: f64 = 0.6;
+
+/// Leaves out the short runs that are the blunted tip of a sharp corner.
+///
+/// A picture cannot hold the point of a sharp corner: where the shape gets
+/// narrower than a pixel it fades out, and the outline turns back a pixel
+/// or two short of the point. Those few points make a run or two of their
+/// own between the two sides. Where the sides' own lines cross close by,
+/// the corner is there, and the runs between say nothing about it.
+fn without_caps(points: &[Point], runs: Vec<Run>, closed: bool, options: &FitOptions) -> Vec<Run> {
+    let count = runs.len();
+    let is_cap = |run: &Run| run.last - run.first < CAP_POINTS && run.length() <= CAP_LENGTH;
+    let Some(start) = runs.iter().position(|run| !is_cap(run)) else {
+        return runs;
+    };
+    // Go through the runs from one that is not a tip: all the way round a
+    // closed path, to the end of an open one.
+    let steps = if closed { count } else { count - start };
+    let at = |step: usize| (start + step) % count;
+    let mut dropped = vec![false; count];
+    let mut step = 1;
+    while step < steps {
+        if !is_cap(&runs[at(step)]) {
+            step += 1;
+            continue;
+        }
+        let mut after = step;
+        let mut size = 0;
+        while after < steps && is_cap(&runs[at(after)]) {
+            size += runs[at(after)].last - runs[at(after)].first + 1;
+            after += 1;
+        }
+        // The sides either side of the short runs. Round a closed path the
+        // side after the last run is the one the search began from.
+        if (after < steps || closed) && size <= CAP_GROUP && at(after) != at(step - 1) {
+            let (a, b) = (&runs[at(step - 1)], &runs[at(after)]);
+            let middle = (points[runs[at(step)].first] + points[runs[at(after - 1)].last]) * 0.5;
+            if is_tip(a, b, middle, options) {
+                for inside in step..after {
+                    dropped[at(inside)] = true;
+                }
+            }
+        }
+        step = after;
+    }
+    runs.into_iter()
+        .zip(dropped)
+        .filter(|(_, dropped)| !dropped)
+        .map(|(run, _)| run)
+        .collect()
+}
+
+/// Whether sides `a` and `b` turn sharply and their lines cross near
+/// `middle`, as close as the tip of such a corner can be to where the
+/// picture loses it.
+fn is_tip(a: &Run, b: &Run, middle: Point, options: &FitOptions) -> bool {
+    let (end_a, dir_a) = a.path_at(a.hi);
+    let (start_b, dir_b) = b.path_at(b.lo);
+    let angle = turn(dir_a, dir_b).abs();
+    if angle < CAP_TURN {
+        return false;
+    }
+    let line_a = Line {
+        origin: end_a,
+        dir: dir_a,
+    };
+    let line_b = Line {
+        origin: start_b,
+        dir: dir_b,
+    };
+    let Some(crossing) = line_a.meet(&line_b) else {
+        return false;
+    };
+    crossing.distance(middle) <= corner_allowance(angle, options)
 }
 
 // ---- Joints between corners
@@ -689,6 +841,9 @@ struct Node {
     heading: Point,
     /// The points before this index come before the node.
     cut: usize,
+    /// Whether the node lies on the side of a curve, where no straight piece
+    /// may begin or end.
+    curved: bool,
 }
 
 /// A line or curve between two nodes.
@@ -804,7 +959,10 @@ fn piece_between(
     // A straight line, if it lies along the path at both joints.
     let dir = chord * (1.0 / length);
     let aligned = |tangent: Option<Point>| tangent.is_none_or(|t| t.dot(dir) >= LINE_ALIGNED);
-    if aligned(a.tangent) && aligned(b.tangent) {
+    // Not from or to the side of a curve: a short chord of a large circle
+    // passes every test of straightness there is, and is still not what
+    // is wanted.
+    if !a.curved && !b.curved && aligned(a.tangent) && aligned(b.tangent) {
         let error = scratch
             .iter()
             .map(|&point| distance_to_segment(point, a.at, b.at))
@@ -921,6 +1079,33 @@ fn fewest_pieces(ring: &Ring, nodes: &[Node], tolerance: f64) -> Vec<Piece> {
     pieces
 }
 
+/// How many times the tolerance is halved in looking for a closer path of
+/// the same number of pieces.
+const TIGHTENINGS: usize = 3;
+
+/// The fewest pieces that lead through `nodes` within the tolerance, and of
+/// the ways of doing it in that many pieces, a close one.
+///
+/// The search for the fewest pieces takes the first fit of each piece that
+/// is good enough, so by itself it is content with a circle in four unequal
+/// arcs that are each only just within the tolerance. Asking again for a
+/// half, a quarter and an eighth of the tolerance, for as long as that
+/// takes no more pieces, finds the four equal ones.
+fn closest_pieces(ring: &Ring, nodes: &[Node], tolerance: f64) -> Vec<Piece> {
+    let forced = |pieces: &[Piece]| pieces.iter().filter(|piece| piece.forced).count();
+    let mut best = fewest_pieces(ring, nodes, tolerance);
+    let mut tighter = tolerance;
+    for _ in 0..TIGHTENINGS {
+        tighter /= 2.0;
+        let closer = fewest_pieces(ring, nodes, tighter);
+        if closer.len() > best.len() || forced(&closer) > forced(&best) {
+            break;
+        }
+        best = closer;
+    }
+    best
+}
+
 /// The candidate joints along `run`, whose points' indices are to be
 /// counted on by `shift`.
 fn candidates(ring: &Ring, run: &Run, shift: usize, tolerance: f64, nodes: &mut Vec<Node>) {
@@ -936,7 +1121,15 @@ fn candidates(ring: &Ring, run: &Run, shift: usize, tolerance: f64, nodes: &mut 
     // and further apart after that.
     let mut places = vec![(run.lo + run.hi) / 2.0];
     for (end, trim) in run.trim.into_iter().enumerate() {
-        let mut inset = (2.0 * tolerance).max(1.5).max(trim);
+        // The side of a curve is not trusted near its ends, where it may
+        // have run on into something else. A straight run is: its line was
+        // fitted to its middle, and a joint too near its end, where the
+        // path has already left the line, simply fits nothing.
+        let mut inset = if run.bend == Bend::Bowed {
+            (2.0 * tolerance).max(1.5).max(trim)
+        } else {
+            1.0
+        };
         let mut fine = 0;
         while inset < length / 2.0 - 0.75 {
             places.push(if end == 0 {
@@ -963,6 +1156,7 @@ fn candidates(ring: &Ring, run: &Run, shift: usize, tolerance: f64, nodes: &mut 
         nodes.push(Node {
             at,
             tangent: Some(tangent),
+            curved: run.bend == Bend::Bowed,
             heading: tangent,
             cut: index + shift,
         });
@@ -1048,7 +1242,7 @@ fn extend(mut contour: Contour, pieces: &[Piece]) -> Contour {
 
 fn open_path(points: &[Point], options: &FitOptions) -> Option<Contour> {
     let tolerance = options.tolerance;
-    let runs = runs_of(points, tolerance, false);
+    let runs = runs_of(points, options, false);
     let ring = Ring { points };
     let last_run = runs.last()?;
 
@@ -1068,6 +1262,7 @@ fn open_path(points: &[Point], options: &FitOptions) -> Option<Contour> {
     let mut nodes = vec![Node {
         at: start,
         tangent: None,
+        curved: false,
         heading: start_heading,
         cut: 0,
     }];
@@ -1083,6 +1278,7 @@ fn open_path(points: &[Point], options: &FitOptions) -> Option<Contour> {
             nodes.push(Node {
                 at,
                 tangent: None,
+                curved: false,
                 heading: if index + 1 == runs.len() {
                     end_heading
                 } else {
@@ -1095,10 +1291,12 @@ fn open_path(points: &[Point], options: &FitOptions) -> Option<Contour> {
             nodes.push(Node {
                 at,
                 tangent: None,
+                curved: false,
                 heading: runs
                     .get(index + 1)
                     .map_or(end_heading, |next| next.line.dir),
-                cut,
+                // Past any blunted tip that was left out.
+                cut: runs.get(index + 1).map_or(cut, |next| next.first),
             });
         }
     }
@@ -1116,7 +1314,7 @@ fn stretch(ring: &Ring, nodes: &[Node], tolerance: f64) -> Vec<Piece> {
             forced: false,
         }];
     }
-    fewest_pieces(ring, nodes, tolerance)
+    closest_pieces(ring, nodes, tolerance)
 }
 
 fn closed_path(points: &mut Vec<Point>, options: &FitOptions) -> Option<Contour> {
@@ -1153,7 +1351,7 @@ fn closed_path(points: &mut Vec<Point>, options: &FitOptions) -> Option<Contour>
     let points: &[Point] = points;
     let count = points.len();
 
-    let runs = runs_of(points, tolerance, true);
+    let runs = runs_of(points, options, true);
     if runs.len() < 2 {
         return None;
     }
@@ -1176,6 +1374,7 @@ fn closed_path(points: &mut Vec<Point>, options: &FitOptions) -> Option<Contour>
     let corner_node = |at: Point, heading: Point, cut: usize| Node {
         at,
         tangent: None,
+        curved: false,
         heading,
         cut,
     };
@@ -1197,7 +1396,13 @@ fn closed_path(points: &mut Vec<Point>, options: &FitOptions) -> Option<Contour>
             nodes.push(corner_node(at, run.line.dir, cut));
             contour = extend(contour, &stretch(&ring, &nodes, tolerance));
             nodes.clear();
-            nodes.push(corner_node(at, runs[next].line.dir, cut));
+            // The next stretch begins past any blunted tip that was left
+            // out, which may be round the end of the points.
+            let mut resume = runs[next].first + shift;
+            if resume < cut {
+                resume += count;
+            }
+            nodes.push(corner_node(at, runs[next].line.dir, resume));
         }
     }
     Some(contour.close())
@@ -1244,7 +1449,7 @@ fn loop_path(ring: &Ring, runs: &[Run], tolerance: f64) -> Contour {
         cut: all[start].cut + count,
         ..all[start]
     });
-    let pieces = fewest_pieces(ring, &nodes, tolerance);
+    let pieces = closest_pieces(ring, &nodes, tolerance);
     // The search has to begin somewhere, and where it begins it cuts. If
     // that cut a straight edge in two, make it one again.
     if let (

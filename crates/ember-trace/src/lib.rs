@@ -4,6 +4,7 @@ pub mod contour;
 pub mod field;
 pub mod fit;
 mod geom;
+pub mod outline;
 mod region;
 pub mod source;
 pub mod threshold;
