@@ -610,39 +610,14 @@ performance budget so far, the reader's", and in "Five empty engine crates"
 the mention of `ember-photo`; and in `crates/emberline-cli/README.md`, the
 row that calls `photo` a stub.
 
-#### For the owner
+#### Choices made here, accepted
 
-Choices made here that are yours to overrule. None blocks anything.
-
-1. **A photo is reproduced in linear light, as decision 6 says.** A mid-grey
-   of 128 in a file is a fifth of the light of white, so on wood, with no
-   tone curve, it asks for about four fifths of full burn. That is the right
-   tone on a material that answers evenly; a real one is brought to it by
-   its tone curve from the grey-ramp card, and until a card has been read,
-   by `--exposure` or `--dot-gain`.
-2. **The resample weighs the picture by the Catmull-Rom cubic kernel**,
-   stretched to each pixel's footprint. A plain average over the footprint
-   was tried first; it is exact in more ways on paper, and reducing 2.6 to 1
-   it let nearly a third of a pattern of one-pixel stripes through as false
-   stripes, where this kernel lets through a hundredth. The kernel dips a little
-   below zero, so beside a hard edge a pixel can come out a few hundredths
-   beyond the tones either side of it.
-3. **Sizes are millimetres on the piece**, not pixels: sharpening and local
-   contrast radii, and the fineness of a halftone screen. The same settings
-   then look the same at any line interval.
-4. **Error diffusion is walked back and forth and started 32 rows above
-   every top edge**, so dots do not begin after a bare strip. This is why
-   error diffusion takes a seed: it sets the start.
-5. **A tenth method, a plain threshold**, is there beside the nine the brief
-   lists, for art that is already black and white: with it, a picture that
-   is already dots on the grid comes out dot for dot.
-6. **Atkinson is left as it is.** It passes on three quarters of the error
-   by design, so a 20% tone comes out at 13% and anything under 10% as
-   nothing. The tests pin that; they do not hide it.
-7. **The pipeline uses every thread the machine has**, up to 32. The result
-   is the same on one.
-8. **Two dependencies were added to the crate**, both already approved
-   (decision 15): `libm` and `serde`, and `serde_json` for its tests.
+The owner accepted every choice this workstream put up for review (the
+Phase 2 prompt): a photo reproduced in linear light, the Catmull-Rom
+resample, sizes in millimetres on the piece, error diffusion walked back
+and forth from 32 rows above every top edge, the plain threshold as a tenth
+method, Atkinson as it is, and every thread the machine has. Decision 24 in
+`docs/decisions.md` records them; nothing of this workstream is open.
 
 ### Workstream 3 — geometry (`ws-geom`, `ember-geom`)
 

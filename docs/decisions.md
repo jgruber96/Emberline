@@ -1017,3 +1017,35 @@ stay in Phase 2.
 
 `CLAUDE.md` makes it a rule under "Working in parallel".
 
+
+## 24. The photo pipeline's choices, accepted
+
+Workstream 2 listed the choices it made in building `ember-photo` for the
+owner to overrule. **The owner accepted all of them** in the Phase 2
+prompt (`docs/kickoff-prompts.md`), which speaks of six choices. The list
+had eight items: the seven below, and the two dependencies the crate
+added, which decision 15 had already approved. All seven are taken as
+accepted. As accepted:
+
+1. **A photo is reproduced in linear light** (decision 6). A mid-grey of
+   128 in a file is a fifth of the light of white, so on a material with no
+   tone curve yet it asks for about four fifths of full burn; the tone
+   curve from the grey-ramp card brings a real material to the right tone,
+   and until one has been read, exposure and a dot-gain figure do.
+2. **The one resample weighs the picture by the Catmull-Rom cubic kernel**,
+   stretched to each pixel's footprint. It lets through a hundredth of a
+   pattern of one-pixel stripes where a plain average let through a third,
+   at the cost of a few hundredths of overshoot beside a hard edge.
+3. **Sizes are millimetres on the piece**: the radii of sharpening and
+   local contrast, and the fineness of a halftone screen, so the same
+   settings look the same at any line interval.
+4. **Error diffusion is walked back and forth and started 32 rows above
+   every top edge**, which is why it takes a seed.
+5. **A tenth method, a plain threshold**, beside the nine the brief lists,
+   for art that is already black and white.
+6. **Atkinson is left as it is**: it passes on three quarters of the error
+   by design, and the tests pin what that does to light and dark tones.
+7. **The pipeline uses every thread the machine has**, up to 32, and gives
+   the same result on one.
+
+`PLAN.md`, workstream 2, no longer lists them as open.
