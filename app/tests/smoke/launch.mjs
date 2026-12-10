@@ -617,6 +617,11 @@ async function main() {
   const card = await page.until("(() => { const img = document.querySelector('.card-preview .pane-picture'); return img && img.complete && img.naturalWidth > 0 && `${img.naturalWidth}×${img.naturalHeight}`; })()", "the card to be drawn");
   check("a calibration card is drawn for the material", Boolean(card), card);
   if (shotsDir) await page.screenshot(join(shotsDir, "calibration.png"));
+  await page.evaluate("location.hash = '#/logbook'");
+  await waitToPress(".screen-head", "New entry");
+  const editor = await page.until("document.querySelector('.modal h1')?.textContent", "the logbook entry editor");
+  check("the logbook opens an entry to write", editor === "A new logbook entry", editor);
+  if (shotsDir) await page.screenshot(join(shotsDir, "logbook-entry.png"));
 
   console.log("The network");
   const own = (url) => url.startsWith(`${APP_ORIGIN}/`) || url.startsWith("http://ipc.localhost/") || url.startsWith("ipc:") || url.startsWith("data:") || url.startsWith("blob:");

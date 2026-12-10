@@ -9,6 +9,7 @@ import { useStore } from "./lib/store";
 import { SampleDialog } from "./mock/SampleDialog";
 import { CalibrationScreen } from "./screens/CalibrationScreen";
 import { ChecklistScreen } from "./screens/ChecklistScreen";
+import { LogbookScreen } from "./screens/LogbookScreen";
 import { AdjustStep } from "./screens/job/AdjustStep";
 import { ExportStep } from "./screens/job/ExportStep";
 import { MaterialStep } from "./screens/job/MaterialStep";
@@ -35,18 +36,9 @@ function CurrentScreen({ route }: { route: Route }) {
       if (route.step === "adjust") return <AdjustStep />;
       if (route.step === "preview") return <PreviewStep />;
       return <ExportStep />;
-    default:
-      return <Standby />;
+    case "logbook":
+      return <LogbookScreen />;
   }
-}
-
-/** A screen that is not built yet. PLAN.md lists which. */
-function Standby() {
-  return (
-    <div className="standby" role="status">
-      This screen is not built yet.
-    </div>
-  );
 }
 
 /**

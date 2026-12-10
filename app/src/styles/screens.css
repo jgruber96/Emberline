@@ -691,3 +691,35 @@
     stroke: Highlight;
   }
 }
+
+/* The logbook: an entry to a line of settings, with the photo of the result beside it. */
+.logbook-entry {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.logbook-photo {
+  flex: none;
+  width: 96px;
+  height: 72px;
+  object-fit: cover;
+  border-radius: 6px;
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+.logbook-notes {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.empty-note {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 24px 0;
+}
+
+.empty-note p {
+  margin: 0;
+}

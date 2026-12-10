@@ -410,8 +410,9 @@ do-not-laser warning wherever a material is named, a note when a picture is
 not sRGB, and line intervals as whole lines per cm from 10 to 300. Define
 the commands needed in `docs/app-commands.md`.
 
-**In progress.** Not yet at "done when": the items not ticked below are still
-to come.
+**Done when is met:** every screen is built and navigable against the
+stand-in engine (`app/src/mock`). Phase 2 replaces the stand-in with the
+engine; the stubs it leaves are listed below.
 
 - [x] **The command interface**: `docs/app-commands.md` describes every
       command the interface asks of the engine, `app/src/lib/engine.ts` has
@@ -473,7 +474,12 @@ to come.
       speed and notes). Which cards Studio's own material test makes
       unnecessary is still open in `docs/xtool-facts.md`; the screen shows
       the cards the engine offers.
-- [ ] **The logbook.**
+- [x] **The logbook.** Entries by material, each with its settings, tone
+      curve and dot gain, notes and a photo of the result; written and
+      changed in an editor that puts the engine's problems beside each
+      field and lets a setting stay empty; deleted only when confirmed; its
+      folder shown, with the way to change it in Settings. A job on a
+      material in it starts from its entry.
 
 How to test what is committed: `npm run build` and `npm test` in `app/`,
 `cargo test -p emberline-app`, and `npm run smoke` on Windows. To walk the
@@ -510,9 +516,10 @@ own where the system's would be.
 | The preview: the model notice shown until read, the burn or the output, two dither methods or two intervals side by side with one view, the one chosen kept, the object in 3D, the summary, a batch name by name | `app/tests/preview.test.tsx`, "the burn preview" |
 | The export: what stands in the way with the way there, the files it will write, nothing written over unasked, the last folder first, stopping it, its failure in the engine's words, and what to do next | `preview.test.tsx`, "the export" |
 | Calibration: the cards listed, drawn once a material is chosen, for a module and an interval; written a file for each operation, asking before writing over; a ramp read by eye or from a photo (which is let go of), the engine's problems beside the steps, and the curve kept in the logbook | `app/tests/calibration.test.tsx` |
+| The logbook: its folder and the way to fill it while empty; a new entry listed by material; the engine's problems by field, with the editor kept open; empty settings allowed; no line interval for a score; an entry changed in place; deleted only when confirmed; a photo added, taken away, or refused in the engine's words; a job's settings taken from it | `app/tests/logbook.test.tsx` |
 | In the real app, a first run opens on the checklist and the theme is chosen in Settings | `app/tests/smoke/launch.mjs`, "The window" and "The look" |
 | In the real app, a photo job goes from Adjust to Export: the picture drawn to order loads under the content security policy, two dither methods show side by side, and the export plan is listed | `launch.mjs`, "A job" |
-| In the real app, a calibration card is drawn for the material chosen | `launch.mjs`, "The workshop" |
+| In the real app, a calibration card is drawn for the material chosen, and the logbook opens an entry to write | `launch.mjs`, "The workshop" |
 
 Stubs, all to be replaced in Phase 2 unless said otherwise:
 
@@ -520,7 +527,6 @@ Stubs, all to be replaced in Phase 2 unless said otherwise:
 |---|---|
 | Every command but `app_info` is answered by the stand-in, with sample pictures, simple geometry and no files written | `app/src/mock` |
 | The system's file dialogs are not opened; Phase 2 must first decide what opens them (a dependency and a permission) | `docs/app-commands.md`, "For Phase 2"; `app/src/mock/SampleDialog.tsx` stands in for them |
-| Screens not built yet say so | `Standby` in `app/src/App.tsx`, until the items above are ticked |
 
 ---
 
