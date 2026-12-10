@@ -11,7 +11,7 @@ emberline-cli [--profile <FILE>] [--json] <COMMAND>
 | Command | What it does | State |
 |---|---|---|
 | `import <FILE>` | read a picture (PNG or JPEG) and say what it is; `--output` writes it as a PNG, upright | works |
-| `trace` | raster to clean vector | stub until workstream 1 |
+| `trace <FILE> -o <SVG>` | raster to clean vector: filled shapes (`--mode outline`) or single strokes down the middle of pen lines (`--mode centreline`), at the size given with `--width-mm` or `--height-mm`; `--preview` writes the threshold as a PNG | works; lighting, perspective, multi-tone and the minimum-feature check are not built |
 | `photo` | photo to laser dots | stub until workstream 2 |
 | `geom` | object geometry and fit checks | stub until workstream 3 |
 | `text` | names and text as outlines | stub until workstream 4 |
