@@ -3,67 +3,129 @@
 Raster to clean vector, for logos, clip art, silhouettes and hand drawings
 (brief section 4.1).
 
-**Status: empty.** Built in Phase 1 by workstream 1 on branch `ws-trace`.
+**Status: outline and centreline tracing are built and pass the round-trip
+suite of brief section 7** (workstream 1, branch `ws-trace`). Four things in
+the scope below are not built; they are marked, and `PLAN.md` lists them.
+
+```rust
+use ember_core::geometry::Size;
+use ember_core::raster::{Picture, Raster};
+use ember_trace::outline::{OutlineOptions, trace_outline};
+use ember_trace::source::{Ink, Source};
+
+// A black square in the middle of a white picture, 100 pixels a side.
+let picture = Picture::Gray8(Raster::from_fn(100, 100, |x, y| {
+    if (20..80).contains(&x) && (20..80).contains(&y) { 0 } else { 255 }
+})?);
+
+// Traced to be engraved 50 mm wide: half a millimetre a pixel.
+let source = Source::new(&picture, Ink::Dark);
+let outline = trace_outline(&source, &OutlineOptions::new(Size::new(50.0, 50.0)))?;
+
+// One shape, four straight sides, in millimetres.
+assert_eq!((outline.report.shapes, outline.report.segments), (1, 4));
+let bounds = outline.art.bounds().unwrap();
+assert!((bounds.min.x - 10.0).abs() < 1e-6 && (bounds.max.x - 40.0).abs() < 1e-6);
+# Ok::<(), ember_core::Error>(())
+```
+
+From the command line: `emberline-cli trace logo.png --width-mm 50 -o
+logo.svg`, and `--mode centreline` for a pen drawing.
 
 ## Scope
 
-- Background removal and flattening of uneven lighting on photographed paper.
-- Perspective correction for drawings photographed at an angle: a four-corner
-  pick, with automatic page detection as a first guess.
-- Thresholding, global and adaptive, and a cleanup pass that removes specks
-  smaller than the laser can reproduce.
-- Outline trace: filled shapes with smooth Bézier curves, sharp corners kept
-  sharp, node count kept low.
-- Centreline trace: single-stroke paths down the middle of pen lines, for
-  drawings and handwriting that should be scored, not filled.
-- Multi-tone trace: 2 to 4 grey levels as separate layers, each for a
-  different power setting.
-- Minimum-feature check: strokes and gaps thinner than the laser can hold on
-  the chosen material, with one step to thicken them.
+- **Built.** Thresholding, automatic, at a given level and adaptive, and a
+  cleanup pass that removes specks smaller than the laser can reproduce.
+- **Built.** Outline trace: filled shapes with smooth Bézier curves, sharp
+  corners kept sharp, node count kept low.
+- **Built.** Centreline trace: single-stroke paths down the middle of pen
+  lines, for drawings and handwriting that should be scored, not filled.
+- *Not built.* Background removal and flattening of uneven lighting on
+  photographed paper. Until it is, a drawing in uneven light is traced with
+  the adaptive threshold, which follows a shadow but is not a flattening.
+- *Not built.* Perspective correction for drawings photographed at an angle:
+  a four-corner pick, with automatic page detection as a first guess.
+- *Not built.* Multi-tone trace: 2 to 4 grey levels as separate layers, each
+  for a different power setting. (`threshold::otsu_levels` finds the levels.)
+- *Not built.* Minimum-feature check: strokes and gaps thinner than the laser
+  can hold on the chosen material, with one step to thicken them. (A
+  centreline trace already measures the width of the pen.)
 
 ## Not in scope
 
 Decoding image files (`ember-import`), writing SVG (`ember-export`), fitting
 the result to an object (`ember-geom`), and anything with a user interface.
 
+## How it works
+
+| Module | What it does |
+|---|---|
+| `source` | A picture as one plane of light, and which side of it is the artwork (`Ink::Dark` or `Ink::Light`). Edges are looked for on the scale a file stores, where drawn artwork is blended. |
+| `threshold` | Divides ink from paper: `Auto` (Otsu, 1979), `Level`, or `Adaptive` (Sauvola and Pietikäinen, 2000). |
+| `field` | The result: one number a pixel, greater than zero for ink, whose size says how far the pixel is from the edge. The preview is its bitmap, `Field::mask`. |
+| `contour` | Follows the edge between ink and paper to a fraction of a pixel (marching squares): closed outlines, holes running the other way. |
+| `fit` | Fits the fewest lines and cubic Béziers to a string of points within a tolerance, with corners where no smooth curve passes. One cubic is fitted as in Schneider (Graphics Gems, 1990); the joints are chosen by a search for the fewest pieces, as in Plass and Stone (SIGGRAPH 1983); corners are put where the lines of the straight runs either side cross, an idea from Selinger's description of Potrace (2003). |
+| `outline` | The outline trace in one call: threshold, cleanup, contours, fitting, millimetres. |
+| `centreline` | The centreline trace in one call: the ink is thinned to lines a pixel wide (Zhang and Suen, 1984), read as strokes between ends and meeting places, and each stroke is moved to the middle of its ink before it is fitted. |
+
+Everything is written here, from the papers named. Nothing is taken from
+potrace or any other project.
+
+The same picture gives the same artwork on every platform: angles and powers
+come from `libm`, and nothing depends on the order of a hash map or a thread.
+
 ## Interfaces
 
-- In: an `ember_core::raster::Picture` or the rasters in it, the intended
-  physical size, and the laser module's effective spot
-  (`LaserModule::effective_spot`).
-- Out: `ember_core::vector::VectorArt` in millimetres. Outlines go in
-  `FillEngrave` layers using the non-zero winding rule, holes running the
-  opposite way to their outline; centrelines go in `Score` layers.
+- In: an `ember_core::raster::Picture`, the size it is to be engraved at,
+  and optionally the smallest feature worth keeping (the larger side of
+  `LaserModule::effective_spot`).
+- Out: `ember_core::vector::VectorArt` in millimetres, with a report of what
+  was found. Outlines go in a `FillEngrave` layer using the non-zero winding
+  rule, holes running the opposite way to their outline; centrelines go in a
+  `Score` layer, each stroke a path of its own, strokes that meet ending at
+  one point.
+- `trace_field` and `trace_field_centreline` take a picture that has already
+  been thresholded, so that an interface can show the bitmap, let a person
+  move the level, and trace what was shown.
 
-## What is already there
+## What it does not do well
 
-Built in Phase 0.5, shared, and not to be written again here:
+Recorded so that nobody is surprised, and measured by the round-trip suite:
 
-- **The picture.** The `trace` subcommand reads its input with
-  `io::read_picture`, which gives a `Picture`: a PNG or a JPEG, 8 or 16 bits,
-  grey or colour, with or without alpha, already the right way up.
-  `Picture::luminance` is the crossing to linear light, and `alpha` and
-  `luminance_over` are there for a logo on a transparent background.
-- **The file.** The subcommand writes the result with `io::write_art`:
-  millimetres, paths only, one colour per layer. An SVG holds at most eight
-  layers that have artwork.
-- **In tests.** `ember_export::svg::write` and `svg::inspect` hold a result
-  to the export contract without touching a disk. `ember_fixtures::jpeg::encode`
-  turns any fixture into a JPEG at a chosen quality, for clip art with JPEG
-  artifacts.
-- **Maths.** `libm` for anything beyond arithmetic and square roots;
-  `cargo clippy` refuses the standard library's.
+- **A hard-edged bitmap** is known to half a pixel, and is traced to two
+  thirds of one. A sharp tip in such a picture can land a pixel off.
+- **Centrelines where the pen is wide for the drawing.** The middle of the
+  ink is not the path of the pen where strokes meet at a sharp angle (the
+  points of M, N, V and W) or where a stroke ends within a pen's width of a
+  corner: those are rounded or lost. Corners on the diagonal are rounded
+  within the pen's own width.
+- **Speed.** A 512-pixel logo takes a quarter of a second, most of it in the
+  search for the fewest curves round large circles. Nothing has been done
+  for a photograph of a drawing at camera resolution, and there is no
+  performance budget yet.
+- **Which side is the ink** is `Ink::Dark` unless told; `source::suggest_ink`
+  guesses from the picture's edge and is wrong for a page on a dark desk.
 
 ## Rules
 
 - The algorithms are written here. Do not copy code from potrace or any other
   GPL project; implementing a published algorithm from its paper is fine.
-- Third-party crates for plumbing only, and ask before adding one.
+- Third-party crates for plumbing only, and ask before adding one. In use:
+  `libm`, `serde`.
 
 ## Done when
 
 Outline and centreline tracing pass the round-trip suite of brief section 7:
 rasterize the traced vector and compare it with the input, with the overlap
 above a threshold, the node count below a budget and corners within a
-tolerance. `ember-fixtures` supplies the shapes with their ground truth and a
-reference rasterizer.
+tolerance. `tests/roundtrip.rs` is that suite; `ember-fixtures` supplies the
+shapes with their ground truth and the reference rasterizer.
+
+| Fixtures | Overlap at least | Corners within | Lines and curves |
+|---|---|---|---|
+| Clean shapes (`shapes/*` but `thin-lines`) | 99.7% | 0.03 mm (a third of a pixel) | at most twice the true artwork's |
+| A noisy colour logo | 99.5% | 0.03 mm | the same |
+| The same as JPEGs of quality 40 to 75 | 99% | 0.06 mm | the same |
+| Hard-edged bitmaps | 98.5% | 0.12 mm | the same |
+| A pen drawing, as centrelines | 98% | 0.02 mm for square corners along the page; 0.3 mm on the diagonal and where strokes join at 45 degrees | the same |
+| Lettering with a 0.3 mm pen, and with a 1.2 mm pen | 92%, 94% | not measured | the same |

@@ -1,42 +1,322 @@
-//! `emberline-cli trace` while it is a stub.
-//!
-//! These tests pin the stub's behaviour. The session that implements `trace`
-//! (see the header of `src/commands/trace.rs`) replaces this whole file with
-//! tests of the real command.
+//! `emberline-cli trace`: outline and centreline tracing from the command
+//! line, on the committed fixtures.
 
 mod common;
 
-use common::{run, stderr, stdout};
+use common::{TempDir, fixture, run, stderr, stdout};
+use ember_core::raster::Raster;
+use ember_fixtures::catalog;
+use ember_fixtures::jpeg;
+use ember_fixtures::png_io::{self, Pixels};
 
-#[test]
-fn trace_reports_that_it_is_not_implemented_yet() {
-    let output = run(&["trace", "input.png", "--some-option", "-o", "output.file"]);
-    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
-    assert_eq!(stdout(&output), "");
-    let message = stderr(&output);
-    assert!(
-        message.contains("`trace` is not implemented yet"),
-        "{message}"
-    );
-    assert!(
-        message.contains("workstream 1 (branch ws-trace)"),
-        "{message}"
-    );
+fn json(text: &str) -> serde_json::Value {
+    serde_json::from_str(text).unwrap_or_else(|error| panic!("{error}: {text}"))
 }
 
 #[test]
-fn trace_with_no_arguments_is_the_same() {
-    let output = run(&["trace"]);
-    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+fn a_logo_is_traced_to_filled_shapes() {
+    let scratch = TempDir::new("trace-outline");
+    let svg = scratch.file("badge.svg");
+    let output = run(&[
+        "trace",
+        &fixture("shapes/badge"),
+        "--width-mm",
+        "51.2",
+        "-o",
+        &svg,
+    ]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(stderr(&output), "");
+    let text = stdout(&output);
+    assert!(
+        text.contains(
+            "badge.png: outline trace, 512 x 512 px to be engraved at 51.20 x 51.20 mm\n"
+        ),
+        "{text}"
+    );
+    assert!(
+        text.contains("  Ink        dark, divided from the rest at 0.500\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains("  Traced     2 shapes with 2 holes, in "),
+        "{text}"
+    );
+    assert!(
+        text.contains("badge.svg: 51.2 x 51.2 mm, 1 layer, 2 paths\n"),
+        "{text}"
+    );
+    assert!(text.lines().last().unwrap().starts_with("wrote "), "{text}");
+
+    // The file is one xTool Studio should be given: the export check says
+    // what is in it.
+    let checked = run(&["export", "check", &svg, "--json"]);
+    assert_eq!(checked.status.code(), Some(0), "{}", stderr(&checked));
+    let checked = json(&stdout(&checked));
+    assert_eq!(checked["kind"], "svg");
+    assert_eq!(checked["size_mm"]["width"], 51.2);
+    assert_eq!(checked["layers"][0]["name"], "Outline");
+    assert_eq!(checked["layers"][0]["operation"], "fill_engrave");
+    assert_eq!(checked["layers"][0]["paths"], 2);
 }
 
 #[test]
-fn trace_has_help() {
-    let output = run(&["trace", "--help"]);
+fn a_pen_drawing_is_traced_to_single_strokes() {
+    let scratch = TempDir::new("trace-centreline");
+    let svg = scratch.file("drawing.svg");
+    let output = run(&[
+        "--json",
+        "trace",
+        &fixture("paper/drawing-even"),
+        "--mode",
+        "centreline",
+        "--height-mm",
+        "36",
+        "--layer",
+        "Pen",
+        "-o",
+        &svg,
+    ]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let report = json(&stdout(&output));
+    assert_eq!(report["mode"], "centreline");
+    // The width follows from the picture's shape: 480 x 360 px.
+    assert_eq!(report["size_mm"]["width"], 48.0);
+    assert_eq!(report["size_mm"]["height"], 36.0);
+    assert_eq!(report["loops"], 2);
+    assert_eq!(report["holes"], serde_json::Value::Null);
+    assert!(report["paths"].as_u64().unwrap() >= 13, "{report}");
+    // The pen was 0.5 mm wide.
+    let pen = report["stroke_width_mm"].as_f64().unwrap();
+    assert!((pen - 0.5).abs() < 0.1, "{pen}");
+    assert_eq!(report["wrote"][0]["kind"], "svg");
+    assert_eq!(report["wrote"][0]["path"], svg.as_str());
+
+    let checked = run(&["export", "check", &svg, "--json"]);
+    assert_eq!(checked.status.code(), Some(0), "{}", stderr(&checked));
+    let checked = json(&stdout(&checked));
+    assert_eq!(checked["layers"][0]["name"], "Pen");
+    assert_eq!(checked["layers"][0]["operation"], "score");
+    // The American spelling is taken too.
+    let output = run(&[
+        "trace",
+        &fixture("text/block-caps"),
+        "--mode",
+        "centerline",
+        "--width-mm",
+        "64",
+        "-o",
+        &scratch.file("caps.svg"),
+    ]);
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     assert!(
-        stdout(&output).contains("Usage: emberline-cli trace"),
+        stdout(&output).contains("  Pen        1.20 mm wide, as measured\n"),
         "{}",
         stdout(&output)
     );
+}
+
+#[test]
+fn clip_art_saved_as_a_jpeg_is_traced_with_its_preview() {
+    let scratch = TempDir::new("trace-jpeg");
+    let logo = catalog::build("shapes/logo-on-colour").unwrap();
+    let file = jpeg::encode(&logo.pixels, &jpeg::Options::default()).unwrap();
+    let picture = scratch.write("logo.jpg", &file);
+    let (svg, preview) = (scratch.file("logo.svg"), scratch.file("ink.png"));
+    let output = run(&[
+        "trace",
+        &picture,
+        "--width-mm",
+        "25.6",
+        "--ink",
+        "auto",
+        "--module",
+        "blue-20w",
+        "--preview",
+        &preview,
+        "-o",
+        &svg,
+        "--json",
+    ]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let report = json(&stdout(&output));
+    // Navy on cream: the edge of the picture is cream, so the ink is dark.
+    assert_eq!(report["ink"], "dark");
+    assert_eq!(report["paths"], 2);
+    assert_eq!(report["holes"], 1);
+    assert_eq!(report["wrote"][0]["kind"], "svg");
+    assert_eq!(report["wrote"][1]["kind"], "picture");
+    assert_eq!(report["wrote"][1]["size_px"]["width"], 256);
+    assert_eq!(scratch.names(), ["ink.png", "logo.jpg", "logo.svg"]);
+
+    // The preview is a picture in black and white, and reads back as one.
+    let again = run(&["import", &preview, "--json"]);
+    assert_eq!(again.status.code(), Some(0), "{}", stderr(&again));
+    assert_eq!(json(&stdout(&again))["layout"], "8-bit grey");
+}
+
+#[test]
+fn a_level_and_light_ink_are_taken_as_given() {
+    let scratch = TempDir::new("trace-level");
+    let svg = scratch.file("star.svg");
+    // The star is black on white. Taken as light ink, the artwork is the
+    // white around it: one shape, the page, with the star as a hole.
+    let output = run(&[
+        "trace",
+        &fixture("shapes/star"),
+        "--width-mm",
+        "25.6",
+        "--ink",
+        "light",
+        "--threshold",
+        "0.4",
+        "-o",
+        &svg,
+        "--json",
+    ]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let report = json(&stdout(&output));
+    assert_eq!(report["ink"], "light");
+    assert_eq!(report["level"], 0.4);
+    assert_eq!(report["paths"], 1);
+    assert_eq!(report["holes"], 1);
+
+    // Pixel by pixel, there is no one level to report.
+    let output = run(&[
+        "trace",
+        &fixture("paper/drawing-even"),
+        "--mode",
+        "centreline",
+        "--width-mm",
+        "48",
+        "--threshold",
+        "adaptive",
+        "-o",
+        &svg,
+        "--json",
+    ]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(json(&stdout(&output))["level"], serde_json::Value::Null);
+}
+
+#[test]
+fn a_picture_with_nothing_in_it_is_traced_with_a_note() {
+    let scratch = TempDir::new("trace-blank");
+    let white = Raster::new(32, 24, u8::MAX).unwrap();
+    let blank = scratch.write("blank.png", &png_io::encode(&Pixels::Gray(white)).unwrap());
+    let svg = scratch.file("blank.svg");
+    let output = run(&["trace", &blank, "--width-mm", "32", "-o", &svg]);
+    // An empty drawing is still a drawing: it is written, and said.
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let note = stderr(&output);
+    assert!(note.starts_with("note: "), "{note}");
+    assert!(
+        note.contains("blank.png: nothing was traced; the picture has no dark artwork"),
+        "{note}"
+    );
+    assert!(
+        stdout(&output).contains("blank.svg: 32 x 24 mm, 0 layers, 0 paths\n"),
+        "{}",
+        stdout(&output)
+    );
+}
+
+#[test]
+fn the_size_to_engrave_at_is_needed_and_checked() {
+    let scratch = TempDir::new("trace-size");
+    let svg = scratch.file("out.svg");
+    let star = fixture("shapes/star");
+    let refused = |extra: &[&str], expected: &str| {
+        let mut args = vec!["trace", star.as_str(), "-o", svg.as_str()];
+        args.extend_from_slice(extra);
+        let output = run(&args);
+        assert_eq!(
+            output.status.code(),
+            Some(2),
+            "{extra:?}: {}",
+            stderr(&output)
+        );
+        assert_eq!(stdout(&output), "", "{extra:?}");
+        assert!(
+            stderr(&output).contains(expected),
+            "{extra:?}: {}",
+            stderr(&output)
+        );
+    };
+    refused(&[], "give --width-mm or --height-mm");
+    refused(&["--width-mm", "20", "--height-mm", "20"], "not both");
+    refused(&["--width-mm", "0"], "width-mm: must be greater than zero");
+    refused(
+        &["--height-mm", "-3"],
+        "height-mm: must be greater than zero",
+    );
+    refused(
+        &["--width-mm", "20", "--threshold", "2"],
+        "a level between 0",
+    );
+    refused(
+        &["--width-mm", "20", "--module", "green-9w"],
+        "green-9w is not a module of xTool S1",
+    );
+    refused(
+        &["--width-mm", "20", "--min-feature-mm", "-1"],
+        "min-feature-mm: must be zero or greater",
+    );
+    refused(
+        &["--width-mm", "20", "--tolerance-px", "0"],
+        "tolerance_px: must be greater than zero",
+    );
+    refused(
+        &["--width-mm", "20", "--preview", svg.as_str()],
+        "the preview and the SVG cannot be one file",
+    );
+    // Nothing was written by any of them.
+    assert!(scratch.names().is_empty(), "{:?}", scratch.names());
+}
+
+#[test]
+fn what_is_not_a_picture_is_a_failure_and_the_input_is_never_replaced() {
+    let scratch = TempDir::new("trace-refused");
+    let words = scratch.write("notes.txt", b"not a picture");
+    let output = run(&[
+        "trace",
+        &words,
+        "--width-mm",
+        "20",
+        "-o",
+        &scratch.file("out.svg"),
+    ]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(
+        stderr(&output).contains("notes.txt: it is not a PNG or JPEG file"),
+        "{}",
+        stderr(&output)
+    );
+
+    let star = catalog::build("shapes/star").unwrap();
+    let file = jpeg::encode(&star.pixels, &jpeg::Options::default()).unwrap();
+    let picture = scratch.write("star.jpg", &file);
+    let output = run(&["trace", &picture, "--width-mm", "20", "-o", &picture]);
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("is the input; writing the result there would replace it"),
+        "{}",
+        stderr(&output)
+    );
+    assert_eq!(std::fs::read(&picture).unwrap(), file);
+    assert_eq!(scratch.names(), ["notes.txt", "star.jpg"]);
+}
+
+#[test]
+fn trace_has_help_that_names_both_modes() {
+    let output = run(&["trace", "--help"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let help = stdout(&output);
+    assert!(help.contains("Usage: emberline-cli trace"), "{help}");
+    for word in ["outline", "centreline", "--width-mm", "--preview"] {
+        assert!(help.contains(word), "{word} is not in:\n{help}");
+    }
+    let output = run(&["trace"]);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(stderr(&output).contains("<FILE>"), "{}", stderr(&output));
 }
