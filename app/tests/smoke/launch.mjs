@@ -589,8 +589,9 @@ async function main() {
   check("a photo job reaches the Adjust step", heading === "Adjust the photo", heading);
   const drawn = await page.until("(() => { const img = document.querySelector('.pane-picture'); return img && img.complete && img.naturalWidth > 0 && `${img.naturalWidth}×${img.naturalHeight}`; })()", "the picture to be drawn");
   check("the picture drawn to order loads in the web view", Boolean(drawn), drawn);
-  const pane = await page.evaluate("(() => { const box = document.querySelector('.pane-frame').getBoundingClientRect(); return { width: Math.round(box.width), height: Math.round(box.height) }; })()");
-  check("the picture has most of the window", pane.width >= 480 && pane.height >= 400, pane);
+  // Measured against the sheet beside the sidebar, not in pixels: a CI runner's window is not the size of this one.
+  const pane = await page.evaluate("(() => { const size = (selector) => { const box = document.querySelector(selector).getBoundingClientRect(); return { width: Math.round(box.width), height: Math.round(box.height) }; }; return { picture: size('.pane-frame'), sheet: size('.panes') }; })()");
+  check("the picture has most of the sheet", pane.picture.width >= pane.sheet.width / 2 && pane.picture.height >= pane.sheet.height / 2, pane);
   if (shotsDir) {
     await sleep(250);
     await page.screenshot(join(shotsDir, "job-adjust.png"));
