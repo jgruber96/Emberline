@@ -264,6 +264,9 @@ else is.
 | `text` subcommand exits 3 | `.../commands/text.rs`, `tests/text.rs` | workstream 4 |
 | `sim` subcommand exits 3 | `.../commands/sim.rs`, `tests/sim.rs` | workstream 5 |
 | Four empty engine crates | `crates/ember-{photo,geom,text,sim}` | Phase 1 |
+| Tracing has no flattening of uneven light, no perspective correction, no multi-tone trace and no minimum-feature check | `crates/ember-trace` (its README, "Scope"); `emberline-cli trace` has no option for any of them | not assigned: the owner stopped workstream 1 at its "done when" |
+| Tracing has no performance budget, and nothing has been done for its speed | `crates/ember-trace`; a 512-pixel logo takes a quarter of a second | not assigned |
+| `commands/mod.rs` still says five subcommands are stubs, and names `trace` in its example | `crates/emberline-cli/src/commands/mod.rs`, a shared file workstream 1 did not edit | whoever next edits the shared command-line files |
 | No job sheet, and no export of a whole job in one step | `ember-export`; `emberline-cli export` checks files and writes calibration files only | Phase 2 |
 | The app is an empty shell | `app/src/App.tsx` | workstream 6 |
 | The theme control sits in the title bar | `app/src/components/TitleBar.tsx` | workstream 6 moves it to Settings |
@@ -345,9 +348,70 @@ quality; `LaserModule::effective_spot` for the minimum feature; and
       and `paper/drawing-even`.
 - [x] `emberline-cli trace`: outline and centreline from the command line,
       in place of the stub, with the threshold preview as a PNG.
-- [ ] The crate's README and this section brought up to date: what is
+- [x] The crate's README and this section brought up to date: what is
       built, what is not, how to test it, and the testing checklist.
 - [ ] Own review of the whole diff, then the pull request.
+
+#### Not built
+
+The workstream stopped at its "done when", on the owner's instruction. These
+are in the crate's scope (brief section 4.1) and are not built; each is also
+in "Stubs and placeholders" above. None has a stub in the code: there is
+nothing to call.
+
+- Flattening of uneven lighting and background removal for photographed
+  paper. `paper/drawing-shadow` and `paper/pencil-faint` do not trace with
+  the automatic threshold; the adaptive threshold (`--threshold adaptive`)
+  is what there is for them, and it is not held to a round trip.
+- Perspective correction, with page detection. `paper/drawing-perspective`
+  is not traced by any test.
+- Multi-tone trace, 2 to 4 grey levels as layers.
+- The minimum-feature check and the step that thickens.
+- A performance budget, and anything done for speed.
+
+#### Known limits of what is built
+
+Measured by the round-trip suite and stated in `crates/ember-trace/README.md`:
+a hard-edged bitmap is traced to two thirds of a pixel; a centreline rounds
+or loses the points of acute letters, terminals shorter than the pen is
+wide, and corners on the diagonal; `--ink auto` is a guess from the
+picture's edge.
+
+#### How to test it
+
+```
+cargo test -p ember-trace                    # unit tests and the round trip
+cargo test -p ember-trace --test roundtrip   # the round trip alone
+cargo test -p emberline-cli --test trace     # the command, on the fixtures
+
+cargo run -p emberline-cli -- trace testdata/fixtures/shapes/badge.png \
+    --width-mm 51.2 --module blue-20w -o out/badge.svg --preview out/badge-ink.png
+cargo run -p emberline-cli -- trace testdata/fixtures/paper/drawing-even.png \
+    --mode centreline --width-mm 48 -o out/drawing.svg
+cargo run -p emberline-cli -- export check out/badge.svg
+```
+
+`out/` is ignored by git. Open the SVGs in a browser, or import them into
+xTool Studio: the badge should measure 51.2 mm across.
+
+#### Testing checklist
+
+| What is checked | Where |
+|---|---|
+| Clean shapes come back as drawn: overlap 99.7%, every corner within 0.03 mm and no others, at most twice the true lines and curves, the same shapes and holes | `ember-trace` `tests/roundtrip.rs`, `clean_shapes_come_back_as_they_were_drawn` |
+| A noisy colour logo, JPEGs of quality 40 to 75 and hard-edged bitmaps pass the same three measures, each at its own bar | `tests/roundtrip.rs`, `a_noisy_colour_logo_comes_back_clean`, `clip_art_saved_as_a_jpeg_comes_back_clean`, `a_hard_edged_bitmap_comes_back_smooth` |
+| A pen drawing comes back as centrelines: overlap 98%, the pen's width measured, square corners within 0.02 mm, diagonal ones within 0.3 mm | `tests/roundtrip.rs`, `a_pen_drawing_comes_back_as_the_lines_that_drew_it` |
+| Lettering comes back as pen strokes: overlap 92% with a 0.3 mm pen, 94% with a 1.2 mm pen | `tests/roundtrip.rs`, `lettering_comes_back_as_pen_strokes` |
+| Every traced result is artwork the SVG writer takes | `tests/roundtrip.rs` (`trace`, `penned`) |
+| Tracing gives the same artwork every time, and light ink traces as dark does | `tests/roundtrip.rs`, `tracing_is_the_same_every_time`, `centreline_tracing_is_the_same_every_time`, `light_artwork_on_a_dark_ground_traces_the_same` |
+| Features below a pixel are lost and the rest kept | `tests/roundtrip.rs`, `thin_lines_keep_what_a_pixel_can_hold` |
+| The automatic level is half-way between two flat tones; several levels divide several tones; the adaptive threshold follows a shadow | `ember-trace` `threshold::tests` |
+| Specks go and pinholes are filled, by extent and not by area; a hairline is not a speck | `region::tests` |
+| Outlines are closed, holes run the other way, the edge falls where the values say, diagonal neighbours are joined one way everywhere | `contour::tests`, `field::tests` |
+| A square is four lines and four exact corners, a circle a few smooth curves, a rounded rectangle four of each | `fit::tests` |
+| A stroke comes back down its middle, crossing strokes end at one point, a ring is one loop, a thick stroke grows no whiskers | `centreline::tests` |
+| `trace` writes an SVG that passes `export check`, for both modes, from a PNG and a JPEG, with the preview | `emberline-cli` `tests/trace.rs` |
+| `trace` refuses a missing or bad size, level, module or tolerance with status 2 and writes nothing; never replaces its input | `tests/trace.rs`, `the_size_to_engrave_at_is_needed_and_checked`, `what_is_not_a_picture_is_a_failure_and_the_input_is_never_replaced` |
 
 ### Workstream 2 — photo (`ws-photo`, `ember-photo`)
 
