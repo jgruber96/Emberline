@@ -3,9 +3,10 @@
  * scrap, which answer what Emberline will not guess, and the grey ramp read
  * back into a tone curve and a dot gain for the logbook.
  *
- * The cards are the engine's. Studio's own material test is not repeated
- * here; which of the cards it already covers is for the engine to decide
- * (docs/xtool-facts.md).
+ * The cards are the engine's. Studio's own material test, a grid of power
+ * against speed, is not repeated: the cards cover what it does not
+ * (docs/xtool-facts.md, "Studio's own material test is a grid of power
+ * against speed").
  */
 
 import { useEffect, useState } from "react";

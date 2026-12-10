@@ -1096,9 +1096,8 @@ engine; the stubs it leaves are listed below.
       from two steps picked by eye, into a tone curve drawn against the
       straight line and a dot gain, and kept in the logbook entry for the
       material, module and operation (new, or updated keeping its power,
-      speed and notes). Which cards Studio's own material test makes
-      unnecessary is still open in `docs/xtool-facts.md`; the screen shows
-      the cards the engine offers.
+      speed and notes). The screen shows the cards the engine offers, which
+      leave power and speed to Studio's own material test (`docs/xtool-facts.md`).
 - [x] **The logbook.** Entries by material, each with its settings, tone
       curve and dot gain, notes and a photo of the result; written and
       changed in an editor that puts the engine's problems beside each
