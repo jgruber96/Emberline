@@ -120,7 +120,7 @@ function ReadRamp({ setup, card, linesPerCm }: { setup: CardSetup; card: Calibra
     begin("Saving");
     const entry: LogbookEntry = existing
       ? { ...existing, tone_curve: result.tone_curve, lines_per_cm: linesPerCm }
-      : { id: null, material: setup.material, module: setup.module, operation, power_percent: null, speed_mm_per_s: null, passes: null, lines_per_cm: linesPerCm, tone_curve: result.tone_curve, dot_gain: null, notes: "", photo: null, updated: null };
+      : { id: null, material: setup.material, module: setup.module, operation, power_percent: null, speed_mm_per_s: null, passes: null, lines_per_cm: linesPerCm, tone_curve: result.tone_curve, dot_gain: null, notes: "", photo: null, recorded_on: null };
     try {
       setSaved(await engine.logbookSave(entry));
       await refreshLogbook();
@@ -162,7 +162,7 @@ function ReadRamp({ setup, card, linesPerCm }: { setup: CardSetup; card: Calibra
       />
       {how === "photo" ? (
         <>
-          <p className="muted small">Photograph the card square on, in even light, with nothing shining on it.</p>
+          <p className="muted small">Photograph the card square on, in even light, with nothing shining on it, and crop the photo to the card's outer corners.</p>
           <div className="row">
             <Button icon="photo" disabled={busy !== null} onClick={() => void fromPhoto()}>
               Choose the photo…
@@ -174,7 +174,7 @@ function ReadRamp({ setup, card, linesPerCm }: { setup: CardSetup; card: Calibra
           <p className="muted small">Step 0 is untouched; step {last} is burned the most. Look at the burned card, not at the screen.</p>
           <div className="grid-2">
             <Select label="The first step that shows anything" value={String(first)} options={steps} problem={problem("first_visible")} onChange={(value) => setFirst(Number(value))} />
-            <Select label="The last step that differs from the one before" value={String(distinct)} options={steps} problem={problem("last_distinct")} onChange={(value) => setDistinct(Number(value))} />
+            <Select label="The last step that can still be told from the one after it" value={String(distinct)} options={steps} problem={problem("last_distinct")} onChange={(value) => setDistinct(Number(value))} />
           </div>
           <div className="row">
             <Button disabled={busy !== null} onClick={() => void byEye()}>

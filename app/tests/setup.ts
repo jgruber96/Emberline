@@ -1,10 +1,11 @@
 /*
  * Runs before every test file. Each test starts as a first run of the app:
- * nothing remembered by the page or by the stand-in engine.
+ * nothing remembered by the page or by the test double, which answers the
+ * interface's commands in place of the engine.
  */
 import { beforeEach } from "vitest";
 import { timing } from "../src/lib/timing";
-import { standIn } from "../src/mock";
+import { standIn } from "./double";
 import { appStore, engineStore } from "../src/state/app";
 import { newJob } from "../src/state/job";
 import { forgetSafety } from "../src/state/safety";
@@ -24,6 +25,7 @@ HTMLCanvasElement.prototype.getContext = (() => null) as typeof HTMLCanvasElemen
 beforeEach(() => {
   localStorage.clear();
   standIn.reset();
+  standIn.install();
   newJob();
   appStore.set({ status: "loading" });
   engineStore.set({ state: "absent" });

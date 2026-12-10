@@ -90,7 +90,8 @@ function ModuleEditor({ module, index, problems, facts, kinds, orientations, onC
       </div>
       {facts && (
         <p className="muted small">
-          Calculated with as {sizeMm(facts.effective_spot_mm, 3)}; a job starts at {facts.spot_matched_lines_per_cm} lines per cm, the offered interval nearest to it.
+          Calculated with as {sizeMm(facts.effective_spot_mm, 3)};{" "}
+          {facts.spot_matched_lines_per_cm === null ? "no offered line interval matches a spot of that size, so a job starts from the material's own." : `a job starts at ${facts.spot_matched_lines_per_cm} lines per cm, the offered interval nearest to it.`}
         </p>
       )}
     </div>

@@ -1,5 +1,5 @@
 /*
- * Stand-in engine: the pictures of a job.
+ * The test double: the pictures of a job.
  *
  * The real engine draws any part of any stage of a job at the size asked
  * for. So does this, from the sample formulas in scenes.ts, with stand-ins
@@ -11,7 +11,7 @@
  * will be.
  */
 
-import type { DitherMethod, JobDraft, JobReport, Picture, Preview, PreviewStage, ToneCurve, View } from "../lib/engine-types";
+import type { DitherMethod, JobDraft, JobReport, Picture, Preview, PreviewStage, ToneCurve, View } from "../../src/lib/engine-types";
 import layerColours from "./data/layer-colours.json";
 import type { SamplePicture } from "./files";
 import { jobCheck, lookOf } from "./job";
@@ -20,7 +20,7 @@ import { clamp, hash, inverse, luminance, mix, project, smoothstep, squareToQuad
 import { openPictures, state } from "./state";
 import { layOut } from "./text";
 
-/** The most pixels the stand-in draws at once; a larger request is answered smaller. */
+/** The most pixels the double draws at once; a larger request is answered smaller. */
 const MOST_PIXELS = 200_000;
 
 /** The grid of points a picture is drawn at: page coordinates of each pixel's centre. */
@@ -154,15 +154,17 @@ function threshold(method: DitherMethod, ix: number, iy: number, pitch: number, 
       const value = 52.9829189 * ((0.06711056 * ix + 0.00583715 * iy) % 1);
       return value - Math.floor(value);
     }
-    case "line_halftone":
-    case "dot_halftone": {
+    case "threshold":
+      return 0.5;
+    case "halftone_line":
+    case "halftone_dot": {
       const period = 10 / Math.max(1, linesPerCm);
       const angle = (angleDeg * Math.PI) / 180;
       const x = (ix + 0.5) * pitch;
       const y = (iy + 0.5) * pitch;
       const along = (x * Math.cos(angle) + y * Math.sin(angle)) / period;
       const across = (-x * Math.sin(angle) + y * Math.cos(angle)) / period;
-      if (method === "line_halftone") return Math.abs(2 * (along - Math.floor(along)) - 1);
+      if (method === "halftone_line") return Math.abs(2 * (along - Math.floor(along)) - 1);
       // Diamond-shaped dots that grow from the middle of each cell. The level
       // is the share of the cell nearer the middle than this point, so every
       // level is as common as every other and the tone is kept.
@@ -494,7 +496,7 @@ export function jobPreview(draft: JobDraft, stage: PreviewStage, view: View, ite
     return { picture: toPicture(drawPhoto(draft, picture, report, stage, view)), notes };
   }
   if (picture.scene.kind !== "art") {
-    // A photograph can be traced too; the stand-in has only its tones to go by.
+    // A photograph can be traced too; the double has only its tones to go by.
     notes.push("The stand-in engine traces its sample drawings and logos only; this picture is shown as it would be thresholded.");
     return { picture: toPicture(drawPhotoAsTrace(draft, picture, report, view)), notes };
   }

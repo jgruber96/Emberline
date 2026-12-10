@@ -63,9 +63,16 @@ src-tauri/                   the Rust side: window, commands, permissions
   `tauri.conf.json`; a test fails if that differs from the engine's
   `APP_NAME`.
 
-## Testing against the engine that is not there yet
+## Testing
 
-`tests/app.test.tsx` shows the pattern for workstream 6: `mockIPC` from
-`@tauri-apps/api/mocks` answers commands, and the test sets the flag that
-`isTauri()` reads. In a plain browser (`npm run dev`) the shell runs without
-the engine and says so.
+The interface's tests (`npm test`) are answered by a test double,
+`tests/double`, which `tests/setup.ts` installs in place of the Rust side
+with `mockIPC` from `@tauri-apps/api/mocks`. It answers every command with
+values of the right shape, and a test in `src-tauri` holds the lists and data
+it repeats to the engine's. It is never built into the app, and a test
+fails if the interface reaches it. A test that answers a command itself
+does the same with `mockIPC`, handing the rest to `standIn.answer`.
+
+The commands themselves are tested in Rust (`cargo test -p emberline-app`),
+and the whole app on the engine by `npm run smoke`. In a plain browser
+(`npm run dev`) the interface runs without the engine and says so.

@@ -385,6 +385,7 @@ GPL-only.
 | `libm` | `ember-import` so far; any engine crate that needs it | maths that is the same on every platform (decision 10). Pure Rust; MIT | approved by the owner on 2026-12-08, and in the brief's list since |
 | `ttf-parser` | `ember-text` | reading the tables of a TrueType or OpenType font file: outlines, metrics, character map, kerning, the weight axis of a variable font. Pure Rust, no dependencies of its own, no unsafe code; MIT or Apache-2.0. Outline conversion, kerning lookup and layout are written in `ember-text` | font file parsing, plumbing in section 6; approved by the owner on 2026-12-09 |
 | `tauri`, `tauri-build` | app shell | the app framework | named by the brief |
+| `tauri-plugin-dialog`, which brings `rfd` and `tauri-plugin-fs` | app shell | the system's own dialogs to pick a picture, a list of names or a folder. Tauri's official plugin; MIT or Apache-2.0, and `rfd` MIT. The dialogs are opened by the app's commands on the Rust side, and the page is given none of the plugin's permissions (decision 17) | approved by the owner on 2026-12-10, for Phase 2 |
 | `serde`, `serde_json` | everything | JSON files (brief 4.6) and Tauri commands, which require them | approved by the owner on 2026-12-08, and in the brief's list since |
 | `react`, `react-dom`, `typescript`, `vite`, `@vitejs/plugin-react`, `@tauri-apps/api`, `@tauri-apps/cli` | app | the stack the brief names, as in Marklet | named by the brief |
 | `@fontsource/inter`, `@fontsource/jetbrains-mono` | app | the Aurora fonts, bundled so nothing is fetched (SIL OFL 1.1) | part of the Aurora look |
@@ -396,13 +397,23 @@ under MIT or Apache-2.0, some with a further permissive choice (Zlib,
 Unlicense, 0BSD), and `unicode-ident` adds the Unicode licence for its data.
 None is GPL.
 
+The app was checked the same way on 2026-12-10
+(`cargo tree -p emberline-app -e normal`). Beyond the engine's, Tauri brings
+four crates under the Mozilla Public License 2.0: `cssparser`,
+`selectors` and `dtoa-short`, which it uses to read HTML when it builds,
+and `option-ext`. The MPL asks that the source of those files stay
+available, which crates.io does, and that the licence be named; the
+installer's third-party notices name it. The dialog plugin adds `rfd`,
+`tauri-plugin-dialog` and `tauri-plugin-fs` and nothing else, all MIT or
+Apache-2.0. None is GPL.
+
 Not used, though common: `thiserror` (the error type is written by hand);
 `image` (the two decoders are used directly, which keeps what a file is
 turned into in this repository's hands); an XML parser (the SVG reader is
 written here: decision 19); a colour-management library (decision 18); an
-Exif library (the three tags needed are read here); any Tauri plugin; any
-linter or formatter for the front end beyond `tsc` (Marklet has none
-either).
+Exif library (the three tags needed are read here); any Tauri plugin but
+the dialog one; any linter or formatter for the front end beyond `tsc`
+(Marklet has none either).
 
 ## 16. What Phase 0 found, and what the owner answered
 
@@ -482,7 +493,11 @@ ones before it cannot stop:
    page did not stop, and no second window (wry's default when an app sets
    no handler for the request).
 4. **Capabilities** grant Tauri's core defaults and window handling: no HTTP,
-   shell, updater or other plugin.
+   shell, updater or other plugin. The dialog plugin is loaded (decision
+   15), and the page is given none of its permissions: the app's own
+   commands (`picture_choose`, `text_file_choose`, `folder_choose`) open
+   the dialogs on the Rust side and hand back a path, which the engine then
+   reads. A dialog shows the computer's own folders and nothing else.
 5. **On Windows the web view's requests lead nowhere.** It is started with a
    proxy for every address, this computer's included, at `127.0.0.1:1`, where
    nothing is expected to listen. The app's own pages and its commands are
@@ -550,8 +565,10 @@ debugger makes. That is what numbers 3 and 5 remain for.
 
 What is covered by a test and what is not:
 
-- The smoke test checks, in the built app, that the page refuses a script's
-  and a link's attempt before anything is begun; that no second window
+- The smoke test checks, in the built app, that the page is refused every
+  command of the dialog plugin it tries (`open`, `save`, `message`,
+  `ask`, `confirm`) and of the file plugin the dialog one brings; that
+  the page refuses a script's and a link's attempt before anything is begun; that no second window
   opens; that a navigation from outside the page is refused by the app; and
   that a server on the same machine, which all of them aim at, hears
   nothing. Unit tests hold the policy, the capabilities, the guard's rule,
@@ -590,6 +607,13 @@ Details that follow:
   the app under `tauri dev` keeps its web view data in a folder of its own
   (`dev`, inside the app's local data folder), and so starts while an
   installed copy is open.
+
+**The dialog plugin (2026-12-10).** The owner approved Tauri's official
+dialog plugin for Phase 2, with only what it needs to open and save files.
+What it needs, as the app uses it, is nothing on the page's side, so the
+capability file is unchanged and its unit test still allows no plugin
+permission. The smoke test's check that the guards hold was run with the
+plugin loaded, and every check passed.
 
 **The owner's answers (2026-12-08).** Numbers 2 and 5 go beyond what the
 brief asked of Phase 0: number 5 is `browser_arguments` and the lines in

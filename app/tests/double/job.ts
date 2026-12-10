@@ -1,5 +1,5 @@
 /*
- * Stand-in engine: a job in the making.
+ * The test double: a job in the making.
  *
  * `job_new` gives a draft its starting values and `job_check` says what
  * follows from one: what is wrong, what to know, the layers, the grid and the
@@ -33,7 +33,7 @@ import type {
   TextAdjust,
   TraceAdjust,
   Warning,
-} from "../lib/engine-types";
+} from "../../src/lib/engine-types";
 import layerColours from "./data/layer-colours.json";
 import { fileStem, type SamplePicture } from "./files";
 import { CHOICES, LINES_PER_CM, doNotLaserMatches, nearestLinesPerCm, profileReport } from "./reference";
@@ -93,7 +93,7 @@ const TEXT: TextAdjust = {
   sheet_columns: 2,
 };
 
-/** A draft for a new job, with the stand-in's starting values. */
+/** A draft for a new job, with the double's starting values. */
 export function jobNew(source: SourceKind, picture: string | null, keep: JobDraft | null): JobDraft {
   const opened = picture === null ? undefined : openPictures.get(picture);
   const art = opened?.scene.kind === "art" ? opened.scene : null;

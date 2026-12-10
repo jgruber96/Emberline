@@ -4,7 +4,7 @@
  */
 import { afterEach, describe, expect, it } from "vitest";
 import type { CardSetup } from "../src/lib/engine";
-import { SAMPLE_FOLDERS, standIn } from "../src/mock";
+import { SAMPLE_FOLDERS, standIn } from "./double";
 import { all, button, click, close, field, fill, page, says, show, text, under } from "./helpers/app";
 import { dialog, material } from "./helpers/job";
 
@@ -70,7 +70,7 @@ describe("reading a ramp back", () => {
     await calibrating();
     await click("By eye");
     await fill("The first step that shows anything", "2");
-    await fill("The last step that differs from the one before", "8");
+    await fill("The last step that can still be told from the one after it", "8");
     await click("Read it");
     expect(all(".curve .curve-step")).toHaveLength(11);
     expect(says()).toContain("Dot gain");
@@ -91,9 +91,9 @@ describe("reading a ramp back", () => {
     await calibrating();
     await click("By eye");
     await fill("The first step that shows anything", "8");
-    await fill("The last step that differs from the one before", "3");
+    await fill("The last step that can still be told from the one after it", "3");
     await click("Read it");
-    expect(under("The last step that differs from the one before")).toBe("Must be a step at or after the first one that shows");
+    expect(under("The last step that can still be told from the one after it")).toBe("Must be a step at or after the first one that shows");
     expect(all(".curve")).toHaveLength(0);
   });
 

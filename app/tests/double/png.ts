@@ -1,5 +1,5 @@
 /*
- * Stand-in engine: pictures as PNG.
+ * The test double: pictures as PNG.
  *
  * The real engine hands the interface PNG files in base64. So does the
  * stand-in, which draws its pictures as plain arrays of numbers and wraps
@@ -7,7 +7,7 @@
  * need be and correct, which is all a stand-in asks.
  */
 
-import type { Picture } from "../lib/engine-types";
+import type { Picture } from "../../src/lib/engine-types";
 
 /** Pixel values, row by row: one byte a pixel for grey, three for colour. */
 export interface Pixels {

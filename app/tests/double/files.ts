@@ -1,5 +1,5 @@
 /*
- * Stand-in engine: the disk it pretends to have.
+ * The test double: the disk it pretends to have.
  *
  * The real engine opens the system's file dialog and reads what is chosen.
  * The stand-in has a handful of files that exist nowhere, one for each thing
@@ -8,14 +8,14 @@
  * drawing photographed at an angle, and two files that are refused.
  */
 
-import type { ColorProfile, EngineErrorData, Orientation, PixelSize } from "../lib/engine-types";
+import type { ColorProfile, EngineErrorData, Orientation, PixelSize } from "../../src/lib/engine-types";
 import { badgeArt, drawingArt, landscapePhoto, logoArt, portraitPhoto, rampPhoto, signatureArt, type Scene } from "./scenes";
 
 /** A picture file on the pretend disk. */
 export interface SamplePicture {
   kind: "picture";
   path: string;
-  /** What it is, for the stand-in file dialog. */
+  /** What it is, for the double's file dialog. */
   about: string;
   scene: Scene;
   format: "png" | "jpeg";
@@ -174,10 +174,10 @@ export const SAMPLE_FILES: SampleFile[] = [
   },
 ];
 
-/** The folders the stand-in folder dialog offers. */
+/** The folders the double's folder dialog offers. */
 export const SAMPLE_FOLDERS: string[] = [`${DOCUMENTS}\\Laser jobs`, `${DOCUMENTS}\\Laser jobs\\Calibration`, `${DOCUMENTS}\\${__APP_NAME__} logbook`, "D:\\Laser"];
 
-/** Where the stand-in keeps the logbook until the owner says otherwise. */
+/** Where the double keeps the logbook until the owner says otherwise. */
 export const DEFAULT_LOGBOOK_FOLDER = SAMPLE_FOLDERS[2];
 
 export const sampleFile = (path: string): SampleFile | undefined => SAMPLE_FILES.find((file) => file.path === path);

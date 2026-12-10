@@ -1,5 +1,5 @@
 /*
- * Stand-in engine: what it remembers.
+ * The test double: what it remembers.
  *
  * The real engine keeps the machine profile, the preferences and the logbook
  * in files. The stand-in keeps them in the web view's own storage, so that a
@@ -7,7 +7,7 @@
  * the screens can be walked through as they will be used.
  */
 
-import type { LogbookEntry, MachineProfile, Material, Preferences } from "../lib/engine-types";
+import type { LogbookEntry, MachineProfile, Material, Preferences } from "../../src/lib/engine-types";
 import builtinMaterials from "./data/materials.json";
 import builtinProfile from "./data/profile.json";
 import { DEFAULT_LOGBOOK_FOLDER, type SamplePicture } from "./files";
@@ -59,7 +59,7 @@ function freshPreferences(profile: MachineProfile): Preferences {
 
 function fresh(): State {
   const profile = copy(BUILTIN_PROFILE);
-  // The logbook starts empty: the stand-in ships no power or speed, any more
+  // The logbook starts empty: the double ships no power or speed, any more
   // than the engine does.
   return { profile, preferences: freshPreferences(profile), materials: [], logbook: [], written: [] };
 }
@@ -89,7 +89,7 @@ function load(): State {
 
 let current: State | null = null;
 
-/** What the stand-in remembers. */
+/** What the double remembers. */
 export function state(): State {
   current ??= load();
   return current;

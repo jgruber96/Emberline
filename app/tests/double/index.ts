@@ -1,22 +1,24 @@
 /*
- * The stand-in engine: what answers the interface's commands until Phase 2
- * wires the app to the real one.
+ * The test double: what answers the interface's commands in its tests.
  *
- * Everything in this folder is a stand-in and goes when the real commands
- * exist. The interface reaches it only through src/lib/engine.ts, which asks
- * `mocked(command)` for each command; a test holds the rest of the interface
- * to that. To wire a command: write it in src-tauri, delete its line from
- * the table below, and delete what only it used. When the table is empty,
- * delete the folder.
+ * Until Phase 2 this was the stand-in engine inside the app. The app now
+ * calls the real engine in src-tauri for everything, and this folder lives
+ * among the tests, where it is never built into the app. It is installed in
+ * place of the Rust side with Tauri's own `mockIPC` (tests/setup.ts), so
+ * the interface is tested along the road it takes in the app: engine.ts,
+ * `invoke`, a command by its name.
  *
- * What it is good for: walking every screen, in the app and in tests, with
- * values of the right shape that respond to what is chosen. What it is not:
- * the engine. Its pictures are sample formulas, its geometry is the simplest
- * sums, its do-not-laser check is a simpler copy of ember-core's, and it
- * writes no files.
+ * What it is good for: walking every screen with values of the right shape
+ * that respond to what is chosen. What it is not: the engine. Its pictures
+ * are sample formulas, its geometry is the simplest sums, its do-not-laser
+ * check is a simpler copy of ember-core's, and it writes no files. The
+ * engine's own answers are tested in Rust (app/src-tauri, the engine crates)
+ * and in the running app (`npm run smoke`).
  */
 
-import type { CardSetup, EngineErrorData, JobDraft, LogbookEntry, MachineProfile, MaterialInput, Operation, PictureSource, Preferences, PreviewStage, Progress, SourceKind, View } from "../lib/engine-types";
+import type { Channel } from "@tauri-apps/api/core";
+import { mockIPC } from "@tauri-apps/api/mocks";
+import type { CardSetup, EngineErrorData, JobDraft, LogbookEntry, MachineProfile, MaterialInput, Operation, PictureSource, Preferences, PreviewStage, Progress, SourceKind, View } from "../../src/lib/engine-types";
 import { SAMPLE_FILES, SAMPLE_FOLDERS, fileName, sampleFile } from "./files";
 import { jobCheck, jobNew } from "./job";
 import { CHOICES, DO_NOT_LASER, materialCheck, profileProblems, profileReport } from "./reference";
@@ -52,7 +54,7 @@ type Handler = (args: any, progress: (progress: Progress) => void) => unknown;
 // ---- Time
 
 /**
- * How long the stand-in takes, as a multiple of a plausible time. Zero, the
+ * How long the double takes, as a multiple of a plausible time. Zero, the
  * default, answers at once, which is what tests want; the app sets it so that
  * the screens show what waiting looks like.
  */
@@ -78,8 +80,8 @@ export type DialogRequest = { kind: "picture" } | { kind: "names" } | { kind: "f
 let dialog: ((request: DialogRequest) => Promise<string | null>) | null = null;
 
 /**
- * The real engine opens the system's own dialogs. The stand-in has none, so
- * the app attaches one of its own (src/mock/SampleDialog.tsx) that offers the
+ * The real engine opens the system's own dialogs. The double has none, so
+ * the tests' app attaches one of its own (./SampleDialog.tsx) that offers the
  * pretend files. With nothing attached, the first suitable file is "chosen".
  */
 export function attachDialog(handler: (request: DialogRequest) => Promise<string | null>): () => void {
@@ -153,6 +155,7 @@ function putInUse(profile: MachineProfile): void {
 // ---- The commands
 
 const table: Record<string, Handler> = {
+  app_info: () => ({ name: __APP_NAME__, version: "0.0.0", engine_version: "0.0.0", notes: [] }),
   choices: () => CHOICES,
 
   profile_get: () => profileReport(copy(state().profile)),
@@ -235,42 +238,46 @@ const table: Record<string, Handler> = {
 /** What a test has asked the next call of a command to do instead. */
 const next = new Map<string, Handler[]>();
 
-/** The commands a test has taken away from the stand-in, to be answered as the real engine's are. */
-const left = new Set<string>();
-
 /** Every call made, in order: for tests that check what the interface asked for. */
 const calls: { command: string; args: Record<string, unknown> }[] = [];
 
-/** The stand-in's answer to `command`, or undefined if the real engine answers it. */
-export function mocked(command: string): ((args: Record<string, unknown>, progress: (progress: Progress) => void) => Promise<unknown>) | undefined {
+/** Answers one command as the Rust side would: by its name, with JSON in and JSON out. */
+async function answer(command: string, payload: Record<string, unknown> | undefined): Promise<unknown> {
   const handler = table[command];
-  if (!handler || left.has(command)) return undefined;
-  return async (args, progress) => {
-    calls.push({ command, args });
-    const once = next.get(command)?.shift();
-    // What crosses to the real engine is JSON, so nothing handed over or back
-    // may be shared with the caller.
-    const answer = await (once ?? handler)(copy(args), progress);
-    return answer === undefined ? null : copy(answer);
-  };
+  if (!handler) throw `command ${command} not found`;
+  // The channel a long command reports through is not JSON: it is kept out
+  // of the arguments, and the double's progress is handed to it directly.
+  const { progress: channel, ...args } = payload ?? {};
+  const report = (progress: Progress) => (channel as Channel<Progress> | undefined)?.onmessage?.(progress);
+  calls.push({ command, args });
+  const once = next.get(command)?.shift();
+  // What crosses to the real engine is JSON, so nothing handed over or back
+  // may be shared with the caller.
+  const result = await (once ?? handler)(copy(args), report);
+  return result === undefined ? null : copy(result);
 }
 
-/** The commands the stand-in answers. */
-export const mockedCommands = (): string[] => Object.keys(table).filter((command) => !left.has(command));
+/** The commands the double answers. */
+export const doubleCommands = (): string[] => Object.keys(table);
 
-/** For tests, and for the app's own start. */
+/** For the tests. */
 export const standIn = {
+  /** Puts the double in place of the Rust side. */
+  install(): void {
+    mockIPC((command, payload) => answer(command, payload as Record<string, unknown> | undefined));
+  },
+  /** The double's answer to one command, for a test that answers some others itself. */
+  answer: (command: string, payload: unknown): Promise<unknown> => answer(command, payload as Record<string, unknown> | undefined),
   /** Forgets everything, as on a first run. */
   reset(): void {
     forget();
     next.clear();
-    left.clear();
     calls.length = 0;
     latency = 0;
     opened = 0;
     dialog = null;
   },
-  /** Makes the stand-in take its time (1 is a plausible pace). */
+  /** Makes the double take its time (1 is about an engine's pace). */
   setLatency(multiple: number): void {
     latency = multiple;
   },
@@ -282,16 +289,8 @@ export const standIn = {
   },
   /** Has `handler` answer the next call of `command`. */
   answerNext(command: string, handler: Handler): void {
-    if (!table[command]) throw new Error(`the stand-in has no command ${command}`);
+    if (!table[command]) throw new Error(`the double has no command ${command}`);
     next.set(command, [...(next.get(command) ?? []), handler]);
-  },
-  /**
-   * Takes `command` away from the stand-in, so that it goes to the Rust side
-   * as it will once it is wired. For tests of that road.
-   */
-  leave(command: string): void {
-    if (!table[command]) throw new Error(`the stand-in has no command ${command}`);
-    left.add(command);
   },
   /** Every call made so far. */
   calls: (): readonly { command: string; args: Record<string, unknown> }[] => calls,

@@ -11,7 +11,7 @@ import { MaterialName } from "../components/MaterialName";
 import { Screen } from "../components/Screen";
 import * as engine from "../lib/engine";
 import { pictureUrl, toEngineError, type EngineError, type LogbookEntry, type Material, type Operation } from "../lib/engine";
-import { interval, number, percent, when } from "../lib/format";
+import { day, interval, number, percent } from "../lib/format";
 import { navigate } from "../lib/route";
 import { refreshLogbook, useLoaded } from "../state/app";
 
@@ -145,7 +145,7 @@ function Entry({ entry, onEdit, onDelete }: { entry: LogbookEntry; onEdit(): voi
           <strong className="grow">
             {operation?.name ?? entry.operation} <span className="muted">with the {module?.name ?? entry.module}</span>
           </strong>
-          {entry.updated && <span className="muted small">{when(entry.updated)}</span>}
+          {entry.recorded_on && <span className="muted small">{day(entry.recorded_on)}</span>}
         </div>
         <span className="small">{settingsLine(entry)}</span>
         {entry.tone_curve && (
@@ -196,7 +196,7 @@ export function LogbookScreen() {
     dot_gain: null,
     notes: "",
     photo: null,
-    updated: null,
+    recorded_on: null,
   });
 
   const remove = async (entry: LogbookEntry) => {

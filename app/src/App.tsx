@@ -3,10 +3,9 @@ import { isTauri } from "@tauri-apps/api/core";
 import { Banner, Button } from "./components/controls";
 import { Sidebar } from "./components/Sidebar";
 import { TitleBar } from "./components/TitleBar";
-import { appInfo, standInCommands } from "./lib/engine";
+import { appInfo } from "./lib/engine";
 import { navigate, useRoute, type Route } from "./lib/route";
 import { useStore } from "./lib/store";
-import { SampleDialog } from "./mock/SampleDialog";
 import { CalibrationScreen } from "./screens/CalibrationScreen";
 import { ChecklistScreen } from "./screens/ChecklistScreen";
 import { LogbookScreen } from "./screens/LogbookScreen";
@@ -53,15 +52,12 @@ export default function App() {
   const route = useRoute();
   const app = useAppState();
   const engine = useStore(engineStore, (state) => state);
-  // For as long as any command is answered by the stand-in, what is shown is sample data.
-  const standIn = standInCommands().length > 0;
 
   useEffect(() => {
     void loadApp();
   }, []);
 
-  // The engine's version, through the one command the Rust side answers:
-  // proof that the interface and the engine are talking.
+  // The engine's version: proof that the interface and the engine are talking.
   useEffect(() => {
     if (!isTauri()) {
       engineStore.set({ state: "absent" });
@@ -91,6 +87,13 @@ export default function App() {
       <div className="body">
         <Sidebar route={route} />
         <main className="panes">
+          {engine.state === "ready" && engine.info.notes.length > 0 && (
+            <div className="start-notes">
+              <Banner tone="caution" title="Some of what was kept could not be read">
+                {engine.info.notes.join(" ")}
+              </Banner>
+            </div>
+          )}
           {app.status === "ready" ? (
             <CurrentScreen route={route} />
           ) : app.status === "loading" ? (
@@ -114,16 +117,9 @@ export default function App() {
           {engine.state === "unreachable" && `The engine did not answer: ${engine.reason}`}
           {engine.state === "absent" && "Running in a browser, without the engine"}
         </span>
-        {standIn && (
-          <span className="stand-in" title="The engine's commands are answered by a stand-in until the app is wired to the engine. Pictures and figures are samples, and no file is written.">
-            Sample data: the engine is not connected yet
-          </span>
-        )}
         <span className="spacer" />
         {engine.state === "ready" && <span className="app-version">Version {engine.info.version}</span>}
       </footer>
-
-      <SampleDialog />
     </div>
   );
 }

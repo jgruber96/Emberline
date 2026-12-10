@@ -1027,21 +1027,9 @@ textarea.input {
   text-align: left;
 }
 
-/* The status bar says when what is shown is sample data. */
-.statusbar .stand-in {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--pop-amber);
-}
-
-.statusbar .stand-in::before {
-  content: "";
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--pop-amber);
-  box-shadow: 0 0 6px color-mix(in srgb, var(--pop-amber) 70%, transparent);
+/* What the app could not read when it started, above the screen. */
+.start-notes {
+  padding: 12px 20px 0;
 }
 
 /*

@@ -79,11 +79,11 @@ pub fn cancelled() -> Error {
     Error::other("working", "the task was called off")
 }
 
-fn stop_if(cancel: Cancel<'_>) -> Result<()> {
+pub(crate) fn stop_if(cancel: Cancel<'_>) -> Result<()> {
     if cancel() { Err(cancelled()) } else { Ok(()) }
 }
 
-fn check_view(view: &View) -> Result<()> {
+pub(crate) fn check_view(view: &View) -> Result<()> {
     let mut problems = ember_core::error::Problems::new();
     let area = view.area;
     problems.require(
@@ -166,7 +166,11 @@ fn sample(
     })
 }
 
-fn sample_picture(picture: &Picture, page: (f64, f64), view: &View) -> Result<RgbaImage> {
+pub(crate) fn sample_picture(
+    picture: &Picture,
+    page: (f64, f64),
+    view: &View,
+) -> Result<RgbaImage> {
     let rgba = picture.to_rgba8();
     sample(
         rgba.size(),
@@ -178,7 +182,7 @@ fn sample_picture(picture: &Picture, page: (f64, f64), view: &View) -> Result<Rg
 
 /// A burn raster as what goes to the laser: black where it fires, white
 /// where it does not, grey for power between.
-fn sample_burn(raster: &BurnRaster, page: Size, view: &View) -> Result<RgbaImage> {
+pub(crate) fn sample_burn(raster: &BurnRaster, page: Size, view: &View) -> Result<RgbaImage> {
     let shade = |x: u32, y: u32| -> [u8; 4] {
         let level = match &raster.pixels {
             BurnPixels::Dithered(bits) => {
@@ -202,7 +206,7 @@ fn sample_burn(raster: &BurnRaster, page: Size, view: &View) -> Result<RgbaImage
 
 /// The view as `ember-sim` takes it: square pixels, as fine as the view's
 /// width asks.
-fn sim_view(view: &View) -> Result<SimView> {
+pub(crate) fn sim_view(view: &View) -> Result<SimView> {
     SimView::new(
         VPoint::new(view.area.x, view.area.y),
         view.area.width / f64::from(view.size_px.width),
@@ -211,7 +215,7 @@ fn sim_view(view: &View) -> Result<SimView> {
 }
 
 /// Makes clear what lies outside a page of `page` millimetres.
-fn clear_outside(image: &mut RgbaImage, page: Size, view: &View) {
+pub(crate) fn clear_outside(image: &mut RgbaImage, page: Size, view: &View) {
     let mm_per_px_x = view.area.width / f64::from(view.size_px.width);
     let mm_per_px_y = view.area.height / f64::from(view.size_px.height);
     for y in 0..image.height() {
@@ -617,19 +621,35 @@ pub fn inspect(
 /// colour, on white. A filled layer is drawn filled and a scored one as a
 /// line a pixel and a half wide.
 fn paths_in_colours(art: &VectorArt, report: &JobReport, view: &View) -> Result<RgbaImage> {
+    paths_drawn(
+        art,
+        |name| {
+            report
+                .layers
+                .iter()
+                .find(|l| l.name == name)
+                .and_then(|l| l.color.as_ref())
+                .and_then(|c| parse_hex(&c.value))
+                .unwrap_or([0, 0, 0])
+        },
+        view,
+    )
+}
+
+/// Vector artwork as lines on white, each layer in the colour `colour`
+/// gives its name, at a width that stays visible at any zoom.
+pub(crate) fn paths_drawn(
+    art: &VectorArt,
+    colour: impl Fn(&str) -> [u8; 3],
+    view: &View,
+) -> Result<RgbaImage> {
     let sim = sim_view(view)?;
     let mm_per_px = sim.mm_per_px();
     let width = (1.5 * mm_per_px).max(0.02);
     let fill = LineInterval::new(Mm::new((width / 2.0).min(0.1)))?;
     let mut image: RgbaImage = Raster::new(view.size_px.width, view.size_px.height, [255; 4])?;
     for layer in &art.layers {
-        let colour = report
-            .layers
-            .iter()
-            .find(|l| l.name == layer.name)
-            .and_then(|l| l.color.as_ref())
-            .and_then(|c| parse_hex(&c.value))
-            .unwrap_or([0, 0, 0]);
+        let colour = colour(&layer.name);
         let one = VectorArt {
             size_mm: art.size_mm,
             layers: vec![layer.clone()],
@@ -654,6 +674,32 @@ fn paths_in_colours(art: &VectorArt, report: &JobReport, view: &View) -> Result<
     }
     clear_outside(&mut image, art.size_mm, view);
     Ok(image)
+}
+
+/// A small copy of a picture, its longer side `longest` pixels at most,
+/// for a list or a card: never larger than the picture.
+pub fn thumbnail(picture: &Picture, longest: u32) -> Result<Picture> {
+    let size = picture.size();
+    let (width, height) = (f64::from(size.width), f64::from(size.height));
+    let scale = (f64::from(longest.max(1)) / width.max(height)).min(1.0);
+    let size_px = PixelSize::new(
+        ((width * scale).round() as u32).max(1),
+        ((height * scale).round() as u32).max(1),
+    );
+    let view = View {
+        area: Rect {
+            x: 0.0,
+            y: 0.0,
+            width,
+            height,
+        },
+        size_px,
+    };
+    Ok(Picture::Rgba8(sample_picture(
+        picture,
+        (width, height),
+        &view,
+    )?))
 }
 
 fn parse_hex(value: &str) -> Option<[u8; 3]> {

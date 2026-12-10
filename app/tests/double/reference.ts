@@ -1,14 +1,14 @@
 /*
- * Stand-in engine: what it knows without being asked to work anything out.
+ * The test double: what it knows without being asked to work anything out.
  *
- * The lists the interface offers, the do-not-laser check, and what follows
- * from a machine profile. All three exist in ember-core today; these are
- * copies simple enough for a stand-in, and the wording of each message is
- * ember-core's so that a screen reads the same before and after Phase 2.
+ * The lists the interface offers (the engine's own, from data/choices.json),
+ * the do-not-laser check, and what follows from a machine profile. The
+ * check and the profile's facts are copies simple enough for a double; the
+ * wording of each message is ember-core's.
  */
 
-import type { BurnResult, Choices, DoNotLaserEntry, DoNotLaserList, MachineProfile, MaterialCheck, Named, Problem, ProfileReport, RotaryMode, Size, SourceKind, SpotOrientation, UnconfirmedFact } from "../lib/engine-types";
-import core from "./data/core-choices.json";
+import type { Choices, DoNotLaserEntry, DoNotLaserList, MachineProfile, MaterialCheck, Problem, ProfileReport, Size, UnconfirmedFact } from "../../src/lib/engine-types";
+import choices from "./data/choices.json";
 import doNotLaser from "./data/do-not-laser.json";
 import { BUILTIN_PROFILE } from "./state";
 
@@ -16,70 +16,15 @@ import { BUILTIN_PROFILE } from "./state";
 export const DO_NOT_LASER = doNotLaser as DoNotLaserList;
 
 /**
- * The lists that ember-core defines: its families, operations, modes and the
- * rest, with their names. A test in app/src-tauri holds this file to
- * ember-core, entry for entry.
+ * What the engine's `choices` command answers, word for word. A test in
+ * app/src-tauri holds this file to it, and writes it again when asked.
  */
-const CORE = core as {
-  source_kinds: SourceKind[];
-  material_families: Choices["material_families"];
-  burn_results: BurnResult[];
-  laser_kinds: Choices["laser_kinds"];
-  rotary_modes: Named<RotaryMode>[];
-  spot_orientations: SpotOrientation[];
-  operations: Choices["operations"];
-  lines_per_cm: { least: number; most: number };
-};
+export const CHOICES = choices as Choices;
+
+const lines = CHOICES.line_intervals.map((each) => each.lines_per_cm);
 
 /** The first and last whole number of lines per cm that Emberline offers (decision 20). */
-export const LINES_PER_CM = CORE.lines_per_cm;
-
-/** What the interface says of each kind of source, which ember-core does not word. */
-const SOURCES: Record<SourceKind, { name: string; about: string; needs_picture: boolean }> = {
-  photo: { name: "Photo", about: "A camera or phone picture, turned into laser dots.", needs_picture: true },
-  clip_art: { name: "Clip art, logo or silhouette", about: "Traced to clean, filled shapes.", needs_picture: true },
-  text: { name: "Name or text", about: "Set in a font and turned into outlines.", needs_picture: false },
-  drawing: { name: "Hand drawing", about: "Pencil or marker on paper, photographed, then traced.", needs_picture: true },
-};
-
-const BURNS: Record<BurnResult, { name: string; about: string }> = {
-  light: { name: "Light", about: "The burn comes out lighter than the material, so the bright parts of a picture are the parts that are lasered." },
-  dark: { name: "Dark", about: "The burn comes out darker than the material, so the dark parts of a picture are the parts that are lasered." },
-};
-
-const ORIENTATIONS: Record<SpotOrientation, string> = {
-  unconfirmed: "Not confirmed yet",
-  long_axis_along_x: "Long axis along X",
-  long_axis_along_y: "Long axis along Y",
-};
-
-/** The rotary modes version 1 builds geometry for (decision 16): the others are named and no more. */
-const BUILT: RotaryMode[] = ["roller", "chuck"];
-
-export const CHOICES: Choices = {
-  source_kinds: CORE.source_kinds.map((id) => ({ id, ...SOURCES[id] })),
-  material_families: CORE.material_families,
-  burn_results: CORE.burn_results.map((id) => ({ id, ...BURNS[id] })),
-  laser_kinds: CORE.laser_kinds,
-  rotary_modes: CORE.rotary_modes.map((mode) => ({ ...mode, built: BUILT.includes(mode.id) })),
-  spot_orientations: CORE.spot_orientations.map((id) => ({ id, name: ORIENTATIONS[id] })),
-  operations: CORE.operations,
-  line_intervals: Array.from({ length: LINES_PER_CM.most - LINES_PER_CM.least + 1 }, (_, index) => {
-    const lines_per_cm = LINES_PER_CM.least + index;
-    return { lines_per_cm, mm: 10 / lines_per_cm };
-  }),
-  dither_methods: [
-    { id: "floyd_steinberg", name: "Floyd-Steinberg", group: "Error diffusion", halftone: false },
-    { id: "jarvis_judice_ninke", name: "Jarvis-Judice-Ninke", group: "Error diffusion", halftone: false },
-    { id: "stucki", name: "Stucki", group: "Error diffusion", halftone: false },
-    { id: "atkinson", name: "Atkinson", group: "Error diffusion", halftone: false },
-    { id: "sierra", name: "Sierra", group: "Error diffusion", halftone: false },
-    { id: "bayer", name: "Bayer", group: "Ordered", halftone: false },
-    { id: "blue_noise", name: "Blue noise", group: "Ordered", halftone: false },
-    { id: "line_halftone", name: "Line halftone", group: "Halftone", halftone: true },
-    { id: "dot_halftone", name: "Dot halftone", group: "Halftone", halftone: true },
-  ],
-};
+export const LINES_PER_CM = { least: Math.min(...lines), most: Math.max(...lines) };
 
 // ---- The do-not-laser check
 

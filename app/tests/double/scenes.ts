@@ -1,8 +1,8 @@
 /*
- * Stand-in engine: the pictures it pretends to have opened.
+ * The test double: the pictures it pretends to have opened.
  *
  * No picture file is read here. Each sample is a small formula that can be
- * asked for its value at any point and any scale, so the stand-in can answer
+ * asked for its value at any point and any scale, so the double can answer
  * a request for any part of a picture at any size, as the real engine will.
  * They are drawn by this code, like the test images of ember-fixtures: there
  * is no third-party artwork in the repository.
@@ -12,7 +12,7 @@
  * 1 / aspect), so that one unit is the page's width both ways.
  */
 
-import type { Point, Rect } from "../lib/engine-types";
+import type { Point, Rect } from "../../src/lib/engine-types";
 
 export type Rgb = [number, number, number];
 export type Quad = [Point, Point, Point, Point];

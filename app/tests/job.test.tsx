@@ -3,7 +3,7 @@
  * from, then the material, the laser module and the object.
  */
 import { afterEach, describe, expect, it } from "vitest";
-import { standIn } from "../src/mock";
+import { standIn } from "./double";
 import { all, button, click, close, field, fill, go, page, says, show, text, tick, under } from "./helpers/app";
 import { dialog, material, sidebar, start } from "./helpers/job";
 
@@ -124,7 +124,7 @@ describe("the material", () => {
   it("starts from the logbook where it has an entry", async () => {
     standIn.state().logbook.push({
       id: "wood--blue-20w--dither-engrave",
-      material: standIn.state().profile && (await import("../src/mock/state")).BUILTIN_MATERIALS.find((each) => each.id === "wood")!,
+      material: standIn.state().profile && (await import("./double/state")).BUILTIN_MATERIALS.find((each) => each.id === "wood")!,
       module: "blue-20w",
       operation: "dither_engrave",
       power_percent: 40,
@@ -133,7 +133,7 @@ describe("the material", () => {
       lines_per_cm: 100,
       tone_curve: null,
       notes: "",
-      updated: "2026-12-01T10:00:00Z",
+      recorded_on: "2026-12-01",
       photo_file: null,
     });
     await toMaterial();

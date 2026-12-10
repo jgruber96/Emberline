@@ -6,15 +6,11 @@
  * engine's own snake_case names, so a name means the same thing in Rust, in a
  * saved file and here. docs/app-commands.md describes every command.
  *
- * Until Phase 2 wires the app to the real engine, every command but
- * `app_info` is answered by the stand-in in src/mock. `call` is the one place
- * that knows: a command the stand-in answers goes there, any other goes to
- * the Rust side. Wiring a command is writing it in src-tauri and deleting its
- * entry from the stand-in's table; nothing above this file changes.
+ * Every command is answered by the engine, on the Rust side (app/src-tauri),
+ * and `call` is the one place that sends one there.
  */
 
 import { Channel, invoke } from "@tauri-apps/api/core";
-import { mocked, mockedCommands } from "../mock";
 import type {
   AppInfo,
   CalibrationCard,
@@ -110,8 +106,6 @@ async function call<T>(command: string, args: Record<string, unknown> = {}, runn
     }
   }
   try {
-    const standIn = mocked(command);
-    if (standIn) return (await standIn(payload, (progress) => running?.onProgress?.(progress))) as T;
     if (running) {
       const progress = new Channel<Progress>();
       progress.onmessage = (message) => running.onProgress?.(message);
@@ -124,9 +118,6 @@ async function call<T>(command: string, args: Record<string, unknown> = {}, runn
     stopListening();
   }
 }
-
-/** The commands the stand-in answers; empty once the app is wired to the engine. */
-export const standInCommands = (): string[] => mockedCommands();
 
 const urls = new WeakMap<Picture, string>();
 
@@ -243,10 +234,10 @@ export const calibrationCardPreview = (setup: CardSetup, view: View): Promise<Pr
 
 export const calibrationCardExport = (setup: CardSetup, folder: string, replace: boolean): Promise<ExportReport> => call<ExportReport>("calibration_card_export", { setup, folder, replace });
 
-/** Reads a burned grey ramp from a photo of it. */
+/** Reads a burned grey ramp from a photo of it, cropped to the card's outer corners. */
 export const calibrationReadPhoto = (setup: CardSetup, operation: Operation, picture: string): Promise<ReadBack> => call<ReadBack>("calibration_read_photo", { setup, operation, picture });
 
-/** Reads a burned grey ramp from the first step that shows and the last that can be told from the one before. */
+/** Reads a burned grey ramp by eye: the first step on which anything shows, and the last that can still be told from the one after it. */
 export const calibrationReadSteps = (setup: CardSetup, operation: Operation, first_visible: number, last_distinct: number): Promise<ReadBack> =>
   call<ReadBack>("calibration_read_steps", { setup, operation, first_visible, last_distinct });
 

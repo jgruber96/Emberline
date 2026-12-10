@@ -1,5 +1,5 @@
 /*
- * Stand-in engine: calibration cards, the logbook, and writing files.
+ * The test double: calibration cards, the logbook, and writing files.
  *
  * Nothing is written to a disk. An "export" notes the names of the files it
  * would have written, so that a second export finds them there. The cards
@@ -31,7 +31,7 @@ import type {
   TraceReport,
   View,
   Written,
-} from "../lib/engine-types";
+} from "../../src/lib/engine-types";
 import { joinPath, sampleFile } from "./files";
 import { jobCheck, plain } from "./job";
 import { pixels, toPicture } from "./png";
@@ -133,7 +133,7 @@ function shown(entry: StoredEntry): LogbookEntry {
   return { ...copy(rest), dot_gain: dotGain(entry.tone_curve), photo: file?.kind === "picture" ? thumbnail(file) : null };
 }
 
-export const logbookList = (): Logbook => ({ folder: state().preferences.logbook_folder, entries: state().logbook.map(shown) });
+export const logbookList = (): Logbook => ({ folder: state().preferences.logbook_folder, entries: state().logbook.map(shown), unread: [] });
 
 /** What is wrong with a tone curve, in `ToneCurve::from_points`'s words. */
 function curveProblems(curve: ToneCurve): Problem[] {
@@ -187,7 +187,7 @@ export function logbookSave(entry: LogbookEntry): LogbookEntry {
     lines_per_cm: entry.lines_per_cm,
     tone_curve: entry.tone_curve ? copy(entry.tone_curve) : null,
     notes: entry.notes,
-    updated: new Date().toISOString(),
+    recorded_on: new Date().toISOString().slice(0, 10),
     photo_file: at >= 0 ? logbook[at].photo_file : null,
   };
   if (at >= 0) logbook[at] = stored;
@@ -214,7 +214,7 @@ export function logbookSetPhoto(id: string, path: string | null): LogbookEntry {
     if (file?.kind !== "picture") throw { kind: "format", message: `cannot read image: ${path}: it is not a PNG or JPEG file, which are what ${__APP_NAME__} reads`, problems: [] } satisfies EngineErrorData;
   }
   entry.photo_file = path;
-  entry.updated = new Date().toISOString();
+  entry.recorded_on = new Date().toISOString().slice(0, 10);
   remember();
   return shown(entry);
 }
@@ -255,7 +255,7 @@ function filesOf(draft: JobDraft, report: JobReport, folder: string): { file: Wr
     if (names) for (const name of names) files.push(svg(`${base} - ${safeName(name)}`, `fitted to ${plain(draft.size.mm)} mm ${draft.size.fit === "width" ? "wide" : "tall"}`));
     else files.push(svg(base, size));
   }
-  files.push({ file: { path: joinPath(folder, `${base} - job sheet.pdf`), kind: "job_sheet" }, what: "Job sheet: the size, the placement and the settings to enter" });
+  files.push({ file: { path: joinPath(folder, `${base} - job sheet.pdf`), kind: "job_sheet", pages: 1 }, what: "Job sheet: the size, the placement and the settings to enter" });
   return files;
 }
 

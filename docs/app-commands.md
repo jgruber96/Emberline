@@ -2,19 +2,25 @@
 
 Everything the interface asks of the engine, command by command. Workstream 6
 built the interface against these with a stand-in for the engine; Phase 2
-writes them in Rust and takes the stand-in away. This is the document to wire
-from.
+wrote every one of them in Rust, in `app/src-tauri`, and took the stand-in
+out of the app.
 
 - The typed functions are in [`app/src/lib/engine.ts`](../app/src/lib/engine.ts),
   one for each command, and the values that cross are in
   [`app/src/lib/engine-types.ts`](../app/src/lib/engine-types.ts). Those two
   files are the exact reference; this document says what each command is for
   and what answers it.
-- The stand-in is [`app/src/mock`](../app/src/mock). It is reached from
-  `engine.ts` alone, and its own description of what it is and is not is at
-  the top of `app/src/mock/index.ts`.
-- A test (`app/tests/commands.test.ts`) fails if a command is in the code and
-  not here, or here and not in the code.
+- The commands are in [`app/src-tauri/src`](../app/src-tauri/src), one
+  module for each part of the table below; `lib.rs` lists them all.
+- The interface's tests are answered by a test double,
+  [`app/tests/double`](../app/tests/double), installed in place of the Rust
+  side with Tauri's `mockIPC`. It is never built into the app. Where it
+  repeats what the engine answers (the lists, the built-in profile and
+  materials, the do-not-laser list), a test in the app crate holds it to the
+  engine's own.
+- Tests fail if a command is in the code and not here, or here and not in
+  the code: `app/tests/commands.test.ts` for the interface and the double,
+  `every_documented_command_is_answered` in `lib.rs` for the Rust side.
 
 ## The rule the interface is built to
 
@@ -100,35 +106,25 @@ disk. `picture_choose`, `text_file_choose` and `folder_choose` open the
 system's own dialog from the Rust side and return a path, or null if the
 owner thought better of it.
 
-## For Phase 2
+## What was decided in Phase 2
 
-How to wire one command:
+The questions this document left open, and how the code answers them:
 
-1. Write it in `app/src-tauri/src/lib.rs` and add it to `generate_handler!`.
-2. Delete its line from the table in `app/src/mock/index.ts`, and whatever in
-   `app/src/mock` only it used. `engine.ts` sends a command the stand-in no
-   longer lists to the Rust side; nothing else changes.
-3. When the table is empty, delete `app/src/mock`, its tests
-   (`app/tests/stand-in.test.ts`), the stand-in's file dialog and the four
-   tests in the app crate that hold its data files to `ember-core`.
-
-What has to be decided before or while wiring:
-
-| Question | Why it is open |
+| Question | Answer |
 |---|---|
-| What opens the system's file dialogs? | The app has no plugin and no permission beyond window handling (decision 17). A dialog needs either Tauri's dialog plugin or a crate such as `rfd`: a dependency, and for the plugin a capability, both of which are the owner's to allow. |
-| Where do the profile, the preferences and the owner's own materials live? | The logbook's folder is the owner's choice (brief, open question 5). The others belong in the app's own data folder; the stand-in keeps all of them in the web view's storage. |
-| The measurements the fit check needs (`FitMeasurements`) | Brief section 10 asks for the clearance at each base plate position and the rotary stack heights. What exactly is measured is `ember-geom`'s to define; the names here are placeholders for them. |
-| The default limit for the focus error | The brief asks for a warning past a threshold and gives no figure, and none is published for the S1. The stand-in starts with no limit. |
-| The parameters of each workspace (`PhotoAdjust`, `TraceAdjust`, `TextAdjust`) | They are what the screens offer, named from the brief. Each engine crate has parameters of its own; where the two differ, the command adapts, or the screen is changed to match. |
-| A picture dropped on the window | Tauri reports a dropped file's path without a plugin. The interface does not listen for it yet; `source_open` takes the path when it does. |
-| The job sheet | `job_export` reports a file of kind `job_sheet`, which the file layer does not have until `ember-export` writes one. |
+| What opens the system's file dialogs? | Tauri's dialog plugin, approved by the owner (decisions 15 and 17). The app's own commands open the dialogs on the Rust side; the page is given none of the plugin's permissions. |
+| Where do the profile, the preferences and the owner's own materials live? | In the app's data folder, as documents with the usual wrapper (`machine-profile.json`, `preferences.json`, `materials.json`). The logbook is in the folder the preferences name, one file for each material, module and operation, as the command line keeps it; a fresh installation starts it in a folder of the product's name among the owner's documents (`<documents><product>Logbook`). A file that cannot be read is not overwritten until the owner saves: the app starts from the built-in values and `app_info` says what it could not read. |
+| The measurements the fit check needs (`FitMeasurements`) | `ember_job::check::FitMeasurements`, the same that `job report` reads on the command line. |
+| The default limit for the focus error | None. No figure is published for the S1's depth of focus, so the field starts empty and the owner sets one. |
+| The parameters of each workspace | `ember_job::draft`: the draft the interface keeps is the one `ember-job` reads, field for field. |
+| A picture dropped on the window | Still not listened for. `source_open` takes a path, so it is the interface's alone to add. |
+| The job sheet | `ember-export` writes it; `job_export` reports it with its number of pages. |
 
 ## The commands
 
-| Command | Long | Answered in Phase 2 by |
+| Command | Long | Answered by |
 |---|---|---|
-| [`app_info`](#app_info) | | the app (it is real today) |
+| [`app_info`](#app_info) | | the app |
 | [`choices`](#choices) | | `ember-core`, `ember-photo` |
 | [`profile_get`](#profile_get), [`profile_check`](#profile_check), [`profile_save`](#profile_save), [`profile_reset`](#profile_reset) | | `ember-core` |
 | [`preferences_get`](#preferences_get), [`preferences_save`](#preferences_save) | | the app |
@@ -156,7 +152,9 @@ What has to be decided before or while wiring:
 #### `app_info`
 
 No arguments. Returns `AppInfo`: the product's name, the app's version and
-the engine's. It is the one command the Rust side answers today.
+the engine's, and `notes`: a sentence for each file of what the app keeps
+that it could not read when it started. It started from the built-in values
+instead, and says so above the screen.
 
 #### `choices`
 
@@ -174,8 +172,9 @@ engine defines, each entry with the name to show for it.
 - `line_intervals` is `LineInterval::all_offered()`: whole lines per cm from
   10 to 300, each with its spacing in millimetres. The interface offers
   nothing else and never divides 10 by anything.
-- `dither_methods` is `ember-photo`'s list, each under a heading, the
-  halftones marked as taking an angle and a frequency.
+- `dither_methods` is `ember-photo`'s list (`Method::ALL`, by its ids),
+  each under a heading with a sentence on what it does, the halftones marked
+  as taking an angle and a frequency.
 
 ### The machine profile
 
@@ -187,7 +186,7 @@ from it.
 A `ProfileReport` is the `MachineProfile` with `validate()`'s problems,
 `is_class_1()`, `max_object_height()`, `unconfirmed()` with each fact's
 sentence, and for each module its `effective_spot()` and the lines per cm of
-its `spot_matched_interval()`. `builtin` says whether it is the built-in
+its `spot_matched_interval()`, or null when no offered interval matches. `builtin` says whether it is the built-in
 profile unchanged.
 
 #### `profile_check`
@@ -410,8 +409,8 @@ or null if no page is found.
 
 #### `fonts_list`
 
-No arguments. Returns `Font[]`: the bundled fonts first, then the installed
-ones.
+No arguments. Returns `Font[]`: the fonts bundled with the engine. Offering
+the fonts installed on the computer is not written yet (`PLAN.md`, stubs).
 
 #### `names_import`
 
@@ -462,14 +461,16 @@ is made for. Returns `ExportReport`.
 #### `calibration_read_photo`
 
 `setup`; `operation`: which of the ramp's two files was burned; `picture`:
-the id of an opened photo of the burned card. Returns `ReadBack`: the mark
-read at each step, the tone curve, and the dot gain (decision 6). Fails as
-`invalid` if no ramp is found.
+the id of an opened photo of the burned card, cropped to its outer corners.
+Returns `ReadBack`: the mark read at each step, the tone curve, and the dot
+gain (decision 6). Fails as `invalid` if no ramp is found. Finding the card
+in an uncropped photo is not written yet (`PLAN.md`, stubs).
 
 #### `calibration_read_steps`
 
 `setup`; `operation`; `first_visible`: the first step on which anything
-shows; `last_distinct`: the last step that can be told from the one before.
+shows; `last_distinct`: the last step that can still be told from the one
+after it.
 Steps are counted from 0, the untouched one. Returns `ReadBack`.
 
 #### `import_checks`
@@ -488,19 +489,26 @@ scored) and returns `ImportFiles`: what was written, and the checks.
 
 #### `logbook_list`
 
-No arguments. Returns `Logbook`: its folder, and every entry.
+No arguments. Returns `Logbook`: its folder, every entry, and `unread`: a
+sentence for each file in the folder that is not an entry that could be
+read. The folder is read again each time, so an entry the command line
+wrote, or one synced from another computer, appears.
 
 A `LogbookEntry` is one material, module and operation with what worked:
 power, speed, passes, lines per cm, the tone curve, notes, and a small copy
 of the photo of the result. `dot_gain` is read off the curve by the engine.
-`updated` is a date and time in RFC 3339 form.
+`recorded_on` is the day it was last saved, as `2026-12-10`. Its `id` is the
+name of its file without `.json`.
 
 #### `logbook_save`
 
 `entry`: a `LogbookEntry`, whose `id` is null for a new one. Returns it as
 saved. Fails as `invalid` for a value out of range, a line interval that is
-not offered, a tone curve that is not one, or a second entry for the same
-material, module and operation.
+not offered, a tone curve that is not one, a module the machine does not
+have or whose laser does not mark the material, or a second entry for the
+same material, module and operation. Power, speed and passes must be
+given: the logbook records what was burned. An entry saved under another
+material, module or operation moves, its photo with it.
 
 #### `logbook_delete`
 
@@ -508,7 +516,8 @@ material, module and operation.
 
 #### `logbook_set_photo`
 
-`id`; `path`: a picture file, or null to take the photo away. Returns the
+`id`; `path`: a picture file, or null to take the photo away. A copy, at
+most 1024 pixels on its longer side, is kept beside the entry. Returns the
 entry.
 
 ### Tasks

@@ -103,7 +103,7 @@ const WIDTH: usize = 78;
 
 /// `text` broken into lines of at most [`WIDTH`] characters, each indented
 /// by `indent` spaces, with a line break after the last.
-fn wrapped(text: &str, indent: usize) -> String {
+pub(crate) fn wrapped(text: &str, indent: usize) -> String {
     let mut out = String::new();
     let mut line = String::new();
     for word in text.split_whitespace() {

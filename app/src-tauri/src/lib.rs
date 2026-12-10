@@ -2,11 +2,19 @@
 //!
 //! The interface (React, in `app/src`) holds no engine logic. Everything it
 //! needs comes through the commands defined here, which call the engine
-//! crates (brief section 6). So far there is one, [`app_info`]: the others
-//! the interface calls are listed in `docs/app-commands.md` and are answered
-//! by a stand-in inside the interface (`app/src/mock`) until Phase 2 writes
-//! them here. The tests at the end of this file hold what that stand-in
-//! copies from `ember-core` to `ember-core`.
+//! crates (brief section 6); `docs/app-commands.md` describes each. A job
+//! goes through `ember-job`, as it does on the command line (decision 25).
+//!
+//! - [`reference`]: the lists offered, the machine profile, the
+//!   preferences, the materials and the do-not-laser list;
+//! - [`job`]: the system's dialogs, pictures, and the job from draft to
+//!   files;
+//! - [`calibration`]: the cards and the import check;
+//! - [`logbook`]: what worked, in the owner's folder;
+//! - [`tasks`]: how a command that takes a while is followed and called
+//!   off;
+//! - [`kept`] and [`files`]: what is kept, where, and how files are
+//!   written.
 //!
 //! The app makes no network calls (brief section 9). Five things stand in
 //! the way of one being made by mistake, three of them here:
@@ -17,7 +25,9 @@
 //!   anything is begun (`app/src/lib/stay.ts`);
 //! - a guard here refuses a foreign page that the page did not stop
 //!   (`may_navigate`);
-//! - it has no HTTP, updater or shell permission;
+//! - it has no HTTP, updater or shell permission, and of the dialog
+//!   plugin's commands the page is granted none: the dialogs are opened
+//!   from this side, by `picture_choose` and the like;
 //! - on Windows the web view's requests are sent to a proxy address where
 //!   nothing listens (`browser_arguments`). WebView2 needs this for two
 //!   reasons, both measured: it sends a navigation's request without waiting
@@ -30,7 +40,17 @@
 //! checks the running app.
 
 use serde::Serialize;
-use tauri::{WebviewUrl, WebviewWindowBuilder};
+use tauri::{Manager, State, WebviewUrl, WebviewWindowBuilder};
+
+pub mod calibration;
+pub mod files;
+pub mod job;
+pub mod kept;
+pub mod logbook;
+pub mod reference;
+pub mod tasks;
+
+use kept::AppState;
 
 // The smoke test's build opens a debugging port in the web view. A build
 // that ships must never have one.
@@ -52,23 +72,38 @@ pub struct AppInfo {
     pub version: &'static str,
     /// The engine's version.
     pub engine_version: &'static str,
+    /// What the app could not read of what it keeps, each a sentence. It
+    /// started all the same, from the built-in values.
+    pub notes: Vec<String>,
 }
 
 impl AppInfo {
-    /// The names and versions of this build.
-    pub const fn current() -> Self {
+    /// The names and versions of this build, with `notes`.
+    pub fn current(notes: Vec<String>) -> Self {
         Self {
             name: ember_core::APP_NAME,
             version: env!("CARGO_PKG_VERSION"),
             engine_version: ember_core::ENGINE_VERSION,
+            notes,
         }
     }
 }
 
 /// Names and versions, for the interface to show.
-#[tauri::command]
-fn app_info() -> AppInfo {
-    AppInfo::current()
+#[tauri::command(rename_all = "snake_case")]
+fn app_info(state: State<'_, AppState>) -> AppInfo {
+    AppInfo::current(
+        state
+            .unread()
+            .iter()
+            .map(|reason| {
+                format!(
+                    "{reason}. {} started from its built-in values; saving writes the file again.",
+                    ember_core::APP_NAME
+                )
+            })
+            .collect(),
+    )
 }
 
 /// Whether the window may load a page from `scheme://host`: only the app's
@@ -158,8 +193,62 @@ fn browser_arguments(dev: bool, for_smoke_test: bool) -> String {
 pub fn run() {
     tauri::Builder::default()
         .plugin(navigation_guard())
-        .invoke_handler(tauri::generate_handler![app_info])
+        // The system's file dialogs, opened from this side only.
+        .plugin(tauri_plugin_dialog::init())
+        .invoke_handler(tauri::generate_handler![
+            app_info,
+            reference::choices,
+            reference::profile_get,
+            reference::profile_check,
+            reference::profile_save,
+            reference::profile_reset,
+            reference::preferences_get,
+            reference::preferences_save,
+            reference::materials_list,
+            reference::material_save,
+            reference::material_delete,
+            reference::material_check,
+            reference::do_not_laser_list,
+            job::picture_choose,
+            job::text_file_choose,
+            job::folder_choose,
+            job::source_open,
+            job::source_close,
+            job::job_new,
+            job::job_check,
+            job::job_preview,
+            job::trace_inspect,
+            job::trace_find_page,
+            job::fonts_list,
+            job::names_import,
+            job::job_export_plan,
+            job::job_export,
+            calibration::calibration_cards,
+            calibration::calibration_card_preview,
+            calibration::calibration_card_export,
+            calibration::calibration_read_photo,
+            calibration::calibration_read_steps,
+            calibration::import_checks,
+            calibration::import_files_export,
+            logbook::logbook_list,
+            logbook::logbook_save,
+            logbook::logbook_delete,
+            logbook::logbook_set_photo,
+            tasks::task_cancel,
+        ])
         .setup(|app| {
+            // What is kept lives in the app's own data folder; a fresh
+            // installation keeps its logbook among the owner's documents,
+            // where it can be backed up, until the owner chooses another
+            // folder (brief, open question 5).
+            let paths = app.path();
+            let data = paths.app_data_dir()?;
+            let logbook = paths
+                .document_dir()
+                .unwrap_or_else(|_| data.clone())
+                .join(ember_core::APP_NAME)
+                .join("Logbook");
+            app.manage(AppState::load(data, &logbook));
             // The window is made here rather than in tauri.conf.json so that
             // its title comes from the one constant that holds the name.
             let window = WebviewWindowBuilder::new(app, MAIN_WINDOW, WebviewUrl::default())
@@ -181,7 +270,6 @@ pub fn run() {
                     // and under `tauri dev` they do differ. With a folder of
                     // its own, the app under development starts while an
                     // installed copy is open, and the other way round.
-                    use tauri::Manager;
                     window.data_directory(app.path().app_local_data_dir()?.join("dev"))
                 } else {
                     window
@@ -210,7 +298,7 @@ mod tests {
 
     #[test]
     fn app_info_reports_the_engine() {
-        let info = app_info();
+        let info = AppInfo::current(Vec::new());
         assert_eq!(info.name, ember_core::APP_NAME);
         assert_eq!(info.engine_version, ember_core::ENGINE_VERSION);
         assert_eq!(info.version, env!("CARGO_PKG_VERSION"));
@@ -220,8 +308,40 @@ mod tests {
                 "name": ember_core::APP_NAME,
                 "version": env!("CARGO_PKG_VERSION"),
                 "engine_version": ember_core::ENGINE_VERSION,
+                "notes": [],
             })
         );
+    }
+
+    /// Every command the interface calls is answered here, and nothing
+    /// else is: the list in `docs/app-commands.md` is the one the handler
+    /// is built from. (`app/tests/commands.test.ts` holds the document to
+    /// `engine.ts`.)
+    #[test]
+    fn every_documented_command_is_answered() {
+        let documented: std::collections::BTreeSet<String> =
+            include_str!("../../../docs/app-commands.md")
+                .lines()
+                .filter_map(|line| line.strip_prefix("#### `"))
+                .filter_map(|rest| rest.strip_suffix('`'))
+                .map(str::to_owned)
+                .collect();
+        let source = include_str!("lib.rs");
+        let start = source.find("generate_handler![").expect("the handler");
+        let end = start + source[start..].find(']').expect("the end of the handler");
+        let answered: std::collections::BTreeSet<String> = source[start..end]
+            .trim_start_matches("generate_handler![")
+            .split(',')
+            .map(|path| {
+                path.trim()
+                    .rsplit("::")
+                    .next()
+                    .unwrap_or_default()
+                    .to_owned()
+            })
+            .filter(|name| !name.is_empty())
+            .collect();
+        assert_eq!(answered, documented);
     }
 
     /// The product name is written in two places: `ember_core::APP_NAME`,
@@ -374,6 +494,10 @@ mod tests {
     /// runs programs. A capability may grant Tauri's defaults for its own
     /// core and the handling of the window, nothing from a plugin, and
     /// nothing to a page that is not the app's.
+    ///
+    /// The dialog plugin (decision 17, as the owner allowed it in Phase 2)
+    /// is no exception: the dialogs are opened by this side's commands, so
+    /// the page needs none of the plugin's own, and is given none.
     #[test]
     fn capabilities_grant_core_defaults_and_window_handling_only() {
         // The capabilities in force are the files in the folder: the
@@ -499,8 +623,7 @@ mod tests {
     /// built from (`.github/scripts/changed-areas.sh`; decision 14). That
     /// list has to name every workspace crate the app depends on, directly
     /// or through another, or a change to one of them would not be checked
-    /// here. Phase 2 will wire the app to the whole engine; this is what
-    /// reminds it to widen the rule.
+    /// here.
     #[test]
     fn the_ci_rules_name_every_crate_the_app_is_built_from() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -535,143 +658,58 @@ mod tests {
         }
     }
 
-    /// One of the stand-in engine's data files (`app/src/mock/data`), as JSON.
-    fn stand_in(name: &str) -> serde_json::Value {
-        let path = crate_folder().join("../src/mock/data").join(name);
+    /// One of the test double's data files (`app/tests/double/data`), as
+    /// JSON.
+    fn double(name: &str) -> serde_json::Value {
+        let path = crate_folder().join("../tests/double/data").join(name);
         let text = std::fs::read_to_string(&path)
             .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
         serde_json::from_str(&text).unwrap_or_else(|error| panic!("{name} is not JSON: {error}"))
     }
 
-    /// Until Phase 2 the interface is answered by a stand-in for the engine.
-    /// Where the stand-in repeats something `ember-core` defines, it must be
-    /// `ember-core`'s own: the screens are built on these values, and they
-    /// are what the real commands will return. To bring a file up to date,
-    /// write it again from the command line (`profile show --json`,
-    /// `materials list --json`, `materials do-not-laser --json`).
+    /// The interface's tests are answered by a test double
+    /// (`app/tests/double`). Where it repeats what the engine answers, it
+    /// must be the engine's own, or the screens would be tested against
+    /// values the app never sees. Set `EMBERLINE_WRITE_DOUBLE=1` to write
+    /// the lists again from the engine; the profile and the materials are
+    /// written by the command line (`profile show --json`,
+    /// `materials list --json`).
     #[test]
-    fn the_stand_ins_machine_profile_is_the_built_in_one() {
-        let copy: ember_core::MachineProfile =
-            serde_json::from_value(stand_in("profile.json")).expect("a machine profile");
-        assert_eq!(copy, ember_core::MachineProfile::xtool_s1());
-    }
+    fn the_doubles_data_is_the_engines() {
+        // The profile and the materials are compared as what they are, so
+        // that 498 and 498.0 are the same width.
+        let profile: ember_core::MachineProfile =
+            serde_json::from_value(double("profile.json")).expect("a machine profile");
+        assert_eq!(profile, ember_core::MachineProfile::xtool_s1());
+        let materials: Vec<ember_core::Material> =
+            serde_json::from_value(double("materials.json")).expect("a list of materials");
+        assert_eq!(materials, ember_core::Material::builtin());
 
-    #[test]
-    fn the_stand_ins_materials_are_the_built_in_ones() {
-        let copy: Vec<ember_core::Material> =
-            serde_json::from_value(stand_in("materials.json")).expect("a list of materials");
-        assert_eq!(copy, ember_core::Material::builtin());
-    }
-
-    #[test]
-    fn the_stand_ins_do_not_laser_list_is_the_engines() {
-        use ember_core::safety;
-        let copy = stand_in("do-not-laser.json");
-        assert_eq!(copy["sources_read"], safety::SOURCES_READ);
-        assert_eq!(
-            copy["materials"],
-            serde_json::to_value(safety::DO_NOT_LASER).unwrap()
-        );
-        assert_eq!(
-            copy["sources"],
-            serde_json::to_value(safety::SOURCES).unwrap()
-        );
-        let keys: Vec<&String> = copy.as_object().expect("a table").keys().collect();
-        assert_eq!(keys, ["materials", "sources", "sources_read"]);
-    }
-
-    /// The lists the stand-in offers (`core-choices.json`) are the ones
-    /// `ember-core` defines, in its order, with its names and its facts. A
-    /// name here begins with a capital, since it is shown on its own.
-    #[test]
-    fn the_stand_ins_choices_are_the_ones_the_core_defines() {
-        use ember_core::machine::SpotOrientation;
-        use ember_core::{
-            BurnResult, LaserKind, LineInterval, MaterialFamily, Operation, RotaryMode, SourceKind,
-        };
-        use serde_json::{json, to_value};
-
-        fn capitalized(label: &str) -> String {
-            let mut letters = label.chars();
-            match letters.next() {
-                Some(first) => first.to_uppercase().chain(letters).collect(),
-                None => String::new(),
+        let engine = [
+            (
+                "choices.json",
+                serde_json::to_value(reference::choices_now()).unwrap(),
+            ),
+            (
+                "do-not-laser.json",
+                serde_json::to_value(reference::do_not_laser_list()).unwrap(),
+            ),
+        ];
+        let write = std::env::var_os("EMBERLINE_WRITE_DOUBLE").is_some();
+        for (name, value) in engine {
+            if write {
+                let path = crate_folder().join("../tests/double/data").join(name);
+                let text = serde_json::to_string_pretty(&value).unwrap()
+                    + "
+";
+                std::fs::write(&path, text).unwrap();
             }
+            assert_eq!(
+                double(name),
+                value,
+                "{name} differs from the engine's; EMBERLINE_WRITE_DOUBLE=1 writes it again"
+            );
         }
-
-        let copy = stand_in("core-choices.json");
-        let keys: Vec<&String> = copy.as_object().expect("a table").keys().collect();
-        assert_eq!(
-            keys,
-            [
-                "burn_results",
-                "laser_kinds",
-                "lines_per_cm",
-                "material_families",
-                "operations",
-                "rotary_modes",
-                "source_kinds",
-                "spot_orientations"
-            ]
-        );
-
-        assert_eq!(copy["source_kinds"], to_value(SourceKind::ALL).unwrap());
-        assert_eq!(copy["burn_results"], to_value(BurnResult::ALL).unwrap());
-        assert_eq!(
-            copy["spot_orientations"],
-            to_value([
-                SpotOrientation::Unconfirmed,
-                SpotOrientation::LongAxisAlongX,
-                SpotOrientation::LongAxisAlongY,
-            ])
-            .unwrap()
-        );
-
-        let families: Vec<serde_json::Value> = MaterialFamily::ALL
-            .iter()
-            .map(|family| {
-                json!({
-                    "id": family,
-                    "name": family.label(),
-                    "typical_burn_result": family.typical_burn_result(),
-                    "typical_lasers": family.typical_lasers(),
-                })
-            })
-            .collect();
-        assert_eq!(copy["material_families"], json!(families));
-
-        let lasers: Vec<serde_json::Value> = LaserKind::ALL
-            .iter()
-            .map(|kind| json!({ "id": kind, "name": capitalized(kind.label()) }))
-            .collect();
-        assert_eq!(copy["laser_kinds"], json!(lasers));
-
-        let modes: Vec<serde_json::Value> = RotaryMode::ALL
-            .iter()
-            .map(|mode| json!({ "id": mode, "name": capitalized(mode.label()) }))
-            .collect();
-        assert_eq!(copy["rotary_modes"], json!(modes));
-
-        let operations: Vec<serde_json::Value> = Operation::ALL
-            .iter()
-            .map(|operation| {
-                json!({
-                    "id": operation,
-                    "name": capitalized(operation.label()),
-                    "raster": operation.is_raster(),
-                    "needs_line_interval": operation.needs_line_interval(),
-                })
-            })
-            .collect();
-        assert_eq!(copy["operations"], json!(operations));
-
-        assert_eq!(
-            copy["lines_per_cm"],
-            json!({
-                "least": LineInterval::OFFERED_LINES_PER_CM.start(),
-                "most": LineInterval::OFFERED_LINES_PER_CM.end(),
-            })
-        );
     }
 
     #[test]

@@ -28,12 +28,14 @@ export const sizePx = (size: PixelSize): string => `${size.width} × ${size.heig
 /** A line interval the way xTool Studio states it, with its spacing: `125 lines/cm (0.08 mm)`. */
 export const interval = (choice: LineIntervalChoice): string => `${choice.lines_per_cm} lines/cm (${number(choice.mm, 4)} mm)`;
 
-/** A date and time the engine gave, in the system's own form. */
-export function when(timestamp: string | null): string {
-  if (!timestamp) return "";
-  const date = new Date(timestamp);
-  if (Number.isNaN(date.getTime())) return timestamp;
-  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(date);
+/** A day the engine gave, `2026-12-10`, in the system's own form. */
+export function day(date: string | null): string {
+  if (!date) return "";
+  const match = /^(d{4})-(d{2})-(d{2})$/.exec(date);
+  if (!match) return date;
+  // Read as a day where the owner is, not as midnight in Greenwich.
+  const local = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(local);
 }
 
 /** `1 layer`, `3 layers`. */

@@ -1,6 +1,6 @@
 import { clearMocks, mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it } from "vitest";
-import { standIn } from "../src/mock";
+import { standIn } from "./double";
 import { all, button, click, close, field, fill, go, says, show, text, under } from "./helpers/app";
 
 /** The flag the Tauri runtime sets on the page, which `isTauri()` reads. */
@@ -34,16 +34,27 @@ describe("the window", () => {
   it("shows the engine's version once the engine answers", async () => {
     inTauri(true);
     const calls: string[] = [];
-    mockIPC((cmd) => {
+    mockIPC((cmd, payload) => {
       calls.push(cmd);
-      if (cmd === "app_info") return { name: "Test", version: "1.2.3", engine_version: "4.5.6" };
-      throw new Error(`unexpected command ${cmd}`);
+      if (cmd === "app_info") return { name: "Test", version: "1.2.3", engine_version: "4.5.6", notes: [] };
+      return standIn.answer(cmd, payload);
     });
     await show();
-    // The one command the Rust side answers; every other went to the stand-in.
-    expect(calls).toEqual(["app_info"]);
+    expect(calls).toContain("app_info");
     expect(text(".engine-state")).toBe("Engine 4.5.6");
     expect(text(".app-version")).toBe("Version 1.2.3");
+    // Nothing went wrong reading what is kept, so nothing is said about it.
+    expect(all(".start-notes")).toHaveLength(0);
+  });
+
+  it("says what it could not read of what it keeps, and starts all the same", async () => {
+    inTauri(true);
+    const note = "preferences.json: expected value at line 1 column 1. Emberline started from its built-in values; saving writes the file again.";
+    mockIPC((cmd, payload) => (cmd === "app_info" ? { name: "Test", version: "1.2.3", engine_version: "4.5.6", notes: [note] } : standIn.answer(cmd, payload)));
+    await show("#/settings");
+    expect(text(".start-notes")).toContain("Some of what was kept could not be read");
+    expect(text(".start-notes")).toContain(note);
+    expect(all(".screen")).toHaveLength(1);
   });
 
   it("says so when the engine does not answer", async () => {
@@ -54,11 +65,6 @@ describe("the window", () => {
     await show();
     expect(text(".engine-state")).toContain("The engine did not answer");
     expect(text(".engine-state")).toContain("no such command");
-  });
-
-  it("says that what it shows is sample data, for as long as a stand-in answers", async () => {
-    await show();
-    expect(text(".statusbar .stand-in")).toBe("Sample data: the engine is not connected yet");
   });
 
   it("says why it could not start, and starts when asked again", async () => {
@@ -142,9 +148,9 @@ describe("the theme, in Settings", () => {
     mockWindows("main");
     const themes: unknown[] = [];
     mockIPC((cmd, payload) => {
-      if (cmd === "app_info") return { name: "Test", version: "1.2.3", engine_version: "4.5.6" };
+      if (cmd === "app_info") return { name: "Test", version: "1.2.3", engine_version: "4.5.6", notes: [] };
       if (cmd === "plugin:window|set_theme") return void themes.push((payload as { value: unknown }).value);
-      throw new Error(`unexpected command ${cmd}`);
+      return standIn.answer(cmd, payload);
     });
     await show("#/settings");
     await click(buttons()[1]);

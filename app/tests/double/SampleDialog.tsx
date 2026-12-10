@@ -1,14 +1,14 @@
 /*
- * Stand-in engine: its file dialog.
+ * The test double's file dialog.
  *
  * The real engine opens the system's own dialog to pick a picture, a list of
- * names or a folder. The stand-in has no files to pick, so this offers its
- * pretend ones, with a word on what each is there to show. It goes when the
- * stand-in does.
+ * names or a folder. The double has no files to pick, so this offers its
+ * pretend ones, and the tests pick from it as a person would pick from the
+ * system's. tests/helpers/app.tsx shows it beside the app.
  */
 
 import { useEffect, useRef, useState } from "react";
-import { Banner, Button, Modal } from "../components/controls";
+import { Banner, Button, Modal } from "../../src/components/controls";
 import { SAMPLE_FILES, SAMPLE_FOLDERS, fileName } from "./files";
 import { attachDialog, type DialogRequest } from "./index";
 

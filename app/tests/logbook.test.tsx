@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import * as engine from "../src/lib/engine";
 import type { LogbookEntry } from "../src/lib/engine";
-import { standIn } from "../src/mock";
+import { standIn } from "./double";
 import { all, button, click, close, field, fill, page, says, show, text, under } from "./helpers/app";
 import { adjusting, dialog } from "./helpers/job";
 
@@ -31,7 +31,7 @@ async function entryOnWood(edit: Partial<LogbookEntry> = {}): Promise<LogbookEnt
     dot_gain: null,
     notes: "",
     photo: null,
-    updated: null,
+    recorded_on: null,
     ...edit,
   });
 }

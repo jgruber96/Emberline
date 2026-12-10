@@ -1,14 +1,14 @@
 /*
- * Stand-in engine: lettering.
+ * The test double: lettering.
  *
- * ember-text will set real fonts. Until then the stand-in draws every letter
+ * The engine sets real fonts; the double draws every letter
  * as a few pen strokes on a small grid, which is enough to show a name being
  * laid out straight, on an arc and round a circle, and nothing more: these
  * are not the fonts the app will ship. The letter shapes were drawn for this
  * file.
  */
 
-import type { Font, TextAdjust } from "../lib/engine-types";
+import type { Font, TextAdjust } from "../../src/lib/engine-types";
 import { StrokeSet, type Stroke } from "./scenes";
 
 /** A stand-in font: the same letters, drawn with a different pen. */
