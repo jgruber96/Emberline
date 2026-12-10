@@ -576,8 +576,7 @@ fn warp_writes_nothing_it_should_not() {
     let output = run(&["geom", "warp", &square, "-o", &out, "--setup", &setup]);
     assert_eq!(output.status.code(), Some(2));
     assert!(
-        stderr(&output)
-            .contains("is for a design of 60 x 40 mm, and the artwork's page is 100 x 100 mm"),
+        stderr(&output).contains("is for a design of 60 x 40 mm, not of 100 x 100 mm"),
         "{}",
         stderr(&output)
     );

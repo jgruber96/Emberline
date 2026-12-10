@@ -261,7 +261,8 @@ struct SetupArgs {
     /// --save-setup`, instead of from the options above
     #[arg(long, value_name = "FILE", conflicts_with_all = ["diameter_mm", "circumference_mm",
           "top_diameter_mm", "mode", "offset_from_top_mm", "top", "turn", "levelled",
-          "reference_diameter_mm", "roller_diameter_mm", "handle_width_mm"])]
+          "reference_diameter_mm", "roller_diameter_mm", "handle_width_mm",
+          "max_wrap_percent", "depth_of_focus_mm"])]
     setup: Option<PathBuf>,
 }
 
@@ -281,7 +282,7 @@ impl SetupArgs {
                         "arguments",
                         "setup",
                         format!(
-                            "{} is for a design of {}, and the artwork's page is {size}",
+                            "{} is for a design of {}, not of {size}",
                             path.display(),
                             setup.design_size_mm
                         ),
