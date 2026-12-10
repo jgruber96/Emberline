@@ -383,6 +383,7 @@ GPL-only.
 | `png` | `ember-import`, `ember-export`, fixture generator | reading and writing PNG | plumbing, section 6 |
 | `zune-jpeg`, which brings `zune-core` | `ember-import` | decoding JPEG. Pure Rust; MIT, Apache-2.0 or Zlib. Built without its processor-specific code (decision 18) | plumbing, section 6; chosen in Phase 0.5 |
 | `libm` | `ember-import` so far; any engine crate that needs it | maths that is the same on every platform (decision 10). Pure Rust; MIT | approved by the owner on 2026-12-08, and in the brief's list since |
+| `ttf-parser` | `ember-text` | reading the tables of a TrueType or OpenType font file: outlines, metrics, character map, kerning, the weight axis of a variable font. Pure Rust, no dependencies of its own, no unsafe code; MIT or Apache-2.0. Outline conversion, kerning lookup and layout are written in `ember-text` | font file parsing, plumbing in section 6; approved by the owner on 2026-12-09 |
 | `tauri`, `tauri-build` | app shell | the app framework | named by the brief |
 | `serde`, `serde_json` | everything | JSON files (brief 4.6) and Tauri commands, which require them | approved by the owner on 2026-12-08, and in the brief's list since |
 | `react`, `react-dom`, `typescript`, `vite`, `@vitejs/plugin-react`, `@tauri-apps/api`, `@tauri-apps/cli` | app | the stack the brief names, as in Marklet | named by the brief |

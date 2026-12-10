@@ -13,9 +13,11 @@ use ember_core::job::Operation;
 use ember_core::units::Mm;
 use ember_core::vector::VectorArt;
 use ember_export::svg;
-use ember_text::arc::{Arc, Circle, Curve, Side};
+use ember_text::arc::{Arc, Circle, Curve, On, Side};
+use ember_text::batch::{Batch, Fit, Grid, NameLayout};
 use ember_text::bundled;
 use ember_text::lettering::{Lettering, Page, Sizing, TextSize};
+use ember_text::monogram::{Frame, Monogram};
 use ember_text::straight::Straight;
 
 /// Every element of an SVG's text, by name: a scan that knows nothing of
@@ -182,6 +184,92 @@ fn text_round_a_circle_in_every_bundled_font_is_a_valid_path_only_svg() {
         );
         assert!(width < 80.0 + 15.0, "{what}: {width} mm wide");
         hold_to_the_contract(&art, &what);
+    }
+}
+
+#[test]
+fn batch_names_in_every_bundled_font_are_valid_path_only_svg() {
+    let names: Vec<String> = NAMES.iter().map(|name| (*name).to_owned()).collect();
+    let arc = NameLayout::Arc {
+        radius: Mm::new(40.0),
+        side: Side::Top,
+        on: On::Baseline,
+        curve: Curve::Auto,
+        max_span_deg: 150.0,
+    };
+    for bundled in &bundled::ALL {
+        let font = bundled.font().unwrap();
+        for (layout, fit) in [
+            (NameLayout::Straight, Fit::Each),
+            (NameLayout::Straight, Fit::Uniform),
+            (arc, Fit::Each),
+        ] {
+            let what = format!("{} batch {layout:?} {fit:?}", bundled.id);
+            let batch = Batch {
+                layout,
+                fit,
+                size: Some(TextSize::CapHeight(Mm::new(6.0))),
+                ..Batch::new(names.clone(), Mm::new(60.0))
+            };
+            let fitted = batch
+                .set(&font)
+                .unwrap_or_else(|error| panic!("{what}: {error}"));
+
+            // A file per name, every one the same size.
+            let pages = fitted
+                .pages(&Page::default())
+                .unwrap_or_else(|error| panic!("{what}: {error}"));
+            assert_eq!(pages.len(), NAMES.len(), "{what}");
+            for (art, name) in pages.iter().zip(NAMES) {
+                let what = format!("{what}, {name:?}");
+                art.validate()
+                    .unwrap_or_else(|error| panic!("{what}: {error}"));
+                assert_eq!(art.size_mm, pages[0].size_mm, "{what}");
+                hold_to_the_contract(art, &what);
+            }
+            // Straight names are no wider than the width they were given.
+            if layout == NameLayout::Straight {
+                assert!((pages[0].size_mm.width.get() - 60.0).abs() < 1e-9, "{what}");
+            }
+
+            // And one sheet of them all.
+            let grid = Grid {
+                columns: 2,
+                ..Grid::default()
+            };
+            let sheet = fitted
+                .sheet(&grid, &Page::default())
+                .unwrap_or_else(|error| panic!("{what}: {error}"));
+            let paths: usize = pages.iter().map(|art| art.layers[0].paths.len()).sum();
+            assert_eq!(sheet.layers[0].paths.len(), paths, "{what}");
+            hold_to_the_contract(&sheet, &format!("{what}, sheet"));
+        }
+    }
+}
+
+#[test]
+fn monograms_in_every_bundled_font_are_valid_path_only_svg() {
+    for bundled in &bundled::ALL {
+        let font = bundled.font().unwrap();
+        for (monogram, what) in [
+            (
+                Monogram::traditional("JRG", Sizing::of(TextSize::CapHeight(Mm::new(20.0)))),
+                "traditional",
+            ),
+            (
+                Monogram {
+                    frame: Some(Frame::default()),
+                    ..Monogram::block("AT", Sizing::width(Mm::new(50.0)))
+                },
+                "block in a ring",
+            ),
+        ] {
+            let what = format!("{} monogram, {what}", bundled.id);
+            let lettering = monogram
+                .set(&font)
+                .unwrap_or_else(|error| panic!("{what}: {error}"));
+            hold_to_the_contract(&art_of(&lettering, &what), &what);
+        }
     }
 }
 

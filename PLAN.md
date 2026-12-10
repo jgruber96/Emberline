@@ -262,9 +262,9 @@ else is.
 | `trace` subcommand exits 3 | `crates/emberline-cli/src/commands/trace.rs`, `tests/trace.rs` | workstream 1 |
 | `photo` subcommand exits 3 | `.../commands/photo.rs`, `tests/photo.rs` | workstream 2 |
 | `geom` subcommand exits 3 | `.../commands/geom.rs`, `tests/geom.rs` | workstream 3 |
-| `text` subcommand exits 3 | `.../commands/text.rs`, `tests/text.rs` | workstream 4 |
 | `sim` subcommand exits 3 | `.../commands/sim.rs`, `tests/sim.rs` | workstream 5 |
-| Five empty engine crates | `crates/ember-{trace,photo,geom,text,sim}` | Phase 1 |
+| Four empty engine crates | `crates/ember-{trace,photo,geom,sim}` | Phase 1 |
+| Overlapping outlines are not welded | `ember-text` (workstream 4, "Not done") | the owner's trial in Studio says whether it is needed |
 | No job sheet, and no export of a whole job in one step | `ember-export`; `emberline-cli export` checks files and writes calibration files only | Phase 2 |
 | The app is an empty shell | `app/src/App.tsx` | workstream 6 |
 | The theme control sits in the title bar | `app/src/components/TitleBar.tsx` | workstream 6 moves it to Settings |
@@ -377,7 +377,102 @@ in tests. Font file parsing is plumbing and may use a third-party crate;
 ask first, as for any dependency. Choose and bundle SIL OFL fonts and record
 each licence.
 
-- Not started.
+**Status: done.** Straight, arced and batch names export as valid path-only
+SVG, in every bundled font, through the engine and through the command line.
+
+#### Done
+
+- [x] **Bundled fonts**: seven families under the SIL Open Font License 1.1,
+      approved by the owner on 2026-12-09, each with its licence text and
+      pinned by SHA-256 (`crates/ember-text/fonts/README.md`).
+- [x] **Fonts**: any TrueType or OpenType file (a collection too) or a
+      bundled font; names, metrics, the weight of a variable font; glyph
+      outlines as closed cubic contours in Emberline's convention. Font
+      file parsing is `ttf-parser` (approved 2026-12-09; decision 15).
+- [x] **Kerning** from the positioning table or the old `kern` table.
+- [x] **Setting a line**: a missing character is an error that names it;
+      plain fallbacks for curly quotes, no-break spaces and dashes, reported;
+      scripts that need shaping refused by name.
+- [x] **Straight text**: several lines, aligned; letter and word spacing;
+      size by capital height, font size (mm or points), or width and height
+      limits.
+- [x] **Arced and circular text**: over the top or under the bottom of a
+      circle, upright letters or the whole line bent; a joined-up script is
+      bent so that its joins hold; top and bottom texts in one ring.
+- [x] **Monograms**: traditional (first, LAST, middle) or as typed, with an
+      optional ring; initials from a whole name.
+- [x] **Batch names**: from a list, all or nothing; each fitted to one width
+      (as large as fits, or one size for all), straight or on an arc; a file
+      per name, all one size with the baseline in one place, and/or one
+      sheet in a grid; safe file names in the list's order.
+- [x] **`emberline-cli text`**: `line`, `arc`, `circle`, `monogram`,
+      `batch`, `fonts`. Everything is made, and every output checked against
+      every input, before the first file is written. `--font-file` reads a
+      font file in the subcommand itself, since the shared file layer has no
+      reader for one (approved by the owner on 2026-12-09).
+
+#### How to test it
+
+```
+cargo test -p ember-text
+cargo test -p emberline-cli --test text
+
+cargo run -p emberline-cli -- text fonts
+cargo run -p emberline-cli -- text line "The Smiths" "Est. 2015" --font baskerville --cap-height-mm 8 -o out/smiths.svg
+cargo run -p emberline-cli -- text arc "Happy Birthday" --font pacifico --radius-mm 40 --cap-height-mm 7 -o out/arc.svg
+cargo run -p emberline-cli -- text circle --top "Forever & Always" --bottom "Est. 2015" --diameter-mm 80 --cap-height-mm 5 --font cinzel -o out/circle.svg
+cargo run -p emberline-cli -- text monogram "Jeffrey Robert Gruber" --from-name --font cinzel --ring --width-mm 50 -o out/monogram.svg
+cargo run -p emberline-cli -- text batch Ada "Grace Hopper" "Zoë O'Brien" --width-mm 60 --output-dir out/names --sheet out/names-sheet.svg --columns 2
+cargo run -p emberline-cli -- export check out/names-sheet.svg
+```
+
+#### Testing checklist
+
+| Feature | Proved by |
+|---|---|
+| Straight, arced, circular, batch and monogram lettering in all seven fonts is valid path-only SVG of the stated size | `ember-text` `tests/contract.rs` |
+| The same, through the real program and `export check` | `emberline-cli` `tests/text.rs`, `straight_text_is_written_as_a_valid_path_only_svg` to `names_can_be_set_on_an_arc` |
+| The same text gives the same file every time | `tests/contract.rs`, `the_same_text_gives_the_same_file_every_time`; `straight::tests::setting_the_same_text_twice_gives_the_same_lettering` |
+| Each bundled font is the file recorded, under the OFL, and has the letters names are made of | `bundled::tests` |
+| Outlines are closed, y down, holes the other way round, quadratics raised exactly | `font::tests` |
+| A damaged font file never brings the program down; one that is not a font is refused plainly | `font::tests::a_damaged_font_never_brings_the_program_down`, `what_is_not_a_font_is_refused_in_plain_words`; `tests/text.rs`, `a_font_file_that_is_not_a_font_or_not_there_is_a_failure_that_names_it` |
+| Kerning is read by pairs and by classes, from either table, in the specification's order | `shape::tests`, `kern::tests`, `bundled::tests::the_fonts_own_kerning_is_read` |
+| A missing character is an error that names it; plain fallbacks are reported; unshaped scripts are refused by name | `shape::tests`; `tests/text.rs`, `a_character_the_font_lacks_is_refused_and_nothing_is_written`, `a_replaced_character_and_an_oversize_page_are_noted` |
+| Sizes, spacing, alignment and line height land where sums done by hand say | `straight::tests`, `lettering::tests` (a font built in code, `src/testfont.rs`) |
+| Arcs: letters stand and lean where they should, either side, any line on the circle; joined scripts stay joined when bent | `arc::tests` |
+| A circle's two texts share a size and leave a gap; a circle too small is refused | `arc::tests::two_texts_have_one_size_and_must_leave_a_gap`, `a_circle_too_small_for_the_letters_is_refused` |
+| Monograms: traditional order and emphasis, levels, spacing, a ring clear of the letters | `monogram::tests` |
+| Batches: each fit, height limits, one page size and one baseline, alignment, sheets, all or nothing with every failure named | `batch::tests` |
+| Batch file names keep the list's order and are safe on every system | `batch::tests::file_names_keep_the_order_and_are_safe_everywhere` |
+| Nothing read is written over; a sheet may not take a name's file; a failure writes nothing | `tests/text.rs`, `nothing_that_is_read_is_written_over`, `a_sheet_may_not_take_the_name_of_a_names_file`, `a_character_the_font_lacks_is_refused_and_nothing_is_written` |
+| A font file sets exactly as the bundled font it is | `tests/text.rs`, `a_font_file_sets_the_same_as_the_bundled_font_it_is` |
+| `text fonts` lists, describes and prints licences; every action has help | `tests/text.rs`, `the_fonts_are_listed_described_and_their_licences_printed`, `text_has_help_for_itself_and_for_each_action` |
+
+#### Not done, and why
+
+- **Overlapping outlines are not welded into one.** Filled with the non-zero
+  rule, as Emberline's SVG says, overlaps are simply ink. But variable fonts
+  (Montserrat, Libre Baskerville, Cinzel are three) may keep overlapping
+  contours inside a letter, and letters drawn together, a joined script or
+  a tight monogram, overlap one another. Whether Studio fills those the same way is
+  not known: `docs/xtool-facts.md` records only that XCS filled engraved
+  SVGs entirely. If the owner's trial shows Studio leaving a hole where two
+  shapes overlap, a union of outlines is the next piece of work here.
+- **No shaping**: no ligatures, no right-to-left text, no scripts whose
+  letters join or stack. They are refused by name, never set wrongly.
+- **No reading of installed fonts by name**: an installed font is given as a
+  file (`--font-file`). Finding one by its family name would need platform
+  code, which an engine crate may not have; the app can offer a file picker
+  pointed at the system's font folder.
+
+#### For the owner
+
+1. **Overlaps in Studio.** With `emberline-cli text monogram ABC
+   --letter-spacing -0.3 --cap-height-mm 20 -o tight.svg`, whose letters
+   overlap, see whether Studio fills
+   letters that overlap, or cuts a hole where they cross. That decides
+   whether welding is needed (above).
+2. `docs/decisions.md`, decision 15, gains a row for `ttf-parser`.
 
 ### Workstream 5 — preview and calibration (`ws-sim`, `ember-sim`)
 
