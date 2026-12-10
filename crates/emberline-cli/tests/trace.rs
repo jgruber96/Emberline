@@ -320,3 +320,118 @@ fn trace_has_help_that_names_both_modes() {
     assert_eq!(output.status.code(), Some(2));
     assert!(stderr(&output).contains("<FILE>"), "{}", stderr(&output));
 }
+
+#[test]
+fn a_drawing_in_shadow_is_flattened_before_it_is_traced() {
+    let scratch = TempDir::new("trace-flatten");
+    let (svg, prepared) = (scratch.file("drawing.svg"), scratch.file("flat.png"));
+    let traced = |extra: &[&str]| {
+        let shadow = fixture("paper/drawing-shadow");
+        let mut args = vec![
+            "trace",
+            shadow.as_str(),
+            "--mode",
+            "centreline",
+            "--width-mm",
+            "48",
+            "-o",
+            svg.as_str(),
+            "--json",
+        ];
+        args.extend_from_slice(extra);
+        let output = run(&args);
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        json(&stdout(&output))
+    };
+    // As it is, the automatic threshold traces the shadow.
+    let shadow = traced(&[]);
+    assert_eq!(shadow["flattened"], serde_json::Value::Null);
+    assert!(shadow["segments"].as_u64().unwrap() > 1000, "{shadow}");
+
+    // Flattened, it traces the drawing: the strokes of the drawing in even
+    // light, the sun and the letter O closed.
+    let flat = traced(&["--flatten", "--prepared", &prepared]);
+    assert_eq!(flat["loops"], 2);
+    assert!(flat["segments"].as_u64().unwrap() < 70, "{flat}");
+    let pen = flat["stroke_width_mm"].as_f64().unwrap();
+    assert!((pen - 0.5).abs() < 0.1, "{pen}");
+    // The far corner of the page had a quarter of the light of the near one
+    // or less.
+    let report = &flat["flattened"];
+    assert_eq!(report["tile_px"], 45);
+    let (brightest, darkest) = (
+        report["brightest"].as_f64().unwrap(),
+        report["darkest"].as_f64().unwrap(),
+    );
+    assert!(darkest / brightest < 0.35, "{report}");
+    assert_eq!(flat["wrote"][1]["kind"], "picture");
+    assert_eq!(flat["wrote"][1]["path"], prepared.as_str());
+
+    // The prepared picture is the page in even light: its corners, bare
+    // paper in the photograph at anything from 120 to 235, are white.
+    let picture = png_io::decode(&std::fs::read(&prepared).unwrap()).unwrap();
+    let Pixels::Gray(page) = picture else {
+        panic!("the prepared picture is grey");
+    };
+    assert_eq!((page.width(), page.height()), (480, 360));
+    for (x, y) in [(4u32, 4u32), (475, 4), (4, 355), (475, 355)] {
+        assert!(page[(x, y)] > 235, "({x}, {y}) is {}", page[(x, y)]);
+    }
+
+    // In words, for a person.
+    let output = run(&[
+        "trace",
+        &fixture("paper/pencil-faint"),
+        "--mode",
+        "centreline",
+        "--width-mm",
+        "48",
+        "--flatten",
+        "-o",
+        &svg,
+    ]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = stdout(&output);
+    assert!(text.contains("  Light      evened out; "), "{text}");
+    assert!(text.contains("its grain was blurred by 1.1 px"), "{text}");
+}
+
+#[test]
+fn the_prepared_picture_needs_something_done_and_a_file_of_its_own() {
+    let scratch = TempDir::new("trace-prepared");
+    let svg = scratch.file("out.svg");
+    let star = fixture("shapes/star");
+    let refused = |extra: &[&str], expected: &str| {
+        let mut args = vec![
+            "trace",
+            star.as_str(),
+            "--width-mm",
+            "20",
+            "-o",
+            svg.as_str(),
+        ];
+        args.extend_from_slice(extra);
+        let output = run(&args);
+        assert_eq!(output.status.code(), Some(2), "{extra:?}");
+        assert!(
+            stderr(&output).contains(expected),
+            "{extra:?}: {}",
+            stderr(&output)
+        );
+    };
+    let other = scratch.file("other.png");
+    refused(&["--prepared", &other], "give --flatten as well");
+    refused(
+        &["--flatten", "--prepared", &svg],
+        "the prepared picture and the SVG cannot be one file",
+    );
+    refused(
+        &["--flatten", "--preview", &other, "--prepared", &other],
+        "the prepared picture and the preview cannot be one file",
+    );
+    refused(
+        &["--flatten", "--prepared", &star],
+        "is the input; writing the result there would replace it",
+    );
+    assert!(scratch.names().is_empty(), "{:?}", scratch.names());
+}

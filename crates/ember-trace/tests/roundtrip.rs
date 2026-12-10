@@ -18,11 +18,12 @@
 use ember_core::raster::{GrayImage, Picture};
 use ember_core::vector::{Point, Segment, VectorArt};
 use ember_fixtures::Pixels;
-use ember_fixtures::catalog::{self, PIXELS_PER_MM};
+use ember_fixtures::catalog::{self, Fixture, PIXELS_PER_MM};
 use ember_fixtures::jpeg;
 use ember_fixtures::render::{RasterizeOptions, rasterize};
 use ember_trace::centreline::{Centreline, CentrelineOptions, trace_centreline};
 use ember_trace::fit::joint_turns;
+use ember_trace::flatten::{FlattenOptions, flatten};
 use ember_trace::outline::{HARD_TOLERANCE_PX, Outline, OutlineOptions, trace_outline};
 use ember_trace::source::{Ink, Source};
 
@@ -324,10 +325,20 @@ struct Penned {
 }
 
 fn penned(id: &'static str) -> Penned {
+    penned_after(id, |source, _| source)
+}
+
+/// A pen drawing traced to centrelines with the automatic threshold, after
+/// `prepare` has had the photograph: flattened it, straightened it, or left
+/// it alone.
+fn penned_after(id: &'static str, prepare: impl FnOnce(Source, &Fixture) -> Source) -> Penned {
     let fixture = catalog::build(id).unwrap();
     let truth = fixture.truth.art.clone().unwrap();
     let pen_mm = fixture.truth.pen_width_mm.unwrap();
-    let source = Source::new(&picture_of(&fixture.pixels), Ink::Dark);
+    let source = prepare(
+        Source::new(&picture_of(&fixture.pixels), Ink::Dark),
+        &fixture,
+    );
     let traced = trace_centreline(&source, &CentrelineOptions::new(truth.size_mm)).unwrap();
     // What comes out is always artwork the exporter will take.
     ember_export::svg::write(&traced.art).unwrap();
@@ -361,6 +372,16 @@ impl Penned {
     /// Holds the trace to an overlap, to the node budget, and to having
     /// measured the pen.
     fn check(&self, least_overlap: f64) {
+        // The pen's width is measured from the picture, to a pixel or a
+        // fifth of the width, whichever is more.
+        let width_within = (0.2 * self.pen_mm).max(1.0 / PIXELS_PER_MM);
+        self.check_within(least_overlap, 2.0, width_within);
+    }
+
+    /// The same, for a fixture with a bar of its own: the node budget as a
+    /// multiple of the drawing's lines and curves, and how far the
+    /// measured width of the pen may be from the true one.
+    fn check_within(&self, least_overlap: f64, budget: f64, width_within_mm: f64) {
         let id = self.id;
         let found = self.overlap();
         assert!(
@@ -370,7 +391,7 @@ impl Penned {
         // Strokes are cut where they meet, so there are more of them than
         // were drawn; the budget is on lines and curves, as for outlines.
         let report = &self.traced.report;
-        let budget = 2 * self.truth.segment_count();
+        let budget = (budget * self.truth.segment_count() as f64) as usize;
         assert!(
             report.segments <= budget,
             "{id}: {} lines and curves, where the drawing has {} and the budget is {budget}",
@@ -380,12 +401,9 @@ impl Penned {
         let layer = &self.traced.art.layers[0];
         assert_eq!(layer.operation, ember_core::job::Operation::Score, "{id}");
         assert_eq!(layer.paths.len(), report.strokes, "{id}");
-        // The pen's width is measured from the picture, to a pixel or a
-        // fifth of the width, whichever is more.
         let width = report.stroke_width_mm.unwrap();
-        let allowed = (0.2 * self.pen_mm).max(1.0 / PIXELS_PER_MM);
         assert!(
-            (width - self.pen_mm).abs() <= allowed,
+            (width - self.pen_mm).abs() <= width_within_mm,
             "{id}: the pen measures {width:.3} mm and was {} mm",
             self.pen_mm
         );
@@ -465,4 +483,67 @@ fn centreline_tracing_is_the_same_every_time() {
         penned("paper/drawing-even").traced,
         penned("paper/drawing-even").traced
     );
+}
+
+// ---- Photographs of a drawing
+
+/// The photograph in even light, with tiles chosen for its size.
+fn flattened(source: Source) -> Source {
+    let options = FlattenOptions::for_picture(source.width(), source.height());
+    flatten(&source, &options).unwrap().source
+}
+
+#[test]
+fn a_drawing_in_shadow_traces_once_it_is_flattened() {
+    // The pen drawing again, with a lamp to one side: the paper at the far
+    // corner reflects half the light it does at the near one, and the lens
+    // darkens the corners further.
+    //
+    // As it is, the automatic threshold takes the dark side of the page for
+    // ink, and what is traced is the shadow.
+    let shadowed = penned("paper/drawing-shadow");
+    assert!(shadowed.overlap() < 0.5, "{}", shadowed.overlap());
+    assert!(shadowed.traced.report.segments > 1000);
+
+    // Flattened, it is held to what the drawing in even light is held to,
+    // with the same automatic threshold and nothing set by hand.
+    let drawing = penned_after("paper/drawing-shadow", |source, _| flattened(source));
+    drawing.check(0.975);
+    assert_eq!(drawing.traced.report.loops, 2);
+    assert_eq!(
+        drawing.traced.report.strokes,
+        penned("paper/drawing-even").traced.report.strokes
+    );
+}
+
+#[test]
+fn a_faint_pencil_drawing_traces_once_it_is_flattened() {
+    // A 0.35 mm pencil, a third as dark as the pen, out of focus and grainy:
+    // the line stands out from the paper by ten times the grain. As it is,
+    // the automatic threshold finds grain.
+    let grainy = penned("paper/pencil-faint");
+    assert!(grainy.overlap() < 0.5, "{}", grainy.overlap());
+
+    // Flattened, the same strokes come back as from the pen drawing. What
+    // the grain costs is stated here and in the crate's README: the blur
+    // that quietens it widens a line this fine, so the pencil measures up
+    // to 0.2 mm wider than it was, and what is left of the grain takes a
+    // few more curves to follow, so the budget is two and a half times the
+    // drawing's own instead of twice.
+    let drawing = penned_after("paper/pencil-faint", |source, _| flattened(source));
+    drawing.check_within(0.94, 2.5, 0.2);
+    assert_eq!(drawing.traced.report.loops, 2);
+    assert_eq!(
+        drawing.traced.report.strokes,
+        penned("paper/drawing-even").traced.report.strokes
+    );
+}
+
+#[test]
+fn flattening_leaves_a_drawing_in_even_light_as_it_was() {
+    let plain = penned("paper/drawing-even");
+    let flat = penned_after("paper/drawing-even", |source, _| flattened(source));
+    flat.check(0.98);
+    assert_eq!(flat.traced.report.strokes, plain.traced.report.strokes);
+    assert_eq!(flat.traced.report.segments, plain.traced.report.segments);
 }

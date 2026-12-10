@@ -264,8 +264,8 @@ else is.
 | `text` subcommand exits 3 | `.../commands/text.rs`, `tests/text.rs` | workstream 4 |
 | `sim` subcommand exits 3 | `.../commands/sim.rs`, `tests/sim.rs` | workstream 5 |
 | Four empty engine crates | `crates/ember-{photo,geom,text,sim}` | Phase 1 |
-| Tracing has no flattening of uneven light, no perspective correction, no multi-tone trace and no minimum-feature check | `crates/ember-trace` (its README, "Scope"); `emberline-cli trace` has no option for any of them | not assigned: the owner stopped workstream 1 at its "done when" |
-| Tracing has no performance budget, and nothing has been done for its speed | `crates/ember-trace`; a 512-pixel logo takes a quarter of a second | not assigned |
+| Tracing has no perspective correction, no multi-tone trace and no minimum-feature check | `crates/ember-trace` (its README, "Scope"); `emberline-cli trace` has no option for any of them | workstream 1's second pass, `ws-trace-2`, in progress |
+| Tracing has no performance budget, and nothing has been done for its speed | `crates/ember-trace`; a 512-pixel logo takes a quarter of a second | workstream 1's second pass, `ws-trace-2`, in progress |
 | `commands/mod.rs` still says five subcommands are stubs, and names `trace` in its example | `crates/emberline-cli/src/commands/mod.rs`, a shared file workstream 1 did not edit | whoever next edits the shared command-line files |
 | No job sheet, and no export of a whole job in one step | `ember-export`; `emberline-cli export` checks files and writes calibration files only | Phase 2 |
 | The app is an empty shell | `app/src/App.tsx` | workstream 6 |
@@ -355,17 +355,30 @@ quality; `LaserModule::effective_spot` for the minimum feature; and
       page had its handles pulled onto the page, which bent it
       (`outline::onto_page` is now shared by both tracers).
 
+#### Second pass (`ws-trace-2`): the rest of brief section 4.1
+
+The first pass stopped at its "done when", on the owner's instruction; this
+one builds what it left, in the owner's order.
+
+- [x] Flattening of uneven lighting, and background removal
+      (`flatten::flatten`): the background's tone is read off each tile of
+      the picture and divided out in linear light, so the paper comes out
+      white; the grain is measured and blurred down to what the contrast can
+      bear. `paper/drawing-shadow` and `paper/pencil-faint` now trace with
+      the automatic threshold and nothing set by hand. `emberline-cli trace
+      --flatten`, and `--prepared FILE` for the picture as it was traced.
+- [ ] Perspective correction: a four-corner pick, with automatic page
+      detection as the first guess.
+- [ ] The minimum-feature check and its thicken step.
+- [ ] Multi-tone trace: 2 to 4 grey levels as separate layers.
+- [ ] A performance budget for a drawing at camera resolution.
+
 #### Not built
 
-The workstream stopped at its "done when", on the owner's instruction. These
-are in the crate's scope (brief section 4.1) and are not built; each is also
-in "Stubs and placeholders" above. None has a stub in the code: there is
-nothing to call.
+These are in the crate's scope (brief section 4.1) and are not built yet;
+each is also in "Stubs and placeholders" above. None has a stub in the code:
+there is nothing to call.
 
-- Flattening of uneven lighting and background removal for photographed
-  paper. `paper/drawing-shadow` and `paper/pencil-faint` do not trace with
-  the automatic threshold; the adaptive threshold (`--threshold adaptive`)
-  is what there is for them, and it is not held to a round trip.
 - Perspective correction, with page detection. `paper/drawing-perspective`
   is not traced by any test.
 - Multi-tone trace, 2 to 4 grey levels as layers.
@@ -378,7 +391,10 @@ Measured by the round-trip suite and stated in `crates/ember-trace/README.md`:
 a hard-edged bitmap is traced to two thirds of a pixel; a centreline rounds
 or loses the points of acute letters, terminals shorter than the pen is
 wide, and corners on the diagonal; `--ink auto` is a guess from the
-picture's edge.
+picture's edge. Flattening blurs a grainy photograph, which widens a line
+only a few pixels across (a faint 0.35 mm pencil line measures up to 0.2 mm
+wider, and takes up to two and a half times its true lines and curves); a
+solid area that fills most of a tile comes out hollow.
 
 #### How to test it
 
@@ -392,6 +408,13 @@ cargo run -p emberline-cli -- trace testdata/fixtures/shapes/badge.png \
 cargo run -p emberline-cli -- trace testdata/fixtures/paper/drawing-even.png \
     --mode centreline --width-mm 48 -o out/drawing.svg
 cargo run -p emberline-cli -- export check out/badge.svg
+
+# A photograph of a drawing: in shadow, and in faint pencil.
+cargo run -p emberline-cli -- trace testdata/fixtures/paper/drawing-shadow.png \
+    --mode centreline --width-mm 48 --flatten --prepared out/shadow-flat.png \
+    -o out/shadow.svg
+cargo run -p emberline-cli -- trace testdata/fixtures/paper/pencil-faint.png \
+    --mode centreline --width-mm 48 --flatten -o out/pencil.svg
 ```
 
 `out/` is ignored by git. Open the SVGs in a browser, or import them into
@@ -413,6 +436,12 @@ xTool Studio: the badge should measure 51.2 mm across.
 | Outlines are closed, holes run the other way, the edge falls where the values say, diagonal neighbours are joined one way everywhere | `contour::tests`, `field::tests` |
 | A square is four lines and four exact corners, a circle a few smooth curves, a rounded rectangle four of each | `fit::tests` |
 | A stroke comes back down its middle, crossing strokes end at one point, a ring is one loop, a thick stroke grows no whiskers | `centreline::tests` |
+| A pen drawing in shadow traces with the automatic threshold once flattened, at the bar of the drawing in even light less half a point (97.5%); as it is, the shadow is traced | `tests/roundtrip.rs`, `a_drawing_in_shadow_traces_once_it_is_flattened` |
+| A faint pencil drawing in grain does too: overlap 94%, the same strokes, at most two and a half times its lines and curves, the pencil measured within 0.2 mm | `tests/roundtrip.rs`, `a_faint_pencil_drawing_traces_once_it_is_flattened` |
+| Flattening changes nothing of a drawing in even light | `tests/roundtrip.rs`, `flattening_leaves_a_drawing_in_even_light_as_it_was` |
+| Paper comes out white and ink keeps its share of the light; light that changes steadily is followed to the picture's edge; a dark ground is evened and keeps its tone; a black background and values that are not numbers do no harm | `ember-trace` `flatten::tests` |
+| Grain is measured, a clean picture is not blurred, a grainy one is, and a blur asked for is the blur applied | `flatten::tests` |
+| `trace --flatten` traces the drawing in shadow and says how uneven the light was; `--prepared` writes the flattened page, needs something done to the picture, and is a file of its own | `emberline-cli` `tests/trace.rs`, `a_drawing_in_shadow_is_flattened_before_it_is_traced`, `the_prepared_picture_needs_something_done_and_a_file_of_its_own` |
 | `trace` writes an SVG that passes `export check`, for both modes, from a PNG and a JPEG, with the preview | `emberline-cli` `tests/trace.rs` |
 | `trace` refuses a missing or bad size, level, module or tolerance with status 2 and writes nothing; never replaces its input | `tests/trace.rs`, `the_size_to_engrave_at_is_needed_and_checked`, `what_is_not_a_picture_is_a_failure_and_the_input_is_never_replaced` |
 

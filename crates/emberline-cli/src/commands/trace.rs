@@ -5,9 +5,12 @@
 //! down the middle of pen lines (`--mode centreline`). The picture is read
 //! and the SVG written through [`crate::io`]; the tracing is `ember-trace`.
 //!
-//! **Not here yet**, because `ember-trace` does not have them: flattening of
-//! uneven lighting, perspective correction, multi-tone tracing and the
-//! minimum-feature check. `PLAN.md` lists them.
+//! A photograph of a page is made ready first: `--flatten` takes uneven
+//! light out of it, and `--prepared` writes the picture as it was traced.
+//!
+//! **Not here yet**, because `ember-trace` does not have them: perspective
+//! correction, multi-tone tracing and the minimum-feature check. `PLAN.md`
+//! lists them.
 
 use std::fmt::Write as _;
 use std::path::PathBuf;
@@ -20,6 +23,7 @@ use ember_core::id::ModuleId;
 use ember_core::raster::Picture;
 use ember_trace::centreline::{CentrelineOptions, trace_field_centreline};
 use ember_trace::field::Field;
+use ember_trace::flatten::{FlattenOptions, FlattenReport, flatten};
 use ember_trace::outline::{OutlineOptions, trace_field};
 use ember_trace::source::{Ink, Source, suggest_ink};
 use ember_trace::threshold::{Threshold, threshold};
@@ -85,6 +89,17 @@ pub struct Args {
     #[arg(long, value_name = "NAME")]
     layer: Option<String>,
 
+    /// Take the uneven light out of a photograph of a page before it is
+    /// divided into ink and paper, and quieten its grain: for a drawing
+    /// photographed under a lamp
+    #[arg(long)]
+    flatten: bool,
+
+    /// Also write the photograph as it was made ready for tracing, as a
+    /// PNG: what --flatten made of it
+    #[arg(long, value_name = "FILE")]
+    prepared: Option<PathBuf>,
+
     /// Also write the picture as it was divided into ink and paper, as a
     /// PNG: the threshold preview
     #[arg(long, value_name = "FILE")]
@@ -143,6 +158,8 @@ struct Report {
     size_mm: Size,
     /// Which side was taken as the artwork.
     ink: Ink,
+    /// What flattening found, when the picture was flattened.
+    flattened: Option<FlattenReport>,
     /// The lightness that divided ink from paper; `null` for an adaptive
     /// threshold.
     level: Option<f64>,
@@ -184,6 +201,21 @@ impl Report {
         let mut line = |label: &str, value: &str| {
             let _ = writeln!(text, "  {label:<LABEL$}{value}");
         };
+        if let Some(flattened) = &self.flattened {
+            let mut found = format!(
+                "evened out; the darkest of the background had {:.0}% of the light of the \
+                 brightest",
+                100.0 * flattened.evenness()
+            );
+            if flattened.smooth_px > 0.0 {
+                let _ = write!(
+                    found,
+                    ", and its grain was blurred by {:.1} px",
+                    flattened.smooth_px
+                );
+            }
+            line("Light", &found);
+        }
         line(
             "Ink",
             &match self.level {
@@ -302,15 +334,37 @@ fn preview_of(field: &Field) -> Picture {
 /// Runs `trace`.
 pub fn run(args: &Args, context: &Context) -> Result<()> {
     io::keep_apart(&args.file, &args.output)?;
-    if let Some(preview) = &args.preview {
-        io::keep_apart(&args.file, preview)?;
-        if preview == &args.output {
+    // Each picture written beside the SVG is a file of its own.
+    let beside = [
+        ("preview", "the preview", &args.preview),
+        ("prepared", "the prepared picture", &args.prepared),
+    ];
+    for (index, (name, what, path)) in beside.iter().enumerate() {
+        let Some(path) = path else { continue };
+        io::keep_apart(&args.file, path)?;
+        if path == &args.output {
             return Err(Error::invalid(
                 "arguments",
-                "preview",
-                "the preview and the SVG cannot be one file",
+                *name,
+                format!("{what} and the SVG cannot be one file"),
             ));
         }
+        for (_, other, earlier) in &beside[..index] {
+            if earlier.as_ref() == Some(path) {
+                return Err(Error::invalid(
+                    "arguments",
+                    *name,
+                    format!("{what} and {other} cannot be one file"),
+                ));
+            }
+        }
+    }
+    if args.prepared.is_some() && !args.flatten {
+        return Err(Error::invalid(
+            "arguments",
+            "prepared",
+            "nothing is done to the picture before it is traced: give --flatten as well",
+        ));
     }
     let image = io::read_picture(&args.file, context)?;
     let picture = &image.picture;
@@ -328,7 +382,15 @@ pub fn run(args: &Args, context: &Context) -> Result<()> {
         ThresholdChoice::Adaptive => Threshold::adaptive_for(size_px.width, size_px.height),
         ThresholdChoice::Level(level) => Threshold::Level { level },
     };
-    let source = Source::new(picture, ink);
+    let mut source = Source::new(picture, ink);
+    let mut flattened = None;
+    if args.flatten {
+        let options = FlattenOptions::for_picture(size_px.width, size_px.height);
+        let flat = flatten(&source, &options)?;
+        source = flat.source;
+        flattened = Some(flat.report);
+    }
+    let prepared = args.prepared.as_ref().map(|_| source.to_picture());
     let divided = threshold(&source, method)?;
     let preview = args.preview.as_ref().map(|_| preview_of(&divided.field));
 
@@ -338,6 +400,7 @@ pub fn run(args: &Args, context: &Context) -> Result<()> {
         size_px,
         size_mm,
         ink,
+        flattened,
         level: divided.level,
         specks_removed: 0,
         holes_filled: 0,
@@ -399,6 +462,9 @@ pub fn run(args: &Args, context: &Context) -> Result<()> {
     if let (Some(path), Some(preview)) = (&args.preview, &preview) {
         report.wrote.push(io::write_picture(path, preview)?);
     }
+    if let (Some(path), Some(prepared)) = (&args.prepared, &prepared) {
+        report.wrote.push(io::write_picture(path, prepared)?);
+    }
     if context.json {
         print_json(&report)
     } else {
@@ -419,6 +485,7 @@ mod tests {
             size_px: PixelSize::new(512, 512),
             size_mm: Size::new(40.0, 40.0),
             ink: Ink::Dark,
+            flattened: None,
             level: Some(0.5),
             specks_removed: 3,
             holes_filled: 1,
@@ -464,11 +531,20 @@ wrote logo.svg: 40 x 40 mm, 1 layer, 2 paths
             loops: Some(0),
             segments: 1,
             stroke_width_mm: Some(0.547),
+            flattened: Some(FlattenReport {
+                tile_px: 64,
+                brightest: 0.8,
+                darkest: 0.2,
+                noise: 0.03,
+                smooth_px: 1.08,
+            }),
             wrote: Vec::new(),
             ..report()
         };
         let expected = "\
 logo.png: centreline trace, 512 x 512 px to be engraved at 40.00 x 40.00 mm
+  Light      evened out; the darkest of the background had 25% of the light of the brightest, \
+and its grain was blurred by 1.1 px
   Ink        dark, divided from the rest pixel by pixel
   Traced     1 stroke, 0 of them closed, in 1 line or curve
   Pen        0.55 mm wide, as measured
