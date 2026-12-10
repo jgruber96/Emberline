@@ -264,7 +264,7 @@ else is.
 | `text` subcommand exits 3 | `.../commands/text.rs`, `tests/text.rs` | workstream 4 |
 | `sim` subcommand exits 3 | `.../commands/sim.rs`, `tests/sim.rs` | workstream 5 |
 | Four empty engine crates | `crates/ember-{photo,geom,text,sim}` | Phase 1 |
-| Tracing has no multi-tone trace and no minimum-feature check | `crates/ember-trace` (its README, "Scope"); `emberline-cli trace` has no option for either | workstream 1's second pass, `ws-trace-2`, in progress |
+| Tracing has no multi-tone trace | `crates/ember-trace` (its README, "Scope"); `emberline-cli trace` has no option for it | workstream 1's second pass, `ws-trace-2`, in progress |
 | Tracing has no performance budget, and nothing has been done for its speed | `crates/ember-trace`; a 512-pixel logo takes a quarter of a second | workstream 1's second pass, `ws-trace-2`, in progress |
 | `commands/mod.rs` still says five subcommands are stubs, and names `trace` in its example | `crates/emberline-cli/src/commands/mod.rs`, a shared file workstream 1 did not edit | whoever next edits the shared command-line files |
 | No job sheet, and no export of a whole job in one step | `ember-export`; `emberline-cli export` checks files and writes calibration files only | Phase 2 |
@@ -374,7 +374,12 @@ one builds what it left, in the owner's order.
       `emberline-cli trace --straighten auto` or `--straighten
       x,y,x,y,x,y,x,y`; with both `--width-mm` and `--height-mm` the page
       is redrawn in that shape.
-- [ ] The minimum-feature check and its thicken step.
+- [x] The minimum-feature check and its thicken step (`feature`):
+      `check_features` finds strokes and gaps narrower than the minimum
+      feature and says where; `thicken` widens strokes, gaps or both and
+      checks again. `emberline-cli trace` runs the check on every outline
+      trace that has `--min-feature-mm` or `--module`, with `--highlight
+      FILE` for the marked picture and `--thicken strokes|gaps|both`.
 - [ ] Multi-tone trace: 2 to 4 grey levels as separate layers.
 - [ ] A performance budget for a drawing at camera resolution.
 
@@ -385,7 +390,6 @@ each is also in "Stubs and placeholders" above. None has a stub in the code:
 there is nothing to call.
 
 - Multi-tone trace, 2 to 4 grey levels as layers.
-- The minimum-feature check and the step that thickens.
 - A performance budget, and anything done for speed.
 
 #### Known limits of what is built
@@ -399,7 +403,9 @@ only a few pixels across (a faint 0.35 mm pencil line measures up to 0.2 mm
 wider, and takes up to two and a half times its true lines and curves); a
 solid area that fills most of a tile comes out hollow. A straightened page
 has the shape its sides appear to have unless its true shape is given, and
-a page is found only where desk shows along all four sides.
+a page is found only where desk shows along all four sides. The
+minimum-feature check measures in whole pixels and forgives half of one; it
+reports the tips of sharp points; a thickened edge is a pixel's edge.
 
 #### How to test it
 
@@ -424,6 +430,12 @@ cargo run -p emberline-cli -- trace testdata/fixtures/paper/pencil-faint.png \
 cargo run -p emberline-cli -- trace testdata/fixtures/paper/drawing-perspective.png \
     --mode centreline --width-mm 48 --height-mm 36 --straighten auto --flatten \
     --prepared out/page.png -o out/perspective.svg
+
+# What a 0.3 mm laser cannot hold, marked, and then thickened.
+cargo run -p emberline-cli -- trace testdata/fixtures/shapes/thin-lines.png \
+    --width-mm 38.4 --min-feature-mm 0.3 --highlight out/thin-marked.png -o out/thin.svg
+cargo run -p emberline-cli -- trace testdata/fixtures/shapes/thin-lines.png \
+    --width-mm 38.4 --min-feature-mm 0.3 --thicken both -o out/thick.svg
 ```
 
 `out/` is ignored by git. Open the SVGs in a browser, or import them into
@@ -456,6 +468,10 @@ xTool Studio: the badge should measure 51.2 mm across.
 | A projection takes a rectangle to four corners and back; corners out of order, crossed or dented are refused; a page is sized by its longer sides or its given shape; a slanted page comes back square, a smaller one is the mean of what it covers, and what was out of frame is background | `ember-trace` `page::tests` |
 | A light page on a dark desk, a dark one on a light desk, a page turned 35 degrees and one in a large photograph are found; a page that fills the picture, a flat tone, a disc and a shadow's edge are not | `page::tests` |
 | `trace --straighten auto` finds the page, redraws it in the shape given and traces the drawing; given corners are used as given, and the ink is guessed from the page, not the desk; no page, too few numbers and corners out of order are refused | `emberline-cli` `tests/trace.rs`, `a_page_photographed_at_an_angle_is_found_and_straightened`, `a_page_that_cannot_be_straightened_is_refused` |
+| For a 0.3 mm laser the 0.2 and 0.1 mm bars and the three narrowest gaps of `shapes/thin-lines` are found and the 0.4 mm ones are not; a finer or coarser laser finds fewer or more; thickened, nothing is left and every bar and gap traces at 0.3 mm or more | `tests/roundtrip.rs`, `strokes_and_gaps_too_thin_for_the_laser_are_found_and_thickened` |
+| A board of squares passes the check; a five-pointed star is reported at its five tips only | `tests/roundtrip.rs`, `shapes_with_nothing_thin_pass_the_check_and_sharp_points_do_not` |
+| Bars and gaps 1 to 7 pixels wide measure what they are, odd or even; corners, margins and ink that runs off the picture are not reported; specks are cleaned, not reported; a picture too coarse says so; strokes and gaps are thickened to the minimum and wide ink is left; what was found is marked in colour | `ember-trace` `feature::tests` |
+| `trace` reports thin strokes and gaps with a minimum feature, notes how to see and widen them, writes `--highlight`, and `--thicken` leaves nothing or says what is left; both need an outline trace and a minimum feature | `emberline-cli` `tests/trace.rs`, `strokes_and_gaps_too_thin_for_the_laser_are_reported_and_thickened`, `thickening_needs_an_outline_trace_and_a_minimum_feature` |
 | `trace` writes an SVG that passes `export check`, for both modes, from a PNG and a JPEG, with the preview | `emberline-cli` `tests/trace.rs` |
 | `trace` refuses a missing or bad size, level, module or tolerance with status 2 and writes nothing; never replaces its input | `tests/trace.rs`, `the_size_to_engrave_at_is_needed_and_checked`, `what_is_not_a_picture_is_a_failure_and_the_input_is_never_replaced` |
 

@@ -10,8 +10,13 @@
 //! takes uneven light out of it, and `--prepared` writes the picture as it
 //! was traced.
 //!
-//! **Not here yet**, because `ember-trace` does not have them: multi-tone
-//! tracing and the minimum-feature check. `PLAN.md` lists them.
+//! An outline trace that is given the laser's smallest feature
+//! (`--min-feature-mm` or `--module`) is checked for strokes and gaps
+//! thinner than it: the report says what was found, `--highlight` writes
+//! the picture with them marked, and `--thicken` widens them.
+//!
+//! **Not here yet**, because `ember-trace` does not have it: multi-tone
+//! tracing. `PLAN.md` lists it.
 
 use std::fmt::Write as _;
 use std::path::PathBuf;
@@ -23,6 +28,7 @@ use ember_core::geometry::{PixelSize, Size};
 use ember_core::id::ModuleId;
 use ember_core::raster::Picture;
 use ember_trace::centreline::{CentrelineOptions, trace_field_centreline};
+use ember_trace::feature::{FeatureOptions, FeatureReport, Thicken, check_features, thicken};
 use ember_trace::field::Field;
 use ember_trace::flatten::{FlattenOptions, FlattenReport, flatten};
 use ember_trace::outline::{OutlineOptions, trace_field};
@@ -137,10 +143,34 @@ pub struct Options {
     #[arg(long, value_name = "FILE")]
     prepared: Option<PathBuf>,
 
+    /// Widen what is thinner than the minimum feature until it is not, in an
+    /// outline trace: strokes, gaps, or both. Needs --min-feature-mm or
+    /// --module
+    #[arg(long, value_enum, value_name = "WHAT")]
+    thicken: Option<ThickenChoice>,
+
+    /// Also write the picture with the strokes too thin for the laser
+    /// marked in red and the gaps too narrow in blue, as a PNG. Needs
+    /// --min-feature-mm or --module
+    #[arg(long, value_name = "FILE")]
+    highlight: Option<PathBuf>,
+
     /// Also write the picture as it was divided into ink and paper, as a
     /// PNG: the threshold preview
     #[arg(long, value_name = "FILE")]
     preview: Option<PathBuf>,
+}
+
+/// What `--thicken` widens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum ThickenChoice {
+    /// Strokes thinner than the minimum feature
+    Strokes,
+    /// Gaps narrower than it
+    Gaps,
+    /// Both
+    Both,
 }
 
 /// What `trace` traces.
@@ -230,8 +260,16 @@ struct Report {
     /// The lightness that divided ink from paper; `null` for an adaptive
     /// threshold.
     level: Option<f64>,
+    /// The smallest feature the laser holds, in millimetres: what specks
+    /// are judged by, and strokes and gaps. Zero when none was given.
+    min_feature_mm: f64,
     specks_removed: usize,
     holes_filled: usize,
+    /// What the minimum-feature check found: for an outline trace with a
+    /// minimum feature.
+    features: Option<FeatureReport>,
+    /// What thickening did, when it was asked for.
+    thickened: Option<ThickenedReport>,
     /// How far the traced line was allowed to stray, in pixels.
     tolerance_px: f64,
     /// Shapes for an outline trace, strokes for a centreline trace.
@@ -245,6 +283,45 @@ struct Report {
     /// The width of the pen, as measured, for a centreline trace.
     stroke_width_mm: Option<f64>,
     wrote: Vec<Written>,
+}
+
+/// What `--thicken` did.
+#[derive(Debug, Serialize)]
+struct ThickenedReport {
+    what: ThickenChoice,
+    /// How many times the step was repeated.
+    passes: u32,
+    /// What the check finds afterwards.
+    left: FeatureReport,
+}
+
+/// What a check found, in words: `2 strokes thinner than 0.30 mm (the
+/// thinnest 0.10 mm) and 1 gap narrower (0.20 mm)`, or `None` for nothing.
+fn found_in_words(report: &FeatureReport, min_feature_mm: f64) -> Option<String> {
+    let strokes = (report.thin_strokes > 0).then(|| {
+        format!(
+            "{} thinner than {min_feature_mm:.2} mm (the thinnest {:.2} mm)",
+            plural(report.thin_strokes, "stroke", "strokes"),
+            report.thinnest_stroke_mm.unwrap_or(0.0)
+        )
+    });
+    let gaps = (report.narrow_gaps > 0).then(|| {
+        format!(
+            "{} narrower{} (the narrowest {:.2} mm)",
+            plural(report.narrow_gaps, "gap", "gaps"),
+            if strokes.is_some() {
+                String::new()
+            } else {
+                format!(" than {min_feature_mm:.2} mm")
+            },
+            report.narrowest_gap_mm.unwrap_or(0.0)
+        )
+    });
+    match (strokes, gaps) {
+        (Some(strokes), Some(gaps)) => Some(format!("{strokes} and {gaps}")),
+        (Some(one), None) | (None, Some(one)) => Some(one),
+        (None, None) => None,
+    }
 }
 
 /// The page of a photograph, as it was straightened.
@@ -325,6 +402,31 @@ impl Report {
                     plural(self.holes_filled, "pinhole", "pinholes")
                 ),
             );
+        }
+        if let Some(features) = &self.features {
+            let found = if features.checked {
+                found_in_words(features, self.min_feature_mm).unwrap_or_else(|| {
+                    format!("nothing thinner than {:.2} mm", self.min_feature_mm)
+                })
+            } else {
+                format!(
+                    "not checked: {:.2} mm is under a pixel and a half of this picture",
+                    self.min_feature_mm
+                )
+            };
+            line("Features", &found);
+        }
+        if let Some(thickened) = &self.thickened {
+            let what = match thickened.what {
+                ThickenChoice::Strokes => "strokes",
+                ThickenChoice::Gaps => "gaps",
+                ThickenChoice::Both => "strokes and gaps",
+            };
+            let left = match found_in_words(&thickened.left, self.min_feature_mm) {
+                Some(left) => format!("left: {left}"),
+                None => "nothing thinner is left".to_owned(),
+            };
+            line("Thickened", &format!("{what}; {left}"));
         }
         let pieces = plural(self.segments, "line or curve", "lines and curves");
         let found = match self.mode {
@@ -513,6 +615,7 @@ pub fn run(args: &Args, context: &Context) -> Result<()> {
     let beside = [
         ("preview", "the preview", &args.preview),
         ("prepared", "the prepared picture", &args.prepared),
+        ("highlight", "the marked picture", &args.highlight),
     ];
     for (index, (name, what, path)) in beside.iter().enumerate() {
         let Some(path) = path else { continue };
@@ -558,9 +661,63 @@ pub fn run(args: &Args, context: &Context) -> Result<()> {
         ThresholdChoice::Adaptive => Threshold::adaptive_for(size_px.width, size_px.height),
         ThresholdChoice::Level(level) => Threshold::Level { level },
     };
+    let wants_features = args.thicken.is_some() || args.highlight.is_some();
+    if wants_features && args.mode != Mode::Outline {
+        return Err(Error::invalid(
+            "arguments",
+            if args.thicken.is_some() {
+                "thicken"
+            } else {
+                "highlight"
+            },
+            "the minimum-feature check is for an outline trace: a centreline is a single \
+             stroke of the laser, as wide as the laser makes it",
+        ));
+    }
+    if wants_features && min_feature <= 0.0 {
+        return Err(Error::invalid(
+            "arguments",
+            if args.thicken.is_some() {
+                "thicken"
+            } else {
+                "highlight"
+            },
+            "the smallest feature the laser holds is needed: give --min-feature-mm or --module",
+        ));
+    }
     let prepared = args.prepared.as_ref().map(|_| source.to_picture());
     let divided = threshold(&source, method)?;
     let preview = args.preview.as_ref().map(|_| preview_of(&divided.field));
+    let mut field = divided.field;
+
+    // The minimum-feature check, wherever there is a minimum to go by.
+    let (mut features, mut thickened, mut highlight) = (None, None, None);
+    if args.mode == Mode::Outline && min_feature > 0.0 {
+        let options = FeatureOptions {
+            size_mm,
+            min_feature_mm: min_feature,
+        };
+        let found = check_features(&field, &options)?;
+        highlight = args.highlight.as_ref().map(|_| found.highlighted());
+        features = Some(found.report);
+        if let Some(what) = args.thicken {
+            let wider = thicken(
+                &field,
+                &options,
+                match what {
+                    ThickenChoice::Strokes => Thicken::Strokes,
+                    ThickenChoice::Gaps => Thicken::Gaps,
+                    ThickenChoice::Both => Thicken::Both,
+                },
+            )?;
+            field = wider.field;
+            thickened = Some(ThickenedReport {
+                what,
+                passes: wider.passes,
+                left: wider.after,
+            });
+        }
+    }
 
     let mut report = Report {
         file: args.file.display().to_string(),
@@ -571,6 +728,9 @@ pub fn run(args: &Args, context: &Context) -> Result<()> {
         page,
         flattened,
         level: divided.level,
+        features,
+        thickened,
+        min_feature_mm: min_feature,
         specks_removed: 0,
         holes_filled: 0,
         tolerance_px: 0.0,
@@ -592,7 +752,7 @@ pub fn run(args: &Args, context: &Context) -> Result<()> {
             if let Some(layer) = &args.layer {
                 options.layer_name.clone_from(layer);
             }
-            let traced = trace_field(divided.field, &options)?;
+            let traced = trace_field(field, &options)?;
             report.specks_removed = traced.report.cleaned.specks_removed;
             report.holes_filled = traced.report.cleaned.holes_filled;
             report.tolerance_px = traced.report.tolerance_px;
@@ -609,7 +769,7 @@ pub fn run(args: &Args, context: &Context) -> Result<()> {
             if let Some(layer) = &args.layer {
                 options.layer_name.clone_from(layer);
             }
-            let traced = trace_field_centreline(divided.field, &options)?;
+            let traced = trace_field_centreline(field, &options)?;
             report.specks_removed = traced.report.cleaned.specks_removed;
             report.holes_filled = traced.report.cleaned.holes_filled;
             report.tolerance_px = traced.report.tolerance_px;
@@ -627,9 +787,20 @@ pub fn run(args: &Args, context: &Context) -> Result<()> {
         ));
     }
 
+    let found_thin = report.features.is_some_and(|found| !found.is_clear());
+    if found_thin && report.thickened.is_none() {
+        context.note(&format!(
+            "{}: parts of this are too fine for the laser to hold; --highlight FILE shows \
+             where, and --thicken widens them",
+            report.file
+        ));
+    }
     report.wrote.push(io::write_art(&args.output, &art)?);
     if let (Some(path), Some(preview)) = (&args.preview, &preview) {
         report.wrote.push(io::write_picture(path, preview)?);
+    }
+    if let (Some(path), Some(highlight)) = (&args.highlight, &highlight) {
+        report.wrote.push(io::write_picture(path, highlight)?);
     }
     if let (Some(path), Some(prepared)) = (&args.prepared, &prepared) {
         report.wrote.push(io::write_picture(path, prepared)?);
@@ -657,6 +828,9 @@ mod tests {
             page: None,
             flattened: None,
             level: Some(0.5),
+            min_feature_mm: 0.0,
+            features: None,
+            thickened: None,
             specks_removed: 3,
             holes_filled: 1,
             tolerance_px: 0.22,

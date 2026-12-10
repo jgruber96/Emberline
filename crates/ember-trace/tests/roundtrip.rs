@@ -22,11 +22,16 @@ use ember_fixtures::catalog::{self, Fixture, PIXELS_PER_MM};
 use ember_fixtures::jpeg;
 use ember_fixtures::render::{RasterizeOptions, rasterize};
 use ember_trace::centreline::{Centreline, CentrelineOptions, trace_centreline};
+use ember_trace::feature::{FeatureOptions, Thicken, check_features, thicken};
+use ember_trace::field::Field;
 use ember_trace::fit::joint_turns;
 use ember_trace::flatten::{FlattenOptions, flatten};
-use ember_trace::outline::{HARD_TOLERANCE_PX, Outline, OutlineOptions, trace_outline};
+use ember_trace::outline::{
+    HARD_TOLERANCE_PX, Outline, OutlineOptions, trace_field, trace_outline,
+};
 use ember_trace::page::{Corners, find_page, page_size, straighten, trimmed};
 use ember_trace::source::{Ink, Source};
+use ember_trace::threshold::{Threshold, threshold};
 
 /// A turn of more than this, in radians, is a corner: about 17 degrees.
 const CORNER_TURN: f64 = 0.3;
@@ -652,4 +657,140 @@ fn a_drawing_photographed_at_an_angle_traces_once_straightened() {
     let (square, diagonal) = house_corner_errors(&found);
     assert!(square <= 0.1, "a square corner is {square:.3} mm out");
     assert!(diagonal <= 0.3, "a diagonal corner is {diagonal:.3} mm out");
+}
+
+// ---- The minimum-feature check
+
+/// The widths in millimetres of the traced shapes whose middles are above
+/// (`top`) or below the middle of the thin-lines page, left to right, and
+/// the gaps between each shape and the next.
+fn bars_of(art: &VectorArt, top: bool) -> (Vec<f64>, Vec<f64>) {
+    let mut bounds: Vec<_> = art.layers[0]
+        .paths
+        .iter()
+        .filter_map(|path| path.bounds())
+        .filter(|bounds| ((bounds.min.y + bounds.max.y) / 2.0 < 12.8) == top)
+        .collect();
+    bounds.sort_by(|a, b| a.min.x.total_cmp(&b.min.x));
+    let widths = bounds.iter().map(|b| b.max.x - b.min.x).collect();
+    let gaps = bounds
+        .windows(2)
+        .map(|pair| pair[1].min.x - pair[0].max.x)
+        .collect();
+    (widths, gaps)
+}
+
+fn assert_close(found: &[f64], expected: &[f64], within: f64, what: &str) {
+    assert_eq!(found.len(), expected.len(), "{what}: {found:?}");
+    for (a, b) in found.iter().zip(expected) {
+        assert!(
+            (a - b).abs() <= within,
+            "{what}: {found:?}, not {expected:?}"
+        );
+    }
+}
+
+#[test]
+fn strokes_and_gaps_too_thin_for_the_laser_are_found_and_thickened() {
+    // Bars 0.8, 0.4, 0.2, 0.1 and 0.05 mm wide, and pairs of bars as far
+    // apart, at 10 pixels to the millimetre. The 0.05 mm bar is half a
+    // pixel of grey and the threshold loses it; the 0.05 mm gap comes out
+    // a pixel wide.
+    let fixture = catalog::build("shapes/thin-lines").unwrap();
+    let size_mm = fixture.truth.art.as_ref().unwrap().size_mm;
+    let source = Source::new(&picture_of(&fixture.pixels), Ink::Dark);
+    let field = threshold(&source, Threshold::Auto).unwrap().field;
+    let options = FeatureOptions {
+        size_mm,
+        min_feature_mm: 0.3,
+    };
+
+    // For a laser that holds 0.3 mm: the 0.2 and 0.1 mm bars are too thin,
+    // and the three narrowest gaps too narrow. The 0.4 mm ones are not.
+    let found = check_features(&field, &options).unwrap();
+    assert_eq!(found.report.thin_strokes, 2);
+    assert_eq!(found.report.thin_stroke_px, (2 + 1) * 80);
+    assert!((found.report.thinnest_stroke_mm.unwrap() - 0.1).abs() < 1e-6);
+    assert_eq!(found.report.narrow_gaps, 3);
+    assert_eq!(found.report.narrow_gap_px, (2 + 1 + 1) * 80);
+    assert!((found.report.narrowest_gap_mm.unwrap() - 0.1).abs() < 1e-6);
+    // The bars start at 4, 10.4, 16.8 and 23.2 mm, from 3 mm down.
+    for (x, thin) in [(40, false), (104, false), (168, true), (232, true)] {
+        assert_eq!(found.thin_strokes[(x, 60)], thin, "the bar at {x}");
+    }
+    // What is found depends on the laser: a finer one finds less, a
+    // coarser one more.
+    let with = |minimum: f64| {
+        let options = FeatureOptions {
+            size_mm,
+            min_feature_mm: minimum,
+        };
+        let report = check_features(&field, &options).unwrap().report;
+        (report.thin_strokes, report.narrow_gaps)
+    };
+    assert_eq!(with(0.16), (1, 2));
+    assert_eq!(with(0.5), (3, 4));
+    assert_eq!(with(1.0), (4, 5));
+
+    // As it is, the trace keeps the thin bars thin. (The tracer puts the
+    // edge of a hard-edged bar within half a pixel of where its pixels end,
+    // so widths are compared to that.)
+    const HALF_PIXEL_MM: f64 = 0.055;
+    let traced = |field: &Field| {
+        let mut options = OutlineOptions::new(size_mm);
+        options.min_feature_mm = 0.3;
+        trace_field(field.clone(), &options).unwrap().art
+    };
+    let (widths, _) = bars_of(&traced(&field), true);
+    assert_close(&widths, &[0.8, 0.4, 0.2, 0.1], HALF_PIXEL_MM, "bars");
+
+    // Thickened, nothing is left to find, and the trace has every bar and
+    // every gap at 0.3 mm or more in pixels: the thin ones widened about
+    // their middles, the wide ones as they were.
+    let thickened = thicken(&field, &options, Thicken::Both).unwrap();
+    assert_eq!(thickened.before, found.report);
+    assert!(thickened.after.is_clear(), "{:?}", thickened.after);
+    let art = traced(&thickened.field);
+    let (widths, _) = bars_of(&art, true);
+    assert_close(
+        &widths,
+        &[0.8, 0.4, 0.4, 0.3],
+        HALF_PIXEL_MM,
+        "thickened bars",
+    );
+    let (widths, gaps) = bars_of(&art, false);
+    assert_eq!(widths.len(), 10, "{widths:?}");
+    let between: Vec<f64> = gaps.iter().copied().step_by(2).collect();
+    assert_close(&between, &[0.8, 0.4, 0.4, 0.3, 0.3], HALF_PIXEL_MM, "gaps");
+    // The overlap with the artwork as drawn is still high: only the thin
+    // places changed.
+    let shared = overlap(&art, fixture.truth.art.as_ref().unwrap());
+    assert!(shared > 0.9, "{shared}");
+
+    // Only strokes, or only gaps.
+    let strokes = thicken(&field, &options, Thicken::Strokes).unwrap().after;
+    assert_eq!((strokes.thin_strokes, strokes.narrow_gaps), (0, 3));
+    let gaps = thicken(&field, &options, Thicken::Gaps).unwrap().after;
+    assert_eq!((gaps.thin_strokes, gaps.narrow_gaps), (2, 0));
+}
+
+#[test]
+fn shapes_with_nothing_thin_pass_the_check_and_sharp_points_do_not() {
+    let report = |id: &str| {
+        let fixture = catalog::build(id).unwrap();
+        let options = FeatureOptions {
+            size_mm: fixture.truth.art.as_ref().unwrap().size_mm,
+            min_feature_mm: 0.3,
+        };
+        let source = Source::new(&picture_of(&fixture.pixels), Ink::Dark);
+        let field = threshold(&source, Threshold::Auto).unwrap().field;
+        check_features(&field, &options).unwrap().report
+    };
+    // A board of 4 mm squares: its corners are not strokes.
+    assert!(report("shapes/checkerboard").is_clear());
+    // A five-pointed star: each of its 36 degree points ends thinner than
+    // 0.3 mm, and that is all.
+    let star = report("shapes/star");
+    assert_eq!((star.thin_strokes, star.narrow_gaps), (5, 0));
+    assert!(star.thin_stroke_px < 60, "{}", star.thin_stroke_px);
 }

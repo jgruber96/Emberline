@@ -53,9 +53,10 @@ first.
   with the page found on its desk as the first guess.
 - *Not built.* Multi-tone trace: 2 to 4 grey levels as separate layers, each
   for a different power setting. (`threshold::otsu_levels` finds the levels.)
-- *Not built.* Minimum-feature check: strokes and gaps thinner than the laser
-  can hold on the chosen material, with one step to thicken them. (A
-  centreline trace already measures the width of the pen.)
+- **Built.** Minimum-feature check: strokes and gaps thinner than the laser
+  can hold are found and marked on the picture, and one step thickens
+  them to the minimum. For an outline trace; a centreline trace measures
+  the width of the pen instead.
 
 ## Not in scope
 
@@ -68,6 +69,7 @@ the result to an object (`ember-geom`), and anything with a user interface.
 |---|---|
 | `source` | A picture as one plane of light, and which side of it is the artwork (`Ink::Dark` or `Ink::Light`). Edges are looked for on the scale a file stores, where drawn artwork is blended. |
 | `page` | The page in a photograph. `straighten` redraws what lies between its four corners as a rectangle, through the projective map of Heckbert (1989), in linear light. `find_page` is the first guess at the corners: the picture is divided in two (Otsu), the part on the border is the desk, the largest area of the other is the page; its convex hull (Andrew, 1979) gives four rough corners, and each side is then measured in the photograph to a fraction of a pixel and the corners put where the sides' lines cross. |
+| `feature` | The minimum-feature check. Ink is wide enough where a disc as wide as the minimum fits in it (its local thickness, Hildebrand and Rüegsegger, 1997), measured with exact distances (Felzenszwalb and Huttenlocher, 2012) between points half a pixel apart; the same is asked of the paper for gaps. `thicken` grows what was found by whole pixels and checks again. |
 | `flatten` | Takes uneven light out of a photograph of a page: the background's tone is read off each tile of the picture as a quantile, taken to change steadily between tiles, and divided out in linear light. Measures the grain and blurs it down to what the contrast can bear. |
 | `threshold` | Divides ink from paper: `Auto` (Otsu, 1979), `Level`, or `Adaptive` (Sauvola and Pietikäinen, 2000). |
 | `field` | The result: one number a pixel, greater than zero for ink, whose size says how far the pixel is from the edge. The preview is its bitmap, `Field::mask`. |
@@ -123,6 +125,16 @@ Recorded so that nobody is surprised, and measured by the round-trip suite:
   picked. The outermost two pixels of a straightened page, part page
   and part desk, are best made background (`page::trimmed`), which
   loses any artwork that runs to the very edge of the sheet.
+- **The minimum-feature check** measures in whole pixels, and forgives
+  half a pixel: a stroke is reported when it is narrower than the minimum
+  by half a pixel or more, so a picture needs a pixel and a half to the
+  minimum feature to be checked at all (the report says when it has
+  not). A point sharper than 60 degrees is reported at its tip; a
+  square corner is not. A line or gap of half a pixel may already be
+  gone, or a pixel wide, at the threshold. Thickening grows the ends of
+  a line with its sides and rounds its corners by a pixel or so, and the
+  edge it makes is a pixel's edge, not a smoothed one. The check holds
+  about 32 bytes for every pixel while it runs.
 - **Speed.** A 512-pixel logo takes a quarter of a second, most of it in the
   search for the fewest curves round large circles. Nothing has been done
   for a photograph of a drawing at camera resolution, and there is no
@@ -157,3 +169,4 @@ shapes with their ground truth and the reference rasterizer.
 | A faint pencil drawing in grain, flattened | 94% | not measured | at most two and a half times |
 | A pen drawing photographed at an angle, straightened from picked corners and from found ones, then flattened | 96.5% | 0.1 mm for square corners; 0.3 mm on the diagonal | the same |
 | The corners of its page, as found | | a tenth of a pixel | |
+| Bars and gaps of 0.8 to 0.1 mm, checked for a 0.3 mm laser | | the thin ones found and no others; thickened, every bar and gap traces at 0.3 mm or more, within half a pixel | |

@@ -566,3 +566,148 @@ fn a_page_that_cannot_be_straightened_is_refused() {
     );
     assert!(scratch.names().is_empty(), "{:?}", scratch.names());
 }
+
+#[test]
+fn strokes_and_gaps_too_thin_for_the_laser_are_reported_and_thickened() {
+    let scratch = TempDir::new("trace-features");
+    let (svg, marked) = (scratch.file("bars.svg"), scratch.file("marked.png"));
+    let bars = fixture("shapes/thin-lines");
+    // Bars and gaps from 0.8 mm down, for a laser that holds 0.3 mm.
+    let output = run(&[
+        "trace",
+        &bars,
+        "--width-mm",
+        "38.4",
+        "--min-feature-mm",
+        "0.3",
+        "--highlight",
+        &marked,
+        "-o",
+        &svg,
+    ]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = stdout(&output);
+    assert!(
+        text.contains(
+            "  Features   2 strokes thinner than 0.30 mm (the thinnest 0.10 mm) and 3 gaps \
+             narrower (the narrowest 0.10 mm)\n"
+        ),
+        "{text}"
+    );
+    assert!(!text.contains("Thickened"), "{text}");
+    assert!(
+        stderr(&output).contains("too fine for the laser to hold; --highlight FILE shows where"),
+        "{}",
+        stderr(&output)
+    );
+    assert!(text.contains("marked.png"), "{text}");
+
+    // Thickened, nothing is left, and nothing more is said about it.
+    let output = run(&[
+        "trace",
+        &bars,
+        "--width-mm",
+        "38.4",
+        "--min-feature-mm",
+        "0.3",
+        "--thicken",
+        "both",
+        "-o",
+        &svg,
+        "--json",
+    ]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(stderr(&output), "");
+    let report = json(&stdout(&output));
+    assert_eq!(report["min_feature_mm"], 0.3);
+    assert_eq!(report["features"]["thin_strokes"], 2);
+    assert_eq!(report["features"]["narrow_gaps"], 3);
+    assert_eq!(report["thickened"]["what"], "both");
+    assert_eq!(report["thickened"]["left"]["thin_strokes"], 0);
+    assert_eq!(report["thickened"]["left"]["narrow_gaps"], 0);
+    // Four bars above and five pairs below, the closest pair apart again.
+    assert_eq!(report["paths"], 14);
+
+    // Strokes alone leaves the gaps, and says so.
+    let output = run(&[
+        "trace",
+        &bars,
+        "--width-mm",
+        "38.4",
+        "--min-feature-mm",
+        "0.3",
+        "--thicken",
+        "strokes",
+        "-o",
+        &svg,
+    ]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        stdout(&output).contains(
+            "  Thickened  strokes; left: 3 gaps narrower than 0.30 mm (the narrowest 0.10 mm)\n"
+        ),
+        "{}",
+        stdout(&output)
+    );
+
+    // A board with nothing thin in it. By a module's spot, 0.08 mm, this
+    // picture is too coarse to say, and that is what is said.
+    let board = fixture("shapes/checkerboard");
+    for (how, size, expected) in [
+        (
+            "--min-feature-mm",
+            "0.3",
+            "  Features   nothing thinner than 0.30 mm\n",
+        ),
+        (
+            "--module",
+            "blue-20w",
+            "  Features   not checked: 0.08 mm is under a pixel and a half of this picture\n",
+        ),
+    ] {
+        let output = run(&["trace", &board, "--width-mm", "32", how, size, "-o", &svg]);
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        assert_eq!(stderr(&output), "");
+        assert!(stdout(&output).contains(expected), "{}", stdout(&output));
+    }
+}
+
+#[test]
+fn thickening_needs_an_outline_trace_and_a_minimum_feature() {
+    let scratch = TempDir::new("trace-thicken-refused");
+    let svg = scratch.file("out.svg");
+    let bars = fixture("shapes/thin-lines");
+    let refused = |extra: &[&str], expected: &str| {
+        let mut arguments = vec!["trace", bars.as_str(), "--width-mm", "38.4", "-o", &svg];
+        arguments.extend_from_slice(extra);
+        let output = run(&arguments);
+        assert_eq!(output.status.code(), Some(2), "{extra:?}");
+        assert!(
+            stderr(&output).contains(expected),
+            "{extra:?}: {}",
+            stderr(&output)
+        );
+    };
+    refused(&["--thicken", "both"], "give --min-feature-mm or --module");
+    let marked = scratch.file("marked.png");
+    refused(
+        &["--highlight", &marked],
+        "give --min-feature-mm or --module",
+    );
+    refused(
+        &[
+            "--mode",
+            "centreline",
+            "--min-feature-mm",
+            "0.3",
+            "--thicken",
+            "strokes",
+        ],
+        "the minimum-feature check is for an outline trace",
+    );
+    refused(
+        &["--min-feature-mm", "0.3", "--highlight", &svg],
+        "the marked picture and the SVG cannot be one file",
+    );
+    assert!(scratch.names().is_empty(), "{:?}", scratch.names());
+}
