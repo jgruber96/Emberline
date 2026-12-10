@@ -1,0 +1,73 @@
+[
+  {
+    "id": "powder-coat",
+    "name": "Powder coat",
+    "family": "powder_coat",
+    "burn_result": "light",
+    "lasers": [
+      "blue_diode"
+    ],
+    "notes": "The coating is removed and bare metal shows."
+  },
+  {
+    "id": "wood",
+    "name": "Wood",
+    "family": "wood",
+    "burn_result": "dark",
+    "lasers": [
+      "blue_diode"
+    ],
+    "notes": ""
+  },
+  {
+    "id": "slate",
+    "name": "Slate",
+    "family": "stone_and_glass",
+    "burn_result": "light",
+    "lasers": [
+      "blue_diode"
+    ],
+    "notes": ""
+  },
+  {
+    "id": "stone",
+    "name": "Stone",
+    "family": "stone_and_glass",
+    "burn_result": "light",
+    "lasers": [
+      "blue_diode"
+    ],
+    "notes": ""
+  },
+  {
+    "id": "glass",
+    "name": "Glass",
+    "family": "stone_and_glass",
+    "burn_result": "light",
+    "lasers": [
+      "blue_diode"
+    ],
+    "notes": "May need a coating before it will mark."
+  },
+  {
+    "id": "leather",
+    "name": "Leather",
+    "family": "leather",
+    "burn_result": "dark",
+    "lasers": [
+      "blue_diode"
+    ],
+    "notes": ""
+  },
+  {
+    "id": "black-acrylic",
+    "name": "Black acrylic",
+    "family": "acrylic",
+    "burn_result": "light",
+    "lasers": [
+      "blue_diode",
+      "infrared"
+    ],
+    "notes": "Marks pale. Other colours of acrylic burn differently."
+  }
+]

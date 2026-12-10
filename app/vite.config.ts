@@ -38,6 +38,7 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     include: ["tests/**/*.test.{ts,tsx}"],
+    setupFiles: ["tests/setup.ts"],
     // Without this the test runner replaces every style sheet with an empty
     // one, and tests/tokens.test.ts has nothing to read.
     css: true,

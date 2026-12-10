@@ -1,0 +1,393 @@
+{
+  "sources_read": "2026-12-08",
+  "materials": [
+    {
+      "id": "pvc",
+      "name": "PVC and vinyl",
+      "names": [
+        "pvc",
+        "upvc",
+        "cpvc",
+        "vinyl",
+        "polyvinyl chloride",
+        "sintra",
+        "cintra",
+        "kydex",
+        "forex",
+        "komatex",
+        "palight",
+        "celtec"
+      ],
+      "danger": "Gives off hydrogen chloride, which is toxic to breathe and becomes hydrochloric acid inside the machine, where it corrodes the optics and rails. xTool's safety page for the S1 says not to engrave or cut anything that contains it.",
+      "note": "",
+      "sources": [
+        "xtool-s1",
+        "xtool-plastics",
+        "xtool-materials",
+        "thunder",
+        "omtech",
+        "mit",
+        "cmu",
+        "umich",
+        "ufl",
+        "niosh-1997",
+        "niosh-1999"
+      ]
+    },
+    {
+      "id": "artificial-leather",
+      "name": "Artificial leather",
+      "names": [
+        "artificial leather",
+        "faux leather",
+        "synthetic leather",
+        "imitation leather",
+        "pleather",
+        "leatherette",
+        "vegan leather",
+        "pu leather",
+        "fake leather"
+      ],
+      "danger": "Much of it is PVC on a fabric backing, and gives off the same corrosive gas as any other PVC.",
+      "note": "xTool's leather guide says artificial leather with no PVC or vinyl in it can be cut. Use one only if its maker says what it is made of.",
+      "sources": [
+        "xtool-leather",
+        "xtool-plastics",
+        "xtool-d1",
+        "xtool-materials",
+        "thunder",
+        "trotec",
+        "umich"
+      ]
+    },
+    {
+      "id": "halogens",
+      "name": "Other materials that contain chlorine or another halogen",
+      "names": [
+        "neoprene",
+        "pvb",
+        "polyvinyl butyral",
+        "chlorinated",
+        "halogenated",
+        "flame retardant",
+        "fire retardant"
+      ],
+      "danger": "Gives off corrosive, toxic gases, as PVC does. Neoprene is one such material, and so are flame-retardant materials that contain bromine.",
+      "note": "",
+      "sources": [
+        "xtool-s1",
+        "mit",
+        "ufl",
+        "trotec",
+        "omtech"
+      ]
+    },
+    {
+      "id": "ptfe",
+      "name": "PTFE (Teflon) and other fluoropolymers",
+      "names": [
+        "ptfe",
+        "teflon",
+        "fluoropolymer"
+      ],
+      "danger": "Gives off hydrogen fluoride and other fluorine compounds; breathing the fumes causes polymer fume fever.",
+      "note": "The University of Michigan's list permits thin sheet with good ventilation. The other sources that rule on it say not to.",
+      "sources": [
+        "xtool-plastics",
+        "thunder",
+        "cmu",
+        "ufl",
+        "trotec",
+        "omtech"
+      ]
+    },
+    {
+      "id": "foam",
+      "name": "Polystyrene and polypropylene foam",
+      "names": [
+        "polystyrene",
+        "styrofoam",
+        "foam core",
+        "foamcore",
+        "foam board",
+        "polypropylene foam"
+      ],
+      "danger": "Catches fire readily and melts rather than cuts: a leading cause of fires in laser cutters. Polystyrene also gives off styrene.",
+      "note": "",
+      "sources": [
+        "xtool-plastics",
+        "xtool-materials",
+        "xtool-d1",
+        "umich",
+        "ufl",
+        "mit"
+      ]
+    },
+    {
+      "id": "abs",
+      "name": "ABS",
+      "names": [
+        "abs",
+        "acrylonitrile butadiene styrene"
+      ],
+      "danger": "Gives off hydrogen cyanide and styrene; it melts, leaves a sticky deposit and tends to catch fire.",
+      "note": "Contested. Thunder Laser calls it workable with strong extraction, and OMTech's page lists it as safe to use; xTool's guide says to mark it with an ultraviolet laser only, never a diode.",
+      "sources": [
+        "xtool-plastics",
+        "xtool-d1",
+        "umich",
+        "ufl"
+      ]
+    },
+    {
+      "id": "polycarbonate",
+      "name": "Polycarbonate",
+      "names": [
+        "polycarbonate",
+        "lexan",
+        "makrolon"
+      ],
+      "danger": "Cuts very poorly: it discolours, chars and catches fire, and its smoke is harmful.",
+      "note": "Contested. Thunder Laser calls it a poor cut rather than a danger, and xTool's guide for the D1 lists thin sheet as cuttable.",
+      "sources": [
+        "xtool-s1",
+        "xtool-materials",
+        "xtool-d1",
+        "xtool-plastics",
+        "umich",
+        "mit",
+        "cmu",
+        "omtech"
+      ]
+    },
+    {
+      "id": "hdpe",
+      "name": "HDPE",
+      "names": [
+        "hdpe",
+        "high density polyethylene",
+        "milk bottle"
+      ],
+      "danger": "Melts into a sticky mass and catches fire easily.",
+      "note": "Contested. OMTech's page lists it as safe to use.",
+      "sources": [
+        "xtool-materials",
+        "xtool-plastics",
+        "xtool-d1",
+        "umich"
+      ]
+    },
+    {
+      "id": "fibreglass",
+      "name": "Fibreglass",
+      "names": [
+        "fiberglass",
+        "fibreglass",
+        "glass fibre",
+        "glass fiber",
+        "gfrp",
+        "fr 4",
+        "g 10"
+      ],
+      "danger": "The resin that binds it burns into hazardous fumes, and the glass itself does not cut.",
+      "note": "Thunder Laser says thin sheet can be worked with heavy extraction, and that it is not worth doing.",
+      "sources": [
+        "xtool-plastics",
+        "umich",
+        "thunder"
+      ]
+    },
+    {
+      "id": "carbon-fibre",
+      "name": "Carbon fibre in resin",
+      "names": [
+        "carbon fiber",
+        "carbon fibre",
+        "cfrp"
+      ],
+      "danger": "The resin or coating gives off noxious fumes.",
+      "note": "The University of Michigan's list permits bare carbon fibre with no coating; Thunder Laser calls the coated kind workable with extraction.",
+      "sources": [
+        "xtool-plastics",
+        "xtool-materials",
+        "xtool-d1",
+        "umich",
+        "trotec"
+      ]
+    },
+    {
+      "id": "resins",
+      "name": "Epoxy and phenolic resins",
+      "names": [
+        "epoxy",
+        "phenolic"
+      ],
+      "danger": "Burn into hazardous fumes.",
+      "note": "",
+      "sources": [
+        "trotec",
+        "omtech",
+        "xtool-plastics"
+      ]
+    },
+    {
+      "id": "beryllium",
+      "name": "Beryllium oxide and beryllium alloys",
+      "names": [
+        "beryllium",
+        "beryllia"
+      ],
+      "danger": "Its dust and fume cause chronic beryllium disease, a disease of the lungs.",
+      "note": "",
+      "sources": [
+        "thunder",
+        "trotec",
+        "omtech"
+      ]
+    },
+    {
+      "id": "galvanized",
+      "name": "Galvanized metal",
+      "names": [
+        "galvanized",
+        "galvanised"
+      ],
+      "danger": "The zinc coating vaporizes into zinc oxide fumes, which cause metal fume fever.",
+      "note": "",
+      "sources": [
+        "xtool-materials",
+        "thunder"
+      ]
+    },
+    {
+      "id": "chrome-tanned-leather",
+      "name": "Chrome-tanned leather",
+      "names": [
+        "chrome tanned",
+        "chromium tanned",
+        "chrome tan"
+      ],
+      "danger": "Tanned with chromium salts. The sources that give a reason name chromium(VI) in the fumes.",
+      "note": "Contested. xTool's guides say to avoid it without saying why, and Thunder Laser calls it workable with extraction. Vegetable-tanned leather is the safe choice.",
+      "sources": [
+        "xtool-leather",
+        "xtool-materials",
+        "trotec",
+        "thunder"
+      ]
+    },
+    {
+      "id": "polyurethane",
+      "name": "Polyurethane",
+      "names": [
+        "polyurethane"
+      ],
+      "danger": "Gives off hydrogen cyanide and isocyanates.",
+      "note": "xTool's pages disagree: its plastics guide says never, and its leather guide says polyurethane-based artificial leather can be cut.",
+      "sources": [
+        "xtool-plastics",
+        "ufl"
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "id": "xtool-s1",
+      "publisher": "xTool Support Center",
+      "title": "S1 Safety First (Important)",
+      "url": "https://support.xtool.com/article/1037",
+      "dated": "Updated Apr 15, 2024"
+    },
+    {
+      "id": "xtool-d1",
+      "publisher": "xTool Support Center",
+      "title": "Safety Guide for xTool D1 Laser Cutting & Engraving",
+      "url": "https://support.xtool.com/article/354",
+      "dated": "Updated Jul 26, 2023"
+    },
+    {
+      "id": "xtool-plastics",
+      "publisher": "xTool Academy",
+      "title": "Laser Engraving Plastic: Safe Plastics, Lasers & Settings",
+      "url": "https://www.xtool.com/blogs/xtool-academy/laser-cutting-engraving-plastic",
+      "dated": "Updated on November 20, 2026"
+    },
+    {
+      "id": "xtool-materials",
+      "publisher": "xTool Academy",
+      "title": "The Complete Laser Cutting Materials List",
+      "url": "https://www.xtool.com/blogs/xtool-academy/laser-cutting-materials-list",
+      "dated": "Updated on November 05, 2026"
+    },
+    {
+      "id": "xtool-leather",
+      "publisher": "xTool Academy",
+      "title": "Laser Cutting Leather: Your Complete Guide",
+      "url": "https://www.xtool.com/blogs/xtool-academy/laser-cutting-leather",
+      "dated": "Updated on November 21, 2026"
+    },
+    {
+      "id": "trotec",
+      "publisher": "Trotec Laser",
+      "title": "Laser Technology in education",
+      "url": "https://www.troteclaser.com/static/ebook/2025-09-eBook-education-EN.pdf",
+      "dated": "Issue 09/2025"
+    },
+    {
+      "id": "thunder",
+      "publisher": "Thunder Laser USA",
+      "title": "Which Materials Are Not Suitable for Laser Cutting and Engraving?",
+      "url": "https://www.thunderlaserusa.com/blog/which-materials-are-not-suitable-for-laser-cutting-and-engraving",
+      "dated": "Published March 31, 2026; updated September 13, 2026"
+    },
+    {
+      "id": "omtech",
+      "publisher": "OMTech Help Center",
+      "title": "K40+ Desktop Laser: Safety First",
+      "url": "https://support.omtech.com/hc/en-us/articles/39395976026137-K40-Desktop-Laser-Safety-First",
+      "dated": ""
+    },
+    {
+      "id": "cmu",
+      "publisher": "Carnegie Mellon University, Environmental Health and Safety",
+      "title": "Laser Cutter Safety - Guideline",
+      "url": "https://www.cmu.edu/ehs/Guidelines/ehs-guideline-laser-cutter-safety-v.11.pdf",
+      "dated": "Revision 12, 11/09/2026"
+    },
+    {
+      "id": "mit",
+      "publisher": "Massachusetts Institute of Technology, Environment, Health and Safety",
+      "title": "Laser Cutter Safety Guidance",
+      "url": "https://ehs.mit.edu/wp-content/uploads/MITEHS_Laser_Cutter_Guidance.pdf",
+      "dated": "January 8, 2024"
+    },
+    {
+      "id": "umich",
+      "publisher": "University of Michigan, Environment, Health and Safety",
+      "title": "Makerspace Guideline",
+      "url": "https://ehs.umich.edu/wp-content/uploads/2018/09/MakerspaceGuideline.pdf",
+      "dated": "Revised 08/03/21"
+    },
+    {
+      "id": "ufl",
+      "publisher": "University of Florida, Environmental Health and Safety",
+      "title": "Laser Cutter Materials",
+      "url": "https://www.ehs.ufl.edu/wp-content/uploads/2021/06/Laser-Cutter-Materials.pdf",
+      "dated": ""
+    },
+    {
+      "id": "niosh-1997",
+      "publisher": "National Institute for Occupational Safety and Health (Kiefer and Moss, Journal of Laser Applications 9(1))",
+      "title": "Laser Generated Air Contaminants Released During Laser Cutting of Fabrics and Polymers",
+      "url": "https://stacks.cdc.gov/view/cdc/189415",
+      "dated": "February 1997"
+    },
+    {
+      "id": "niosh-1999",
+      "publisher": "National Institute for Occupational Safety and Health",
+      "title": "Health Hazard Evaluation Report HETA 99-0109-2754",
+      "url": "https://stacks.cdc.gov/view/cdc/170986",
+      "dated": "October 1999"
+    }
+  ]
+}

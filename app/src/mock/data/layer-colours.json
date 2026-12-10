@@ -1,0 +1,10 @@
+[
+  { "name": "black", "value": "#000000" },
+  { "name": "red", "value": "#FF0000" },
+  { "name": "blue", "value": "#0000FF" },
+  { "name": "green", "value": "#00FF00" },
+  { "name": "yellow", "value": "#FFFF00" },
+  { "name": "cyan", "value": "#00FFFF" },
+  { "name": "purple", "value": "#800080" },
+  { "name": "orange", "value": "#FF8000" }
+]

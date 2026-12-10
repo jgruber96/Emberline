@@ -2,8 +2,11 @@
 //!
 //! The interface (React, in `app/src`) holds no engine logic. Everything it
 //! needs comes through the commands defined here, which call the engine
-//! crates (brief section 6). In Phase 0 there is one command, [`app_info`],
-//! and one empty window.
+//! crates (brief section 6). So far there is one, [`app_info`]: the others
+//! the interface calls are listed in `docs/app-commands.md` and are answered
+//! by a stand-in inside the interface (`app/src/mock`) until Phase 2 writes
+//! them here. The tests at the end of this file hold what that stand-in
+//! copies from `ember-core` to `ember-core`.
 //!
 //! The app makes no network calls (brief section 9). Five things stand in
 //! the way of one being made by mistake, three of them here:
@@ -530,6 +533,145 @@ mod tests {
                 "the app depends on {name}, which the app's CI rule does not name: {rule}"
             );
         }
+    }
+
+    /// One of the stand-in engine's data files (`app/src/mock/data`), as JSON.
+    fn stand_in(name: &str) -> serde_json::Value {
+        let path = crate_folder().join("../src/mock/data").join(name);
+        let text = std::fs::read_to_string(&path)
+            .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+        serde_json::from_str(&text).unwrap_or_else(|error| panic!("{name} is not JSON: {error}"))
+    }
+
+    /// Until Phase 2 the interface is answered by a stand-in for the engine.
+    /// Where the stand-in repeats something `ember-core` defines, it must be
+    /// `ember-core`'s own: the screens are built on these values, and they
+    /// are what the real commands will return. To bring a file up to date,
+    /// write it again from the command line (`profile show --json`,
+    /// `materials list --json`, `materials do-not-laser --json`).
+    #[test]
+    fn the_stand_ins_machine_profile_is_the_built_in_one() {
+        let copy: ember_core::MachineProfile =
+            serde_json::from_value(stand_in("profile.json")).expect("a machine profile");
+        assert_eq!(copy, ember_core::MachineProfile::xtool_s1());
+    }
+
+    #[test]
+    fn the_stand_ins_materials_are_the_built_in_ones() {
+        let copy: Vec<ember_core::Material> =
+            serde_json::from_value(stand_in("materials.json")).expect("a list of materials");
+        assert_eq!(copy, ember_core::Material::builtin());
+    }
+
+    #[test]
+    fn the_stand_ins_do_not_laser_list_is_the_engines() {
+        use ember_core::safety;
+        let copy = stand_in("do-not-laser.json");
+        assert_eq!(copy["sources_read"], safety::SOURCES_READ);
+        assert_eq!(
+            copy["materials"],
+            serde_json::to_value(safety::DO_NOT_LASER).unwrap()
+        );
+        assert_eq!(
+            copy["sources"],
+            serde_json::to_value(safety::SOURCES).unwrap()
+        );
+        let keys: Vec<&String> = copy.as_object().expect("a table").keys().collect();
+        assert_eq!(keys, ["materials", "sources", "sources_read"]);
+    }
+
+    /// The lists the stand-in offers (`core-choices.json`) are the ones
+    /// `ember-core` defines, in its order, with its names and its facts. A
+    /// name here begins with a capital, since it is shown on its own.
+    #[test]
+    fn the_stand_ins_choices_are_the_ones_the_core_defines() {
+        use ember_core::machine::SpotOrientation;
+        use ember_core::{
+            BurnResult, LaserKind, LineInterval, MaterialFamily, Operation, RotaryMode, SourceKind,
+        };
+        use serde_json::{json, to_value};
+
+        fn capitalized(label: &str) -> String {
+            let mut letters = label.chars();
+            match letters.next() {
+                Some(first) => first.to_uppercase().chain(letters).collect(),
+                None => String::new(),
+            }
+        }
+
+        let copy = stand_in("core-choices.json");
+        let keys: Vec<&String> = copy.as_object().expect("a table").keys().collect();
+        assert_eq!(
+            keys,
+            [
+                "burn_results",
+                "laser_kinds",
+                "lines_per_cm",
+                "material_families",
+                "operations",
+                "rotary_modes",
+                "source_kinds",
+                "spot_orientations"
+            ]
+        );
+
+        assert_eq!(copy["source_kinds"], to_value(SourceKind::ALL).unwrap());
+        assert_eq!(copy["burn_results"], to_value(BurnResult::ALL).unwrap());
+        assert_eq!(
+            copy["spot_orientations"],
+            to_value([
+                SpotOrientation::Unconfirmed,
+                SpotOrientation::LongAxisAlongX,
+                SpotOrientation::LongAxisAlongY,
+            ])
+            .unwrap()
+        );
+
+        let families: Vec<serde_json::Value> = MaterialFamily::ALL
+            .iter()
+            .map(|family| {
+                json!({
+                    "id": family,
+                    "name": family.label(),
+                    "typical_burn_result": family.typical_burn_result(),
+                    "typical_lasers": family.typical_lasers(),
+                })
+            })
+            .collect();
+        assert_eq!(copy["material_families"], json!(families));
+
+        let lasers: Vec<serde_json::Value> = LaserKind::ALL
+            .iter()
+            .map(|kind| json!({ "id": kind, "name": capitalized(kind.label()) }))
+            .collect();
+        assert_eq!(copy["laser_kinds"], json!(lasers));
+
+        let modes: Vec<serde_json::Value> = RotaryMode::ALL
+            .iter()
+            .map(|mode| json!({ "id": mode, "name": capitalized(mode.label()) }))
+            .collect();
+        assert_eq!(copy["rotary_modes"], json!(modes));
+
+        let operations: Vec<serde_json::Value> = Operation::ALL
+            .iter()
+            .map(|operation| {
+                json!({
+                    "id": operation,
+                    "name": capitalized(operation.label()),
+                    "raster": operation.is_raster(),
+                    "needs_line_interval": operation.needs_line_interval(),
+                })
+            })
+            .collect();
+        assert_eq!(copy["operations"], json!(operations));
+
+        assert_eq!(
+            copy["lines_per_cm"],
+            json!({
+                "least": LineInterval::OFFERED_LINES_PER_CM.start(),
+                "most": LineInterval::OFFERED_LINES_PER_CM.end(),
+            })
+        );
     }
 
     #[test]
