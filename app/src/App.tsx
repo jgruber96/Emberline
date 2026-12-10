@@ -9,7 +9,9 @@ import { useStore } from "./lib/store";
 import { SampleDialog } from "./mock/SampleDialog";
 import { ChecklistScreen } from "./screens/ChecklistScreen";
 import { AdjustStep } from "./screens/job/AdjustStep";
+import { ExportStep } from "./screens/job/ExportStep";
 import { MaterialStep } from "./screens/job/MaterialStep";
+import { PreviewStep } from "./screens/job/PreviewStep";
 import { SourceStep } from "./screens/job/SourceStep";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { engineStore, loadApp, useAppState } from "./state/app";
@@ -28,7 +30,8 @@ function CurrentScreen({ route }: { route: Route }) {
       if (route.step === "source" || !job.draft) return <SourceStep />;
       if (route.step === "material") return <MaterialStep />;
       if (route.step === "adjust") return <AdjustStep />;
-      return <Standby />;
+      if (route.step === "preview") return <PreviewStep />;
+      return <ExportStep />;
     default:
       return <Standby />;
   }

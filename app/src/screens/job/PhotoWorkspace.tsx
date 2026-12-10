@@ -261,7 +261,7 @@ export function PhotoWorkspace() {
             {report && (
               <span className="field-hint">
                 {report.inverts_photo ? "Inverted: the bright parts of the picture are the parts lasered" : "Not inverted: the dark parts of the picture are the parts lasered"}
-                {photo.invert === "auto" && (draft.material ? `, because ${draft.material.name.toLowerCase()} burns ${draft.material.burn_result}.` : ". Choose a material to decide.")}
+                {photo.invert === "auto" && (draft.material ? `, because the material burns ${draft.material.burn_result}.` : ". Choose a material to decide.")}
                 {photo.invert !== "auto" && ", whatever the material."}
               </span>
             )}

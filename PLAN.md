@@ -452,7 +452,16 @@ to come.
       spacing and the arc. Under each, every layer's line interval, its
       size on the machine grid, its colour in the SVG, and power, speed and
       passes, with where each came from and nothing suggested.
-- [ ] **Preview**, with the side-by-side comparison, and **Export**.
+- [x] **Preview**, with the side-by-side comparison, and **Export**. The
+      preview shows the predicted burn or what goes to the laser, the burn on
+      a round object in 3D, and two dither methods or two line intervals
+      side by side at the same place and size, either of which can be kept;
+      it says once that it is a model, not a promise, and sums up the job,
+      its layers and its warnings. Export lists what stands in the way with
+      the way to each step; otherwise it asks for a folder (the last one
+      first), says which files it will write and which are there already,
+      writes over nothing unasked, can be stopped, and then lists what it
+      wrote and what to do next in the control software.
 - [ ] **Calibration**: the cards, and reading a ramp back.
 - [ ] **The logbook.**
 
@@ -488,8 +497,10 @@ own where the system's would be.
 | A layer offers the offered intervals only, shows its size on the machine grid, starts empty with no suggestion, says where each value came from, and puts the engine's problem beside the field | `adjust.test.tsx`, "the layer settings" |
 | Trace: grey levels make a layer each; the check of what the laser can hold marks what is too thin, goes stale when the job changes, and waits for a material; a drawing's corners are found, placed, dragged or dropped | `adjust.test.tsx`, "the trace workspace" |
 | Text: asks for text, takes a monogram of two or three letters, a batch from a file shown one by one or as a sheet, refuses a file that is not a list in the engine's words, and lists bundled fonts first | `adjust.test.tsx`, "the text workspace" |
+| The preview: the model notice shown until read, the burn or the output, two dither methods or two intervals side by side with one view, the one chosen kept, the object in 3D, the summary, a batch name by name | `app/tests/preview.test.tsx`, "the burn preview" |
+| The export: what stands in the way with the way there, the files it will write, nothing written over unasked, the last folder first, stopping it, its failure in the engine's words, and what to do next | `preview.test.tsx`, "the export" |
 | In the real app, a first run opens on the checklist and the theme is chosen in Settings | `app/tests/smoke/launch.mjs`, "The window" and "The look" |
-| In the real app, a photo job reaches Adjust and the picture drawn to order loads under the content security policy | `launch.mjs`, "A job" |
+| In the real app, a photo job goes from Adjust to Export: the picture drawn to order loads under the content security policy, two dither methods show side by side, and the export plan is listed | `launch.mjs`, "A job" |
 
 Stubs, all to be replaced in Phase 2 unless said otherwise:
 

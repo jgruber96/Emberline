@@ -21,6 +21,12 @@ const STEP_FIELDS: Partial<Record<JobStep, string[]>> = {
 
 const concerns = (problem: Problem, fields: string[]): boolean => fields.some((field) => problem.field === field || problem.field.startsWith(`${field}.`));
 
+/** The step that sets the field of the draft a problem is about. */
+export function stepFor(problem: Problem): JobStep {
+  for (const [step, fields] of Object.entries(STEP_FIELDS)) if (concerns(problem, fields)) return step as JobStep;
+  return "source";
+}
+
 /** Whether nothing is missing from a step any more. */
 export function stepDone(step: JobStep, job: JobState): boolean {
   if (!job.draft) return false;

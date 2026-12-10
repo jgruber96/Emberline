@@ -27,9 +27,11 @@ interface TumblerViewProps {
   design: Picture | null;
   /** What is shown, for those who cannot see it. */
   label: string;
+  /** Whether it fills the space it is given, as in the preview, rather than sitting beside figures. */
+  large?: boolean;
 }
 
-export function TumblerView({ scene, design, label }: TumblerViewProps) {
+export function TumblerView({ scene, design, label, large = false }: TumblerViewProps) {
   const frame = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const renderer = useRef<Renderer | null>(null);
@@ -123,7 +125,7 @@ export function TumblerView({ scene, design, label }: TumblerViewProps) {
   const round = (((-pose.yaw * 180) / Math.PI) % 360 + 360) % 360;
 
   return (
-    <div className="tumbler">
+    <div className={`tumbler${large ? " large" : ""}`}>
       <div
         ref={frame}
         className={`tumbler-frame${unavailable ? " unavailable" : ""}`}

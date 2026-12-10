@@ -145,7 +145,7 @@ describe("the photo workspace", () => {
 
   it("inverts by the material unless told otherwise", async () => {
     await adjusting("Photo", "lighthouse-45mp.jpg", "Powder coat");
-    expect(says()).toContain("Inverted: the bright parts of the picture are the parts lasered, because powder coat burns light.");
+    expect(says()).toContain("Inverted: the bright parts of the picture are the parts lasered, because the material burns light.");
     await click("Do not invert");
     expect(says()).toContain("Not inverted: the dark parts of the picture are the parts lasered, whatever the material.");
   });

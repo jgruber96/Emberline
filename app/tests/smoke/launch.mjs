@@ -595,6 +595,21 @@ async function main() {
     await sleep(250);
     await page.screenshot(join(shotsDir, "job-adjust.png"));
   }
+  await waitToPress(".screen-foot", "Next: preview");
+  await page.until("document.querySelector('.screen-head h1')?.textContent === 'Preview the burn'", "the Preview step");
+  await waitToPress(".workspace-controls", "Dither methods");
+  const compared = await page.until("(() => { const all = [...document.querySelectorAll('.compare .pane-picture')]; return all.length === 2 && all.every((img) => img.complete && img.naturalWidth > 0) && all.length; })()", "two pictures side by side");
+  check("the preview puts two dither methods side by side", compared === 2, compared);
+  if (shotsDir) {
+    await sleep(250);
+    await page.screenshot(join(shotsDir, "job-compare.png"));
+  }
+  await waitToPress(".screen-foot", "Next: export");
+  await waitToPress(".screen", "Choose a folder");
+  await waitToPress(".modal", "Laser jobs");
+  const planned = await page.until("document.querySelectorAll('.export-plan li').length", "the files to write");
+  check("the export says which files it will write", planned === 2, planned);
+  if (shotsDir) await page.screenshot(join(shotsDir, "job-export.png"));
 
   console.log("The network");
   const own = (url) => url.startsWith(`${APP_ORIGIN}/`) || url.startsWith("http://ipc.localhost/") || url.startsWith("ipc:") || url.startsWith("data:") || url.startsWith("blob:");
