@@ -4,9 +4,8 @@ What is done, what is next, and how to test it. Keep this current (brief
 section 9). The specification is [`docs/brief.md`](docs/brief.md); the rules
 are in [`CLAUDE.md`](CLAUDE.md).
 
-**Status:** Phase 0 and Phase 0.5 are built. Phase 0.5 awaits the owner's
-review of what it changed in the shared types (`docs/shared-types.md`, "What
-Phase 0.5 changed"). Phase 1 must not start until it is merged.
+**Status:** Phases 0, 0.5 and 1 are built and merged. Phase 2, integration,
+is on the branch `phase-2`; its section is at the end of this file.
 
 ---
 
@@ -88,7 +87,7 @@ npm run tauri dev      # to look at it
 | The committed fixtures are what the generator makes, on both systems | `ember-fixtures` `tests/committed.rs` |
 | The command line's help, options and exit statuses | `emberline-cli` `tests/cli.rs` |
 | `profile`, `materials` and `job` work end to end | `emberline-cli` `tests/profile.rs`, `materials.rs`, `job.rs` |
-| Each engine subcommand that is not built yet is a stub that exits 3 | `emberline-cli` `tests/photo.rs`, `geom.rs`, `text.rs`, `sim.rs` |
+| Each engine subcommand that was not built yet was a stub that exited 3 | replaced in Phase 1 by the real subcommands and their tests |
 | The theme is dark and light only, with Aurora's values | `app/tests/tokens.test.ts`, `theme.test.ts` |
 | No colour is written out in a stylesheet, the icon or a string of the interface's code, other than in the theme file; the system's colours only in high-contrast mode | `app/tests/tokens.test.ts`, "colours outside the theme file" |
 | The shell renders, and shows the engine's version | `app/tests/app.test.tsx` |
@@ -259,14 +258,11 @@ else is.
 
 | What | Where | Replaced by |
 |---|---|---|
-| `photo` subcommand exits 3 | `crates/emberline-cli/src/commands/photo.rs`, `tests/photo.rs` | workstream 2 |
-| `geom` subcommand exits 3 | `.../commands/geom.rs`, `tests/geom.rs` | workstream 3 |
 | The logbook cannot be listed: `io.rs` has no way to list a folder | `emberline-cli sim logbook` finds an entry by name only | Phase 2, when the app needs the list |
 | Overlapping outlines are not welded | `ember-text` (workstream 4, "Not done") | the owner's trial in Studio says whether it is needed |
 | No job sheet, and no export of a whole job in one step | `ember-export`; `emberline-cli export` checks files and writes calibration files only | Phase 2 |
 | The app icon is a placeholder | `app/src/assets/icon.svg`, `app/src-tauri/icons/` | the owner's choice |
 | The app shows the do-not-laser warning and the colour-profile note from the stand-in engine's answers, not yet the engine's | `app/src/mock` | Phase 2 (wiring) |
-| One performance budget so far, the reader's | `crates/ember-import/tests/budget.rs` | workstream 2 adds the dither's |
 | No golden files yet | `testdata/golden/` does not exist | Phase 1 and 2 |
 | No JSON migration yet | `ember_core::json::from_json` refuses older versions | the first format change |
 | Colour profiles are reported, not converted | `ember-import` (decision 18) | only if real jobs come out wrong for it |
@@ -603,13 +599,6 @@ Everything deliberately unfinished in this workstream. Nothing else is.
 | The defaults are reasoned, not proven on the laser: Jarvis-Judice-Ninke as the dither, a sharpening radius of 0.1 mm, a 3 mm radius for local contrast, 20 per cm at 45 degrees for a halftone | `Dither::default`, `tone::SHARPEN_RADIUS_MM`, `tone::LOCAL_CONTRAST_RADIUS_MM` | Phase 3, from the dither-method card and real jobs |
 | Colour becomes grey by luminance alone; there is no mixing of channels | `Source::new` | only if real jobs ask for it |
 
-This branch also makes three lines outside this section out of date, which
-it leaves for whoever merges, since a workstream keeps to its own section:
-in "Stubs and placeholders", the rows "`photo` subcommand exits 3" and "One
-performance budget so far, the reader's", and in "Five empty engine crates"
-the mention of `ember-photo`; and in `crates/emberline-cli/README.md`, the
-row that calls `photo` a stub.
-
 #### Choices made here, accepted
 
 The owner accepted every choice this workstream put up for review (the
@@ -703,8 +692,7 @@ cargo run -p emberline-cli -- geom warp out/cal/square-100mm.svg -o out/on-tumbl
 #### Not built, and assumed
 
 Everything of this workstream that is deliberately unfinished or rests on an
-assumption. The two `geom` rows of "Stubs and placeholders" above no longer
-hold: the subcommand and the crate are built.
+assumption.
 
 | What | Where | Until |
 |---|---|---|
@@ -745,10 +733,6 @@ hold: the subcommand and the crate are built.
   (`emberline.rotary-setup`), which `geom rotary --save-setup` writes.
 - **The job sheet** should print `report.reference` (the diameter to type
   into Studio) and which end the top of the design points to.
-- **`commands/mod.rs`**: once all five stubs are replaced, `not_implemented`
-  is used only by its own test, and the lint will say so.
-- **`crates/emberline-cli/README.md`** still lists `geom` as a stub; it is
-  outside what a workstream may touch.
 
 ### Workstream 4 — text (`ws-text`, `ember-text`)
 
