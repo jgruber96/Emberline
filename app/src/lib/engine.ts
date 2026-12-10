@@ -1,23 +1,269 @@
 /*
- * The engine, as the interface sees it: one typed function per Tauri command.
+ * The engine, as the interface sees it: one typed function per command.
  *
  * The interface never reimplements engine logic; anything it needs to know or
  * do goes through a command (brief section 6). Values cross as JSON with the
  * engine's own snake_case names, so a name means the same thing in Rust, in a
- * saved file and here.
+ * saved file and here. docs/app-commands.md describes every command.
+ *
+ * Until Phase 2 wires the app to the real engine, every command but
+ * `app_info` is answered by the stand-in in src/mock. `call` is the one place
+ * that knows: a command the stand-in answers goes there, any other goes to
+ * the Rust side. Wiring a command is writing it in src-tauri and deleting its
+ * entry from the stand-in's table; nothing above this file changes.
  */
 
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
+import { mocked, mockedCommands } from "../mock";
+import type {
+  AppInfo,
+  CalibrationCard,
+  CardSetup,
+  Choices,
+  DoNotLaserList,
+  EngineErrorData,
+  ErrorKind,
+  ExportPlan,
+  ExportReport,
+  Font,
+  ImportCheck,
+  ImportFiles,
+  JobDraft,
+  JobReport,
+  Logbook,
+  LogbookEntry,
+  MachineProfile,
+  Material,
+  MaterialCheck,
+  MaterialInput,
+  Materials,
+  Operation,
+  Picture,
+  PictureSource,
+  Point,
+  Preferences,
+  Preview,
+  PreviewStage,
+  Problem,
+  ProfileReport,
+  Progress,
+  ReadBack,
+  SourceKind,
+  TraceReport,
+  View,
+} from "./engine-types";
 
-/** What `app_info` returns. */
-export interface AppInfo {
-  /** The product's display name. */
-  name: string;
-  /** The app's version. */
-  version: string;
-  /** The engine's version. */
-  engine_version: string;
+export type * from "./engine-types";
+
+/** An error from the engine: `ember_core::Error`, or a failure to reach it at all. */
+export class EngineError extends Error {
+  readonly kind: ErrorKind;
+  /** For `invalid`: every problem, by field. */
+  readonly problems: Problem[];
+
+  constructor(data: EngineErrorData) {
+    super(data.message);
+    this.name = "EngineError";
+    this.kind = data.kind;
+    this.problems = data.problems;
+  }
 }
 
+const isErrorData = (value: unknown): value is EngineErrorData => typeof value === "object" && value !== null && typeof (value as EngineErrorData).kind === "string" && typeof (value as EngineErrorData).message === "string";
+
+/** Whatever a command failed with, as an `EngineError`. */
+export function toEngineError(error: unknown): EngineError {
+  if (error instanceof EngineError) return error;
+  if (isErrorData(error)) return new EngineError({ kind: error.kind, message: error.message, problems: Array.isArray(error.problems) ? error.problems : [] });
+  // Not the engine's own error: the command could not be reached, or threw.
+  const message = error instanceof Error ? error.message : String(error);
+  return new EngineError({ kind: "other", message, problems: [] });
+}
+
+/** How to follow a command that takes a while, and how to call it off. */
+export interface Running {
+  onProgress?(progress: Progress): void;
+  /** Aborting it tells the engine to stop; the command then fails, and the caller already knows why. */
+  signal?: AbortSignal;
+}
+
+let tasks = 0;
+
+/**
+ * Runs a command. With `running`, the command is one that takes a while: it
+ * is given a task name to be cancelled by and a way to report progress.
+ */
+async function call<T>(command: string, args: Record<string, unknown> = {}, running?: Running): Promise<T> {
+  let payload = args;
+  let stopListening = () => {};
+  if (running) {
+    const task = `task-${++tasks}`;
+    payload = { ...args, task };
+    const signal = running.signal;
+    if (signal) {
+      const cancel = () => void call("task_cancel", { task }).catch(() => {});
+      if (signal.aborted) cancel();
+      else {
+        signal.addEventListener("abort", cancel, { once: true });
+        stopListening = () => signal.removeEventListener("abort", cancel);
+      }
+    }
+  }
+  try {
+    const standIn = mocked(command);
+    if (standIn) return (await standIn(payload, (progress) => running?.onProgress?.(progress))) as T;
+    if (running) {
+      const progress = new Channel<Progress>();
+      progress.onmessage = (message) => running.onProgress?.(message);
+      payload = { ...payload, progress };
+    }
+    return await invoke<T>(command, payload);
+  } catch (error) {
+    throw toEngineError(error);
+  } finally {
+    stopListening();
+  }
+}
+
+/** The commands the stand-in answers; empty once the app is wired to the engine. */
+export const standInCommands = (): string[] => mockedCommands();
+
+const urls = new WeakMap<Picture, string>();
+
+/** A picture as an address an `<img>` can show. */
+export function pictureUrl(picture: Picture): string {
+  let url = urls.get(picture);
+  if (url === undefined) {
+    url = `data:image/png;base64,${picture.png}`;
+    urls.set(picture, url);
+  }
+  return url;
+}
+
+// ---- The app
+
 /** Names and versions, from the engine. */
-export const appInfo = (): Promise<AppInfo> => invoke<AppInfo>("app_info");
+export const appInfo = (): Promise<AppInfo> => call<AppInfo>("app_info");
+
+/** Every list the interface offers that the engine defines. */
+export const choices = (): Promise<Choices> => call<Choices>("choices");
+
+// ---- The machine profile
+
+/** The profile in use, with what follows from it. */
+export const profileGet = (): Promise<ProfileReport> => call<ProfileReport>("profile_get");
+
+/** What the engine makes of a profile that is being edited; nothing is saved. */
+export const profileCheck = (profile: MachineProfile): Promise<ProfileReport> => call<ProfileReport>("profile_check", { profile });
+
+/** Saves a profile and puts it in use. Fails as `invalid` if it has problems. */
+export const profileSave = (profile: MachineProfile): Promise<ProfileReport> => call<ProfileReport>("profile_save", { profile });
+
+/** Goes back to the built-in profile. */
+export const profileReset = (): Promise<ProfileReport> => call<ProfileReport>("profile_reset");
+
+// ---- Preferences
+
+export const preferencesGet = (): Promise<Preferences> => call<Preferences>("preferences_get");
+
+export const preferencesSave = (preferences: Preferences): Promise<Preferences> => call<Preferences>("preferences_save", { preferences });
+
+// ---- Materials and the do-not-laser list
+
+export const materialsList = (): Promise<Materials> => call<Materials>("materials_list");
+
+/** Adds one of the owner's own materials, or replaces it. */
+export const materialSave = (material: MaterialInput): Promise<Material> => call<Material>("material_save", { material });
+
+export const materialDelete = (id: string): Promise<null> => call<null>("material_delete", { id });
+
+/** Holds a material's name against the do-not-laser list. */
+export const materialCheck = (name: string): Promise<MaterialCheck> => call<MaterialCheck>("material_check", { name });
+
+/** The whole do-not-laser list, with its sources. */
+export const doNotLaserList = (): Promise<DoNotLaserList> => call<DoNotLaserList>("do_not_laser_list");
+
+// ---- Files and folders: the system's own dialogs, opened by the engine
+
+/** Lets the owner pick a PNG or a JPEG. Null if they thought better of it. */
+export const pictureChoose = (): Promise<string | null> => call<string | null>("picture_choose");
+
+/** Lets the owner pick a list of names. */
+export const textFileChoose = (): Promise<string | null> => call<string | null>("text_file_choose");
+
+/** Lets the owner pick a folder, starting from `start` if it is given. */
+export const folderChoose = (start: string | null): Promise<string | null> => call<string | null>("folder_choose", { start });
+
+// ---- Pictures
+
+/** Reads a picture file and keeps it for the commands that follow. */
+export const sourceOpen = (path: string, running: Running = {}): Promise<PictureSource> => call<PictureSource>("source_open", { path }, running);
+
+/** Lets go of an opened picture. */
+export const sourceClose = (id: string): Promise<null> => call<null>("source_close", { id });
+
+// ---- The job
+
+/**
+ * A draft for a new job from this source, with the engine's starting values.
+ * With `keep`, the material, the object and the placement of that draft are
+ * carried over.
+ */
+export const jobNew = (source: SourceKind, picture: string | null, keep: JobDraft | null): Promise<JobDraft> => call<JobDraft>("job_new", { source, picture, keep });
+
+/** Everything that follows from a draft: what is wrong, what to know, and the figures. */
+export const jobCheck = (draft: JobDraft): Promise<JobReport> => call<JobReport>("job_check", { draft });
+
+/** One picture of a job: a stage of it, and a part of that stage's page. `item` picks one name of a batch. */
+export const jobPreview = (draft: JobDraft, stage: PreviewStage, view: View, item: number | null, running: Running = {}): Promise<Preview> => call<Preview>("job_preview", { draft, stage, view, item }, running);
+
+/** What a trace came to: its paths and nodes, and what the laser cannot hold. */
+export const traceInspect = (draft: JobDraft, running: Running = {}): Promise<TraceReport> => call<TraceReport>("trace_inspect", { draft }, running);
+
+/** The engine's first guess at where the page is in a photographed drawing. */
+export const traceFindPage = (picture: string): Promise<[Point, Point, Point, Point] | null> => call<[Point, Point, Point, Point] | null>("trace_find_page", { picture });
+
+/** The fonts that can be used: the bundled ones, then the installed ones. */
+export const fontsList = (): Promise<Font[]> => call<Font[]>("fonts_list");
+
+/** Reads a list of names from a text file. */
+export const namesImport = (path: string): Promise<string[]> => call<string[]>("names_import", { path });
+
+/** What exporting the job to `folder` would write, and what is already there. */
+export const jobExportPlan = (draft: JobDraft, folder: string): Promise<ExportPlan> => call<ExportPlan>("job_export_plan", { draft, folder });
+
+/** Writes the job's files. Without `replace` it refuses to write over a file that is there. */
+export const jobExport = (draft: JobDraft, folder: string, replace: boolean, running: Running = {}): Promise<ExportReport> => call<ExportReport>("job_export", { draft, folder, replace }, running);
+
+// ---- Calibration
+
+export const calibrationCards = (): Promise<CalibrationCard[]> => call<CalibrationCard[]>("calibration_cards");
+
+export const calibrationCardPreview = (setup: CardSetup, view: View): Promise<Preview> => call<Preview>("calibration_card_preview", { setup, view });
+
+export const calibrationCardExport = (setup: CardSetup, folder: string, replace: boolean): Promise<ExportReport> => call<ExportReport>("calibration_card_export", { setup, folder, replace });
+
+/** Reads a burned grey ramp from a photo of it. */
+export const calibrationReadPhoto = (setup: CardSetup, operation: Operation, picture: string): Promise<ReadBack> => call<ReadBack>("calibration_read_photo", { setup, operation, picture });
+
+/** Reads a burned grey ramp from the first step that shows and the last that can be told from the one before. */
+export const calibrationReadSteps = (setup: CardSetup, operation: Operation, first_visible: number, last_distinct: number): Promise<ReadBack> =>
+  call<ReadBack>("calibration_read_steps", { setup, operation, first_visible, last_distinct });
+
+/** What to look for after importing each calibration file into the control software. */
+export const importChecks = (): Promise<ImportCheck[]> => call<ImportCheck[]>("import_checks");
+
+/** Writes the files for the one calibration import of the first-run checklist. */
+export const importFilesExport = (folder: string, replace: boolean): Promise<ImportFiles> => call<ImportFiles>("import_files_export", { folder, replace });
+
+// ---- The logbook
+
+export const logbookList = (): Promise<Logbook> => call<Logbook>("logbook_list");
+
+/** Saves an entry. There is one for each material, module and operation. */
+export const logbookSave = (entry: LogbookEntry): Promise<LogbookEntry> => call<LogbookEntry>("logbook_save", { entry });
+
+export const logbookDelete = (id: string): Promise<null> => call<null>("logbook_delete", { id });
+
+/** Attaches a photo of the result to an entry, or with null takes it away. */
+export const logbookSetPhoto = (id: string, path: string | null): Promise<LogbookEntry> => call<LogbookEntry>("logbook_set_photo", { id, path });

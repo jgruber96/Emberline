@@ -432,7 +432,11 @@ async function whereTheWindowIs(page) {
     return { error: error.message };
   }
 }
-const onTheApp = (where) => where.marked === true && where.at === `${APP_ORIGIN}/` && where.shell === true;
+// The app's screens are addressed after the `#` (src/lib/route.ts), which
+// moves within the page and never loads another: the page is the app's own
+// one address, whatever screen it shows, and the mark proves it is the same
+// document as before the attempt.
+const onTheApp = (where) => where.marked === true && typeof where.at === "string" && where.at.replace(/#.*$/, "") === `${APP_ORIGIN}/` && where.shell === true;
 
 /**
  * Runs `script` in the page: an attempt to take the window elsewhere, of a
@@ -515,12 +519,17 @@ async function main() {
 
   const text = (selector) => page.evaluate(`document.querySelector(${JSON.stringify(selector)})?.textContent ?? null`);
   const style = (selector, property) => page.evaluate(`getComputedStyle(document.querySelector(${JSON.stringify(selector)})).${property}`);
-  const press = (label) => page.evaluate(`[...document.querySelectorAll('.segmented button')].find((b) => b.textContent === ${JSON.stringify(label)}).click()`);
+  const press = (label) => page.evaluate(`[...document.querySelectorAll('.segmented[aria-label="Theme"] button')].find((b) => b.textContent === ${JSON.stringify(label)}).click()`);
 
   console.log("The window");
   check("the page title is the product name", (await page.evaluate("document.title")) === productName, await page.evaluate("document.title"));
   check("the title bar shows the product name", (await text(".tb-title-name")) === productName, await text(".tb-title-name"));
-  check("the empty state shows the product name", (await text(".empty h1")) === productName, await text(".empty h1"));
+  // The smoke build starts with no data of its own, so this is a first run.
+  // The sheet starts on a new job until the preferences are read, and then
+  // turns to the checklist; a time-out here fails the run, with what it shows.
+  const opening = await page.until("document.querySelector('.screen-head h1')?.textContent === 'First-run checklist' && location.hash", "the first-run checklist");
+  check("a first run opens on the first-run checklist", opening === "#/checklist", opening);
+  check("the sidebar offers the job, the workshop and the setup", (await page.evaluate("[...document.querySelectorAll('.sidebar h2')].map((h) => h.textContent).join()")) === "Job,Workshop,Setup");
   check("the app draws its own window buttons", (await page.evaluate("document.querySelectorAll('.win-buttons button').length")) === 3);
   check("the title bar drags the window", await page.evaluate("document.querySelector('.toolbar').hasAttribute('data-tauri-drag-region')"));
 
@@ -530,6 +539,9 @@ async function main() {
   check("the app's version is shown", /^Version \d+\.\d+\.\d+$/.test((await text(".app-version")) ?? ""), await text(".app-version"));
 
   console.log("The look");
+  // The theme is chosen in Settings.
+  await page.evaluate("location.hash = '#/settings'");
+  await page.until("document.querySelector('.segmented[aria-label=\"Theme\"]') !== null", "Settings to open");
   await page.evaluate("document.fonts.ready.then(() => true)");
   check("Inter is loaded from the app itself", await page.evaluate("document.fonts.check('13px Inter')"));
   check("the interface is set in Inter", (await style("body", "fontFamily")).startsWith("Inter"), await style("body", "fontFamily"));
@@ -537,7 +549,7 @@ async function main() {
   await press("Light");
   check("light: the sheet is the Aurora light background", (await style(".panes", "backgroundColor")) === LIGHT_BG, await style(".panes", "backgroundColor"));
   check("light: the chrome is the Aurora light bar", (await style(".app", "backgroundColor")) === LIGHT_BAR, await style(".app", "backgroundColor"));
-  check("light: the choice is marked", (await page.evaluate("document.querySelector('.segmented .active').textContent")) === "Light");
+  check("light: the choice is marked", (await page.evaluate("document.querySelector('.segmented[aria-label=\"Theme\"] .active').textContent")) === "Light");
   if (shotsDir) {
     mkdirSync(shotsDir, { recursive: true });
     await sleep(250);
@@ -555,6 +567,62 @@ async function main() {
   await press("System");
   check("system: no theme is forced", !(await page.evaluate("document.documentElement.hasAttribute('data-theme')")));
   check("there is no accent to choose", !(await page.evaluate("document.documentElement.hasAttribute('data-accent')")));
+
+  // A job as far as the stand-in engine takes it, so that what jsdom cannot
+  // show is seen here: the picture drawn to order loads under the content
+  // security policy, and the workspace is laid out in a real web view.
+  console.log("A job");
+  const pressIn = (within, label) =>
+    page.evaluate(`(() => { const b = [...document.querySelectorAll(${JSON.stringify(`${within} button`)})].find((each) => each.textContent.includes(${JSON.stringify(label)}) && !each.disabled); b?.click(); return Boolean(b); })()`);
+  const waitToPress = async (within, label) => {
+    await page.until(`[...document.querySelectorAll(${JSON.stringify(`${within} button`)})].some((each) => each.textContent.includes(${JSON.stringify(label)}) && !each.disabled)`, `the button "${label}"`);
+    return pressIn(within, label);
+  };
+  await page.evaluate("location.hash = '#/job/source'");
+  await waitToPress(".kind-cards", "Photo");
+  await waitToPress(".screen", "Choose a picture");
+  await waitToPress(".modal", "lighthouse-45mp.jpg");
+  await waitToPress(".screen-foot", "Next: material and object");
+  await waitToPress('[aria-label="Materials"]', "Wood");
+  await waitToPress(".screen-foot", "Next: adjust");
+  const heading = await page.until("document.querySelector('.screen-head h1')?.textContent === 'Adjust the photo' && 'Adjust the photo'", "the Adjust step");
+  check("a photo job reaches the Adjust step", heading === "Adjust the photo", heading);
+  const drawn = await page.until("(() => { const img = document.querySelector('.pane-picture'); return img && img.complete && img.naturalWidth > 0 && `${img.naturalWidth}×${img.naturalHeight}`; })()", "the picture to be drawn");
+  check("the picture drawn to order loads in the web view", Boolean(drawn), drawn);
+  // Measured against the sheet beside the sidebar, not in pixels: a CI runner's window is not the size of this one.
+  const pane = await page.evaluate("(() => { const size = (selector) => { const box = document.querySelector(selector).getBoundingClientRect(); return { width: Math.round(box.width), height: Math.round(box.height) }; }; return { picture: size('.pane-frame'), sheet: size('.panes') }; })()");
+  check("the picture has most of the sheet", pane.picture.width >= pane.sheet.width / 2 && pane.picture.height >= pane.sheet.height / 2, pane);
+  if (shotsDir) {
+    await sleep(250);
+    await page.screenshot(join(shotsDir, "job-adjust.png"));
+  }
+  await waitToPress(".screen-foot", "Next: preview");
+  await page.until("document.querySelector('.screen-head h1')?.textContent === 'Preview the burn'", "the Preview step");
+  await waitToPress(".workspace-controls", "Dither methods");
+  const compared = await page.until("(() => { const all = [...document.querySelectorAll('.compare .pane-picture')]; return all.length === 2 && all.every((img) => img.complete && img.naturalWidth > 0) && all.length; })()", "two pictures side by side");
+  check("the preview puts two dither methods side by side", compared === 2, compared);
+  if (shotsDir) {
+    await sleep(250);
+    await page.screenshot(join(shotsDir, "job-compare.png"));
+  }
+  await waitToPress(".screen-foot", "Next: export");
+  await waitToPress(".screen", "Choose a folder");
+  await waitToPress(".modal", "Laser jobs");
+  const planned = await page.until("document.querySelectorAll('.export-plan li').length", "the files to write");
+  check("the export says which files it will write", planned === 2, planned);
+  if (shotsDir) await page.screenshot(join(shotsDir, "job-export.png"));
+
+  console.log("The workshop");
+  await page.evaluate("location.hash = '#/calibration'");
+  await waitToPress('[aria-label="Materials"]', "Wood");
+  const card = await page.until("(() => { const img = document.querySelector('.card-preview .pane-picture'); return img && img.complete && img.naturalWidth > 0 && `${img.naturalWidth}×${img.naturalHeight}`; })()", "the card to be drawn");
+  check("a calibration card is drawn for the material", Boolean(card), card);
+  if (shotsDir) await page.screenshot(join(shotsDir, "calibration.png"));
+  await page.evaluate("location.hash = '#/logbook'");
+  await waitToPress(".screen-head", "New entry");
+  const editor = await page.until("document.querySelector('.modal h1')?.textContent", "the logbook entry editor");
+  check("the logbook opens an entry to write", editor === "A new logbook entry", editor);
+  if (shotsDir) await page.screenshot(join(shotsDir, "logbook-entry.png"));
 
   console.log("The network");
   const own = (url) => url.startsWith(`${APP_ORIGIN}/`) || url.startsWith("http://ipc.localhost/") || url.startsWith("ipc:") || url.startsWith("data:") || url.startsWith("blob:");

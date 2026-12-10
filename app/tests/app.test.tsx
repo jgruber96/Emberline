@@ -1,63 +1,34 @@
 import { clearMocks, mockIPC, mockWindows } from "@tauri-apps/api/mocks";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import App from "../src/App";
-
-// Tells React that `act` is in use, so it does not warn.
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+import { afterEach, describe, expect, it } from "vitest";
+import { standIn } from "../src/mock";
+import { all, button, click, close, field, fill, go, says, show, text, under } from "./helpers/app";
 
 /** The flag the Tauri runtime sets on the page, which `isTauri()` reads. */
 const inTauri = (on: boolean) => {
   (globalThis as { isTauri?: boolean }).isTauri = on || undefined;
 };
 
-let container: HTMLDivElement;
-let root: Root;
-
-/** Renders the app and lets its effects and pending promises settle. */
-async function show(): Promise<void> {
-  await act(async () => {
-    root.render(<App />);
-  });
-}
-
-const text = (selector: string) => container.querySelector(selector)?.textContent ?? null;
-
-beforeEach(() => {
-  localStorage.clear();
-  delete document.documentElement.dataset.theme;
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
-});
-
 afterEach(() => {
-  act(() => root.unmount());
-  container.remove();
+  close();
   inTauri(false);
   clearMocks();
 });
 
-describe("the empty shell", () => {
+const heading = () => text(".screen-head h1");
+
+describe("the window", () => {
   it("shows the product name, taken from the build and not spelled in the code", async () => {
     await show();
     expect(__APP_NAME__.length).toBeGreaterThan(0);
     expect(text(".tb-title-name")).toBe(__APP_NAME__);
-    expect(text(".empty h1")).toBe(__APP_NAME__);
-  });
-
-  it("says plainly that it is empty", async () => {
-    await show();
-    expect(text(".empty")).toContain("this is the empty shell");
   });
 
   it("runs in a plain browser, without the engine", async () => {
     await show();
     expect(text(".engine-state")).toBe("Running in a browser, without the engine");
-    expect(container.querySelector(".app-version")).toBeNull();
+    expect(all(".app-version")).toHaveLength(0);
     // No window frame of its own outside the app.
-    expect(container.querySelector(".win-buttons")).toBeNull();
+    expect(all(".win-buttons")).toHaveLength(0);
   });
 
   it("shows the engine's version once the engine answers", async () => {
@@ -69,6 +40,7 @@ describe("the empty shell", () => {
       throw new Error(`unexpected command ${cmd}`);
     });
     await show();
+    // The one command the Rust side answers; every other went to the stand-in.
     expect(calls).toEqual(["app_info"]);
     expect(text(".engine-state")).toBe("Engine 4.5.6");
     expect(text(".app-version")).toBe("Version 1.2.3");
@@ -83,34 +55,85 @@ describe("the empty shell", () => {
     expect(text(".engine-state")).toContain("The engine did not answer");
     expect(text(".engine-state")).toContain("no such command");
   });
+
+  it("says that what it shows is sample data, for as long as a stand-in answers", async () => {
+    await show();
+    expect(text(".statusbar .stand-in")).toBe("Sample data: the engine is not connected yet");
+  });
+
+  it("says why it could not start, and starts when asked again", async () => {
+    standIn.failNext("profile_get", { kind: "io", message: "profile.json: Access is denied. (os error 5)", problems: [] });
+    await show();
+    expect(says()).toContain(`${__APP_NAME__} could not start`);
+    expect(says()).toContain("profile.json: Access is denied.");
+    expect(all(".screen")).toHaveLength(0);
+    await click("Try again");
+    expect(all(".screen")).toHaveLength(1);
+  });
+
+  it("opens on the checklist the first time, and on a new job once that is finished", async () => {
+    await show("");
+    expect(heading()).toBe("First-run checklist");
+    expect(all(".nav-dot")).toHaveLength(1);
+    close();
+
+    const preferences = standIn.state().preferences;
+    preferences.checklist.finished = true;
+    await show("");
+    expect(heading()).toBe("What are you starting from?");
+    expect(all(".nav-dot")).toHaveLength(0);
+  });
+
+  it("goes where the sidebar says, and marks where it is", async () => {
+    await show();
+    const current = () => all(".nav-item.active").map((item) => item.textContent);
+    expect(current()).toEqual(["1Source"]);
+    for (const [item, title] of [
+      ["Settings", "Settings"],
+      ["First-run checklist", "First-run checklist"],
+      ["Source", "What are you starting from?"],
+    ]) {
+      await click(button(item, document.querySelector(".sidebar") as HTMLElement));
+      expect(heading()).toBe(title);
+      expect(current()).toHaveLength(1);
+      expect(current()[0]).toContain(item);
+    }
+    // The later steps of a job open once there is a job.
+    expect(button("Material and object").disabled).toBe(true);
+    await go("#/job/export");
+    expect(heading()).toBe("What are you starting from?");
+  });
 });
 
-describe("the theme control", () => {
-  const buttons = () => [...container.querySelectorAll<HTMLButtonElement>(".segmented button")];
-  const pressed = () => buttons().filter((b) => b.getAttribute("aria-pressed") === "true").map((b) => b.textContent);
+describe("the theme, in Settings", () => {
+  const buttons = () => all<HTMLButtonElement>('.segmented[aria-label="Theme"] button');
+  const pressed = () => buttons().filter((each) => each.getAttribute("aria-pressed") === "true").map((each) => each.textContent);
+
+  it("is not in the title bar any more", async () => {
+    await show();
+    expect(all(".toolbar .segmented")).toHaveLength(0);
+  });
 
   it("offers System, Light and Dark and starts on System", async () => {
-    await show();
-    expect(buttons().map((b) => b.textContent)).toEqual(["System", "Light", "Dark"]);
+    await show("#/settings");
+    expect(buttons().map((each) => each.textContent)).toEqual(["System", "Light", "Dark"]);
     expect(pressed()).toEqual(["System"]);
-    expect(container.querySelector(".segmented")?.getAttribute("aria-label")).toBe("Theme");
   });
 
   it("switches the page and remembers", async () => {
-    await show();
-    await act(async () => buttons()[2].click());
+    await show("#/settings");
+    await click(buttons()[2]);
     expect(document.documentElement.dataset.theme).toBe("dark");
     expect(pressed()).toEqual(["Dark"]);
     expect(localStorage.getItem("theme")).toBe("dark");
-
-    await act(async () => buttons()[0].click());
+    await click(buttons()[0]);
     expect(document.documentElement.hasAttribute("data-theme")).toBe(false);
     expect(pressed()).toEqual(["System"]);
   });
 
   it("starts on the remembered theme", async () => {
     localStorage.setItem("theme", "light");
-    await show();
+    await show("#/settings");
     expect(pressed()).toEqual(["Light"]);
   });
 
@@ -123,8 +146,67 @@ describe("the theme control", () => {
       if (cmd === "plugin:window|set_theme") return void themes.push((payload as { value: unknown }).value);
       throw new Error(`unexpected command ${cmd}`);
     });
-    await show();
-    await act(async () => buttons()[1].click());
+    await show("#/settings");
+    await click(buttons()[1]);
     expect(themes).toEqual(["light"]);
+  });
+});
+
+describe("the machine profile, in Settings", () => {
+  it("shows every figure of the built-in profile, and what is still to confirm", async () => {
+    await show("#/settings");
+    expect(field("Machine").value).toBe("xTool S1");
+    expect(field("Working area, width").value).toBe("498");
+    expect(field("Working area, height").value).toBe("319");
+    expect(field("Top speed").value).toBe("600");
+    expect(field("Tallest object with it").value).toBe("133.5");
+    expect(field("Roller: largest diameter").value).toBe("198");
+    expect(says()).toContain("Still to confirm on the machine");
+    expect(says()).toContain("Not Class 1 with this setup: wear laser safety glasses");
+    expect(all(".machine .card-head .chip").map((chip) => chip.textContent)).toEqual(["The built-in profile"]);
+    expect(button("Save").disabled).toBe(true);
+  });
+
+  it("puts the engine's problem beside the field it is about, and will not save until it is gone", async () => {
+    await show("#/settings");
+    await fill("Top speed", 0);
+    expect(under("Top speed")).toBe("Must be greater than zero");
+    expect(button("Save").disabled).toBe(true);
+    // Half a number is not sent to the engine at all.
+    await fill("Top speed", "6x");
+    expect(under("Top speed")).toBe("Type a number");
+    await fill("Top speed", 650);
+    expect(under("Top speed")).toBe("");
+    expect(button("Save").disabled).toBe(false);
+  });
+
+  it("saves a change, and follows it through to what depends on it", async () => {
+    await show("#/settings");
+    await click(button("A riser base is fitted"));
+    expect(says()).toContain("Enclosed: a Class 1 laser product");
+    await click("Save");
+    expect(standIn.state().profile.riser).toBeNull();
+    expect(all(".machine .card-head .chip")).toHaveLength(0);
+    // No riser, no base plate positions to measure at.
+    expect(says()).toContain("No riser is fitted, so there are no base plate positions to measure at.");
+    // And back again, after being asked.
+    await click("Go back to the built-in profile…");
+    await click(button("Go back to the built-in profile", document.querySelector(".modal") as HTMLElement));
+    expect(standIn.state().profile.riser?.name).toBe("xTool S1 Riser Base");
+    expect(field("Clearance at position 4").value).toBe("");
+  });
+
+  it("keeps what was measured as it is typed, and shows what the engine refuses", async () => {
+    await show("#/settings");
+    await fill("Clearance at position 2", 142.5);
+    await fill("Base plate position in use", "2");
+    expect(standIn.state().preferences.fit.clearance_mm).toEqual([null, 142.5, null, null]);
+    expect(standIn.state().preferences.fit.base_plate_position).toBe(2);
+    await fill("A design may go this far round an object", 0);
+    expect(under("A design may go this far round an object")).toBe("Must be greater than 0 and at most 100");
+    expect(standIn.state().preferences.max_wrap_percent).toBe(40);
+    // No limit for the focus error is assumed.
+    expect(field("Focus may drift this far across a design").value).toBe("");
+    expect(field("Focus may drift this far across a design").placeholder).toBe("No limit set");
   });
 });

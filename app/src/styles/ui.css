@@ -1,0 +1,1071 @@
+/*
+ * The controls and the furniture every screen shares: the sidebar, a
+ * screen's frame, cards, fields, buttons, banners and dialogs. Colours come
+ * from theme.css; none is written here.
+ *
+ * Where Marklet has the same thing (src/styles/app.css; see
+ * docs/aurora-theme.md) the rule is Marklet's: the sidebar's headings and
+ * rows, .btn and .btn-primary, .select, .switch, the settings rows and the
+ * dialog. The rest was written for Emberline in the same manner.
+ */
+
+/* Text that can be selected and copied: values, paths, messages. */
+.selectable {
+  user-select: text;
+}
+
+.icon {
+  flex: none;
+}
+
+/* The sidebar: where the owner is, and where else there is to go. */
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  width: 212px;
+  min-width: 0;
+  overflow-y: auto;
+  padding-bottom: 8px;
+}
+
+.side-section {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+}
+
+.side-section h2 {
+  margin: 0;
+  padding: 14px 16px 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.nav-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  height: 30px;
+  margin: 1px 8px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  text-align: left;
+  cursor: pointer;
+}
+
+.nav-item:hover:not(:disabled) {
+  color: var(--text);
+  background: color-mix(in srgb, var(--selected) 55%, transparent);
+}
+
+.nav-item.active {
+  color: var(--text);
+  background: var(--selected);
+}
+
+.nav-item.active::before {
+  content: "";
+  position: absolute;
+  inset: 7px auto 7px 3px;
+  width: 3px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, var(--glow-1), var(--glow-2));
+}
+
+.nav-item:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.nav-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* A step of the job: its number, or a tick once nothing is missing from it. */
+.nav-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--muted) 50%, transparent);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.nav-item.active .nav-badge {
+  background: var(--glow);
+  box-shadow: none;
+  color: var(--on-glow);
+}
+
+.nav-item.done:not(.active) .nav-badge {
+  box-shadow: none;
+  background: color-mix(in srgb, var(--ok) 22%, transparent);
+  color: var(--ok);
+}
+
+/* Something on that screen is still to do. */
+.nav-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--pop-pink);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--pop-pink) 70%, transparent);
+}
+
+.side-spacer {
+  flex: 1;
+}
+
+.side-job {
+  margin: 0 16px 4px;
+  overflow: hidden;
+  color: var(--text);
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.side-job small {
+  display: block;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+}
+
+/* A screen: its heading, its body, and along the bottom the way on. */
+
+.screen {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.screen-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  flex: none;
+  padding: 18px 24px 12px;
+}
+
+.screen-head > div:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.screen-head h1 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.screen-head p {
+  max-width: 76ch;
+  margin: 4px 0 0;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.screen-body {
+  flex: 1;
+  min-height: 0;
+  padding: 4px 24px 24px;
+  overflow: auto;
+}
+
+/* A body that fills the screen: its parts scroll, not the whole. */
+.screen-body.fill {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 16px;
+  overflow: hidden;
+}
+
+.screen-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  padding: 10px 24px;
+  border-top: 1px solid var(--border);
+}
+
+.screen-foot .spacer {
+  flex: 1;
+}
+
+.screen-foot .foot-note {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Things one under another, and things side by side. */
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.stack.tight {
+  gap: 8px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.row.wrap {
+  flex-wrap: wrap;
+}
+
+.row.top {
+  align-items: flex-start;
+}
+
+.row > .grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.columns.wide-right {
+  grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
+}
+
+.grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+}
+
+.grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 12px;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.small {
+  font-size: 12px;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+/* A card: a block of a screen with a heading of its own. */
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px 16px 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bar);
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 20px;
+}
+
+.card-head h2 {
+  margin: 0;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.card h3 {
+  margin: 4px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.card hr,
+.rule {
+  width: 100%;
+  height: 1px;
+  margin: 2px 0;
+  border: none;
+  background: color-mix(in srgb, var(--border) 70%, transparent);
+}
+
+/* Facts: a name and what is so. */
+
+.facts {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+}
+
+.fact {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+}
+
+.fact dt {
+  flex: none;
+  width: 118px;
+  color: var(--muted);
+}
+
+.fact dd {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+/* Buttons */
+
+.select,
+.btn {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bar);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  white-space: nowrap;
+}
+
+/* On a card, which is the bar's colour already, they take the page's. */
+.card .btn,
+.card .select,
+.modal .btn {
+  background: var(--bg);
+}
+
+.select:hover:not(:disabled),
+.btn:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.btn:disabled,
+.select:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.btn.btn-primary {
+  min-width: 84px;
+  border-color: transparent;
+  background: var(--glow);
+  color: var(--on-glow);
+  font-weight: 600;
+}
+
+.btn.btn-primary:hover:not(:disabled) {
+  border-color: transparent;
+  filter: brightness(1.06);
+}
+
+.btn.btn-danger {
+  color: var(--pop-pink);
+}
+
+.btn.btn-danger:hover:not(:disabled) {
+  border-color: var(--pop-pink);
+}
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.icon-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--muted) 22%, transparent);
+  color: var(--text);
+}
+
+.icon-btn.on {
+  background: var(--selected);
+  color: var(--text);
+}
+
+.icon-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.link-btn {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+.link-btn:hover {
+  text-decoration: underline;
+}
+
+/* The choice of a few, side by side: Marklet's, without the toolbar's margin. */
+.screen .segmented,
+.modal .segmented {
+  flex: none;
+  margin-right: 0;
+}
+
+.segmented button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Fields */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.field-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.field-label output {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.field-control {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.field-unit {
+  flex: none;
+  color: var(--muted);
+}
+
+.field-hint {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.field-problem {
+  color: var(--pop-pink);
+  font-size: 12px;
+  line-height: 1.4;
+  user-select: text;
+}
+
+.input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  box-sizing: border-box;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  outline: none;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  user-select: text;
+}
+
+.input.number {
+  font-variant-numeric: tabular-nums;
+}
+
+textarea.input {
+  height: auto;
+  padding: 6px 9px;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.input::placeholder {
+  color: color-mix(in srgb, var(--muted) 75%, transparent);
+}
+
+.input:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+}
+
+.input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+.input:disabled {
+  opacity: 0.5;
+}
+
+.field.invalid .input,
+.field.invalid .select {
+  border-color: var(--pop-pink);
+}
+
+.select {
+  width: 100%;
+  min-width: 0;
+  padding: 0 8px;
+}
+
+.slider {
+  width: 100%;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.slider:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  cursor: pointer;
+}
+
+.check input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.check input:disabled,
+.check input:disabled + span {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* On or off */
+
+.switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 30px;
+}
+
+.switch-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.switch-text small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.switch {
+  position: relative;
+  flex: none;
+  width: 38px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--muted) 40%, transparent);
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--knob);
+  box-shadow: 0 1px 2px var(--shadow);
+  transition: transform 0.15s;
+}
+
+.switch.on {
+  background: var(--glow);
+}
+
+.switch.on::after {
+  transform: translateX(16px);
+}
+
+.switch:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Something to read: a warning, a note, good news. */
+
+.banner {
+  --tone: var(--pop-cyan);
+
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--tone) 45%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--tone) 9%, transparent);
+  line-height: 1.5;
+}
+
+.banner.danger {
+  --tone: var(--pop-pink);
+}
+
+.banner.caution {
+  --tone: var(--pop-amber);
+}
+
+.banner.ok {
+  --tone: var(--ok);
+}
+
+.banner > .icon {
+  margin-top: 2px;
+  color: var(--tone);
+}
+
+.banner-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.banner-text strong {
+  font-weight: 600;
+}
+
+.banner-action {
+  flex: none;
+}
+
+/* A word on something: where a setting came from, what state a thing is in. */
+.chip {
+  --tone: var(--muted);
+
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--tone) 16%, transparent);
+  color: var(--tone);
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.chip.ok {
+  --tone: var(--ok);
+}
+
+.chip.caution {
+  --tone: var(--pop-amber);
+}
+
+.chip.danger {
+  --tone: var(--pop-pink);
+}
+
+.chip.accent {
+  --tone: var(--accent);
+}
+
+/* How far something has got. */
+
+.progress {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.progress-text {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.progress-bar {
+  position: relative;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--muted) 22%, transparent);
+}
+
+.progress-bar > span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 2px;
+  background: var(--glow);
+  transition: width 0.15s;
+}
+
+.progress-bar.unknown > span {
+  width: 40%;
+  animation: progress-unknown 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes progress-unknown {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(150%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progress-bar.unknown > span {
+    width: 100%;
+    animation: none;
+  }
+}
+
+/* A dialog over the window. */
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--scrim);
+  backdrop-filter: blur(3px);
+}
+
+.modal {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(560px, 100%);
+  max-height: 100%;
+  overflow: hidden;
+  border-radius: 14px;
+  outline: none;
+  background: var(--bg);
+  box-shadow:
+    0 0 0 1px var(--border),
+    0 24px 60px -12px var(--shadow-strong);
+}
+
+.modal.wide {
+  width: min(760px, 100%);
+}
+
+.modal::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: var(--glow);
+}
+
+.modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  padding: 18px 16px 8px 22px;
+}
+
+.modal-head h1 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0 22px 20px;
+  overflow: auto;
+}
+
+.modal-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex: none;
+  padding: 12px 22px 16px;
+  border-top: 1px solid var(--border);
+}
+
+.modal-foot .btn {
+  height: 32px;
+  padding: 0 14px;
+}
+
+/* A list to pick from: materials, logbook entries, sample files. */
+
+.pick-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pick {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 34px;
+  box-sizing: border-box;
+  padding: 5px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pick:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--selected) 55%, transparent);
+}
+
+.pick.active {
+  background: var(--selected);
+}
+
+.pick.active::before {
+  content: "";
+  position: absolute;
+  inset: 8px auto 8px 2px;
+  width: 3px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, var(--glow-1), var(--glow-2));
+}
+
+.pick:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.pick-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.pick-text small {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+}
+
+.pick-group {
+  margin: 8px 0 2px;
+  padding: 0 10px;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+/* A list with no bullets, for sentences that are each a point. */
+.plain-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A path, shown whole and selectable. */
+.path {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+/* A block inside a card: one module, the riser, the rotary. */
+.subcard {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--bg) 55%, transparent);
+}
+
+.subcard h3 {
+  margin: 0;
+}
+
+/* While the app starts, or when it cannot. */
+.standby {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex: 1;
+  padding: 24px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.standby .banner {
+  max-width: 520px;
+  text-align: left;
+}
+
+/* The status bar says when what is shown is sample data. */
+.statusbar .stand-in {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--pop-amber);
+}
+
+.statusbar .stand-in::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--pop-amber);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--pop-amber) 70%, transparent);
+}
+
+/*
+ * Windows high-contrast themes drop backgrounds, which is how the current
+ * screen, a chosen row and a switch that is on are shown here. Outline them
+ * instead, and give what has only a tinted background an edge.
+ */
+@media (forced-colors: active) {
+  .nav-item.active,
+  .pick.active,
+  .icon-btn.on,
+  .switch.on {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .card,
+  .banner,
+  .chip,
+  .modal {
+    border: 1px solid CanvasText;
+  }
+
+  .switch::after {
+    background: CanvasText;
+  }
+}

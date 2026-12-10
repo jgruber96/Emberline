@@ -1,0 +1,725 @@
+/*
+ * What each screen lays out for itself. Colours come from theme.css; none is
+ * written here.
+ */
+
+/* Settings: the machine on the left, everything else beside it. */
+
+.settings {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(280px, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+/* The rotary's modes: one to a row, with its two diameters. */
+.mode-table {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mode-row {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  align-items: end;
+  min-height: 30px;
+}
+
+.mode-row > .check {
+  align-self: end;
+  height: 30px;
+}
+
+.mode-row > .muted {
+  grid-column: 2 / 4;
+  align-self: center;
+}
+
+@media (max-width: 1100px) {
+  .settings {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The first step: four kinds of source, side by side. */
+
+.kind-cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.kind-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-height: 116px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bar);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.kind-card .icon {
+  color: var(--accent);
+}
+
+.kind-card strong {
+  font-weight: 600;
+}
+
+.kind-card span {
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.kind-card:hover {
+  border-color: var(--accent);
+}
+
+.kind-card.active {
+  border-color: transparent;
+  box-shadow: 0 0 0 2px var(--accent);
+  background: var(--selected);
+}
+
+/* What the reader found out about a picture: a small copy, and the facts. */
+.picture-facts {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.thumbnail {
+  flex: none;
+  width: auto;
+  max-width: 200px;
+  height: auto;
+  max-height: 200px;
+  border-radius: 6px;
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+/* A material's name, with its mark if it is on the do-not-laser list. */
+.material-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.do-not-laser {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sources summary {
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.sources ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+}
+
+.sources .mono {
+  display: block;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.pick-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pick-list.materials {
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.bullets {
+  margin: 0;
+  padding-left: 18px;
+  line-height: 1.6;
+}
+
+/* The checklist: one card for each thing to do. */
+
+.checklist {
+  max-width: 860px;
+}
+
+.checklist-item.done {
+  border-color: color-mix(in srgb, var(--ok) 45%, var(--border));
+}
+
+.checklist-item.done .nav-badge {
+  box-shadow: none;
+  background: color-mix(in srgb, var(--ok) 22%, transparent);
+  color: var(--ok);
+}
+
+.card-head h2 .row {
+  gap: 8px;
+}
+
+.import-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 10px 0;
+  border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+}
+
+.import-check p {
+  margin-top: 2px;
+}
+
+.written li {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 0;
+}
+
+/* The bed from above. */
+.bed {
+  flex: none;
+  width: 220px;
+  height: auto;
+}
+
+.bed-area {
+  fill: var(--code-bg);
+  stroke: var(--border);
+  stroke-width: 2;
+}
+
+.bed-design {
+  fill: color-mix(in srgb, var(--accent) 30%, transparent);
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.bed-design.outside {
+  fill: color-mix(in srgb, var(--pop-pink) 30%, transparent);
+  stroke: var(--pop-pink);
+}
+
+/* The object in 3D, with what the engine says of it beside it. */
+.object-view {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.tumbler {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: none;
+  width: 260px;
+}
+
+.tumbler.large {
+  flex: 1;
+  width: auto;
+  min-height: 0;
+}
+
+.tumbler-frame {
+  position: relative;
+  height: 300px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: radial-gradient(80% 70% at 50% 40%, color-mix(in srgb, var(--glow-2) 10%, var(--code-bg)), var(--code-bg));
+  box-shadow: inset 0 0 0 1px var(--border);
+  cursor: grab;
+  touch-action: none;
+}
+
+.tumbler.large .tumbler-frame {
+  flex: 1;
+  height: auto;
+  min-height: 320px;
+}
+
+.tumbler-frame:active {
+  cursor: grabbing;
+}
+
+.tumbler-frame.unavailable {
+  cursor: default;
+}
+
+.tumbler-frame canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.tumbler-fallback {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 100%;
+  padding: 16px;
+  box-sizing: border-box;
+  text-align: center;
+}
+
+.tumbler-fallback img {
+  max-width: 100%;
+  max-height: 60%;
+  border-radius: 4px;
+}
+
+.tumbler-tools {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.tumbler-angle {
+  min-width: 70px;
+  font-variant-numeric: tabular-nums;
+}
+
+.advisor h3 {
+  margin: 0 0 4px;
+}
+
+.advisor li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (max-width: 1100px) {
+  .kind-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .columns.wide-right {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (forced-colors: active) {
+  .kind-card.active {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+/* A workspace: the picture, large, and its controls beside it. */
+
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 380px);
+  gap: 16px;
+  flex: 1;
+  min-height: 0;
+}
+
+.workspace-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+/* A picture drawn to order, with its zoom along the top. */
+.picture-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.pane-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 30px;
+}
+
+.pane-tools .spacer {
+  flex: 1;
+}
+
+.pane-zoom {
+  min-width: 44px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.pane-frame {
+  position: relative;
+  flex: 1;
+  min-height: 280px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--code-bg);
+  box-shadow: inset 0 0 0 1px var(--border);
+  touch-action: none;
+}
+
+.pane-frame.movable {
+  cursor: grab;
+}
+
+.pane-frame.with-tool {
+  cursor: crosshair;
+}
+
+.pane-picture {
+  position: absolute;
+  max-width: none;
+  image-rendering: pixelated;
+  pointer-events: none;
+  user-select: none;
+}
+
+.pane-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.pane-empty,
+.pane-failure {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.pane-failure {
+  color: var(--text);
+}
+
+.pane-busy {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--bar);
+  box-shadow: 0 0 0 1px var(--border);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.pane-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.small-btn {
+  height: 26px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.btn.on {
+  border-color: var(--accent);
+  background: var(--selected);
+}
+
+/* What is drawn over a picture: the crop, the brush, the page's corners, and what the laser cannot hold. */
+.marks {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+
+.marks .stroke {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.45;
+}
+
+.marks .stroke.keep {
+  stroke: var(--ok);
+}
+
+.marks .stroke.drop {
+  stroke: var(--pop-pink);
+}
+
+.marks .crop-shade {
+  fill: var(--scrim);
+}
+
+.marks .crop-edge,
+.marks .page-edge {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.marks .page-edge {
+  fill: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.marks .handle {
+  fill: var(--bg);
+  stroke: var(--accent);
+  stroke-width: 2.5;
+}
+
+.marks .finding {
+  fill: none;
+  stroke: var(--pop-pink);
+  stroke-width: 2;
+  stroke-dasharray: 4 3;
+}
+
+/* A layer, with the colour that is its layer in the control software. */
+.swatch {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.layer h3 .muted {
+  font-weight: 400;
+}
+
+.batch-items {
+  gap: 4px;
+}
+
+.corner-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 12px;
+}
+
+.stale {
+  opacity: 0.6;
+}
+
+@media (max-width: 1100px) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+    overflow-y: auto;
+  }
+
+  .workspace-controls {
+    overflow: visible;
+  }
+
+  .pane-frame {
+    min-height: 360px;
+  }
+}
+
+@media (forced-colors: active) {
+  .marks .crop-edge,
+  .marks .page-edge,
+  .marks .handle,
+  .marks .finding {
+    stroke: Highlight;
+  }
+
+  .btn.on {
+    outline: 2px solid Highlight;
+  }
+}
+
+/* The preview: one picture or two side by side, or the object in 3D. */
+.preview-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.preview-main > .picture-pane,
+.object-big {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+.object-big > .tumbler {
+  flex: 1;
+}
+
+.compare {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  flex: 1;
+  min-height: 0;
+}
+
+.compare-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.layer-line {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* Export: the files it will write, and what to do with them afterwards. */
+.export-plan {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.export-plan li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.next-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding-left: 20px;
+}
+
+/* Calibration: a card drawn to order, and a ramp read back into a curve. */
+.card-preview {
+  display: flex;
+}
+
+.card-preview .pane-frame {
+  min-height: 220px;
+}
+
+.card-preview > .picture-pane {
+  flex: 1;
+}
+
+.read-back {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.curve {
+  flex: none;
+  width: 240px;
+  margin: 0;
+}
+
+.curve svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+
+.curve-frame {
+  fill: var(--code-bg);
+  stroke: var(--border);
+}
+
+.curve-grid {
+  stroke: var(--border);
+  stroke-width: 0.5;
+}
+
+.curve-even {
+  stroke: var(--muted);
+  stroke-dasharray: 4 4;
+}
+
+.curve-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+
+.curve-step {
+  fill: var(--bg);
+  stroke: var(--accent);
+  stroke-width: 1.5;
+}
+
+.curve-label {
+  fill: var(--muted);
+  font-size: 11px;
+}
+
+@media (forced-colors: active) {
+  .curve-line,
+  .curve-step {
+    stroke: Highlight;
+  }
+}
+
+/* The logbook: an entry to a line of settings, with the photo of the result beside it. */
+.logbook-entry {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.logbook-photo {
+  flex: none;
+  width: 96px;
+  height: 72px;
+  object-fit: cover;
+  border-radius: 6px;
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+.logbook-notes {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.empty-note {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 24px 0;
+}
+
+.empty-note p {
+  margin: 0;
+}

@@ -1,0 +1,71 @@
+{
+  "name": "xTool S1",
+  "enclosed": true,
+  "working_area_mm": {
+    "width": 498,
+    "height": 319
+  },
+  "working_area_confirmed": false,
+  "top_speed_mm_per_s": 600,
+  "max_object_height_mm": 42,
+  "modules": [
+    {
+      "id": "blue-20w",
+      "name": "20 W blue diode",
+      "kind": "blue_diode",
+      "optical_power_w": 20,
+      "wavelength_nm": null,
+      "spot_mm": {
+        "long": 0.08,
+        "short": 0.06
+      },
+      "spot_orientation": "unconfirmed"
+    },
+    {
+      "id": "ir-2w",
+      "name": "2 W infrared",
+      "kind": "infrared",
+      "optical_power_w": 2,
+      "wavelength_nm": 1064,
+      "spot_mm": {
+        "long": 0.03,
+        "short": 0.03
+      },
+      "spot_orientation": "unconfirmed"
+    }
+  ],
+  "riser": {
+    "name": "xTool S1 Riser Base",
+    "opens_enclosure": true,
+    "height_mm": 106,
+    "base_plate_positions": 4,
+    "max_object_height_mm": 133.5,
+    "max_object_height_confirmed": false
+  },
+  "rotary": {
+    "name": "RA2 Pro",
+    "modes": [
+      {
+        "mode": "roller",
+        "min_diameter_mm": 3,
+        "max_diameter_mm": 198
+      },
+      {
+        "mode": "chuck",
+        "min_diameter_mm": 0,
+        "max_diameter_mm": 100
+      },
+      {
+        "mode": "sphere",
+        "min_diameter_mm": 25,
+        "max_diameter_mm": 100
+      },
+      {
+        "mode": "ring",
+        "min_diameter_mm": 11,
+        "max_diameter_mm": 70
+      }
+    ]
+  },
+  "control_software": "xTool Studio"
+}

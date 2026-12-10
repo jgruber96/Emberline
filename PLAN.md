@@ -264,10 +264,8 @@ else is.
 | The logbook cannot be listed: `io.rs` has no way to list a folder | `emberline-cli sim logbook` finds an entry by name only | Phase 2, when the app needs the list |
 | Overlapping outlines are not welded | `ember-text` (workstream 4, "Not done") | the owner's trial in Studio says whether it is needed |
 | No job sheet, and no export of a whole job in one step | `ember-export`; `emberline-cli export` checks files and writes calibration files only | Phase 2 |
-| The app is an empty shell | `app/src/App.tsx` | workstream 6 |
-| The theme control sits in the title bar | `app/src/components/TitleBar.tsx` | workstream 6 moves it to Settings |
 | The app icon is a placeholder | `app/src/assets/icon.svg`, `app/src-tauri/icons/` | the owner's choice |
-| The app does not show the do-not-laser warning or a colour-profile note | the app calls nothing but `app_info` yet | workstream 6 (screens) and Phase 2 (wiring) |
+| The app shows the do-not-laser warning and the colour-profile note from the stand-in engine's answers, not yet the engine's | `app/src/mock` | Phase 2 (wiring) |
 | One performance budget so far, the reader's | `crates/ember-import/tests/budget.rs` | workstream 2 adds the dither's |
 | No golden files yet | `testdata/golden/` does not exist | Phase 1 and 2 |
 | No JSON migration yet | `ember_core::json::from_json` refuses older versions | the first format change |
@@ -1037,7 +1035,122 @@ do-not-laser warning wherever a material is named, a note when a picture is
 not sRGB, and line intervals as whole lines per cm from 10 to 300. Define
 the commands needed in `docs/app-commands.md`.
 
-- Not started.
+**Done when is met:** every screen is built and navigable against the
+stand-in engine (`app/src/mock`). Phase 2 replaces the stand-in with the
+engine; the stubs it leaves are listed below.
+
+- [x] **The command interface**: `docs/app-commands.md` describes every
+      command the interface asks of the engine, `app/src/lib/engine.ts` has
+      a typed function for each, and `app/src/lib/engine-types.ts` the
+      values that cross. A test holds the document and the code together.
+- [x] **A stand-in engine** (`app/src/mock`) that answers every command but
+      `app_info` until Phase 2, reached from `engine.ts` alone. Its copies
+      of the machine profile, the materials, the do-not-laser list and the
+      lists of choices are data files that tests in the app crate hold to
+      `ember-core`; its do-not-laser check is held to the engine's answers
+      for 26 names. It writes no files and ships no power or speed.
+- [x] **The window, Settings and the first-run checklist.** A sidebar for
+      the job, the workshop and the setup; the screens addressed after the
+      `#`, so that the page never goes anywhere; the shared controls. Settings
+      edits every figure of the machine profile (the engine checks it as it
+      is typed and says what is wrong by field), keeps what has been measured
+      for the fit check and the limits to warn at, and holds the theme, which
+      has left the title bar. A first run opens on the checklist: safety with
+      the open riser, one calibration import with what to look for in each
+      file, what is unconfirmed about the machine, and the logbook's folder.
+- [x] **The first two steps of a job.** What it starts from (the reader's
+      facts about a picture, its colour-profile note, its refusal in its own
+      words); then the material, with the do-not-laser warning wherever one
+      is named, the laser module, and the object: flat on the bed, or a
+      cylinder or tapered tumbler, with the engine's wrap, handle, taper, focus
+      and fit figures and the turnable 3D view.
+- [x] **Adjust**: the photo workspace, the trace workspace for clip art and
+      drawings, and the text workspace, each beside a picture the engine
+      draws to order for the part in view at the size shown (zoom, move,
+      and dot for dot at the layer's line interval). Photo: turn,
+      straighten, crop and the subject brush drawn on the original, tone,
+      the tone-curve correction, dither or greyscale, halftone screens, and
+      inversion by the material. Trace: the page's corners (found or placed
+      and dragged), clean-up, filled shapes, centre lines or grey levels,
+      and the check of what the laser can hold, marked on the picture.
+      Text: a line, a monogram or a batch of names (typed or from a file,
+      looked at one by one or as a sheet), fonts bundled and installed,
+      spacing and the arc. Under each, every layer's line interval, its
+      size on the machine grid, its colour in the SVG, and power, speed and
+      passes, with where each came from and nothing suggested.
+- [x] **Preview**, with the side-by-side comparison, and **Export**. The
+      preview shows the predicted burn or what goes to the laser, the burn on
+      a round object in 3D, and two dither methods or two line intervals
+      side by side at the same place and size, either of which can be kept;
+      it says once that it is a model, not a promise, and sums up the job,
+      its layers and its warnings. Export lists what stands in the way with
+      the way to each step; otherwise it asks for a folder (the last one
+      first), says which files it will write and which are there already,
+      writes over nothing unasked, can be stopped, and then lists what it
+      wrote and what to do next in the control software.
+- [x] **Calibration**: the cards, and reading a ramp back. The engine's
+      cards, each drawn to order once a material is chosen (it labels the
+      card), for a module and at the interval that matches its spot or
+      another offered one; written a file for each operation, with nothing
+      written over unasked; the grey ramp read back from a photo of it or
+      from two steps picked by eye, into a tone curve drawn against the
+      straight line and a dot gain, and kept in the logbook entry for the
+      material, module and operation (new, or updated keeping its power,
+      speed and notes). The screen shows the cards the engine offers, which
+      leave power and speed to Studio's own material test (`docs/xtool-facts.md`).
+- [x] **The logbook.** Entries by material, each with its settings, tone
+      curve and dot gain, notes and a photo of the result; written and
+      changed in an editor that puts the engine's problems beside each
+      field and lets a setting stay empty; deleted only when confirmed; its
+      folder shown, with the way to change it in Settings. A job on a
+      material in it starts from its entry.
+
+How to test what is committed: `npm run build` and `npm test` in `app/`,
+`cargo test -p emberline-app`, and `npm run smoke` on Windows. To walk the
+screens, `npm run tauri dev` (or `npm run dev` for the interface alone in a
+browser): the stand-in answers with sample files, and opens a dialog of its
+own where the system's would be.
+
+| Feature | Proved by |
+|---|---|
+| Every command the interface calls is answered by the stand-in or by the Rust side, and is described in the document | `app/tests/engine.test.ts`, `commands.test.ts` |
+| The stand-in is reached from `engine.ts` alone | `engine.test.ts`, "the stand-in" |
+| A command that takes a while is given a task and a progress channel, and is told to stop when called off | `engine.test.ts`, "a command the Rust side answers" |
+| Line intervals are offered as whole lines per cm from 10 to 300, and any other is refused with the nearest | `stand-in.test.ts`, "what can be chosen", "a job in the making" |
+| The do-not-laser check answers as the engine does; a match warns and stops nothing | `stand-in.test.ts`, "the do-not-laser list", "a job in the making" |
+| A picture that is not sRGB is noted when opened and in the job | `stand-in.test.ts`, "opening a picture", "a job in the making" |
+| The stand-in's data is `ember-core`'s own | `app/src-tauri/src/lib.rs`, the four `the_stand_ins_*` tests |
+| The window goes where the sidebar says, opens on the checklist the first time, says it shows sample data, and says why it could not start | `app/tests/app.test.tsx`, "the window" |
+| The theme is in Settings, offers System, Light and Dark, and tells the native window | `app.test.tsx`, "the theme, in Settings" |
+| Every figure of the machine profile can be edited; the engine's problem shows beside its field and stops the save; going back to the built-in profile is asked first | `app.test.tsx`, "the machine profile, in Settings" |
+| What is measured for the fit check is kept as it is typed; no focus limit is assumed; a refused value stays on screen with the engine's reason | `app.test.tsx`, "keeps what was measured as it is typed" |
+| A number field never sends half a number, and shows a value changed from outside it | `app.test.tsx`, "puts the engine's problem beside the field"; `job.test.tsx`, "asks for a cylinder's measurement" |
+| A picture is opened and described; a picture that is not sRGB is noted; a refused file is refused in the reader's words | `app/tests/job.test.tsx`, "the source" |
+| The material and the object go with the owner to another kind of source; a new job puts everything away | `job.test.tsx`, "the source" |
+| A material on the do-not-laser list is warned of wherever it is named, with its sources, and nothing is stopped; one that matches nothing is not called cleared | `job.test.tsx`, "the material" |
+| No power or speed is suggested; the logbook's are used where it has them | `job.test.tsx`, "the material" |
+| The engine chooses a module that marks the material, or says why the owner's does not | `job.test.tsx`, "the laser module" |
+| Flat placement, size by either side, cylinder and taper figures, wrap and handle warnings, the advisor, and the fit check that waits for measurements, all from the engine | `job.test.tsx`, "the object" |
+| The first-run checklist: Class 1 or not, the calibration files written and not written over unasked, what to do when an import is not so, the logbook's folder | `app/tests/checklist.test.tsx` |
+| The picture is asked for the part in view, at the size shown; zooming asks for less of it, and the wheel zooms about the pointer without scrolling the page; dot for dot is one laser line to a pixel; a picture that could not be drawn says why and leaves no picture of something else | `app/tests/adjust.test.tsx`, "the picture, drawn to order" |
+| Photo: every adjustment reaches the engine; turns, the crop and the brush drawn on the original; dither methods by group and halftone settings; inversion by the material, or as told | `adjust.test.tsx`, "the photo workspace" |
+| A layer offers the offered intervals only, shows its size on the machine grid, starts empty with no suggestion, says where each value came from, and puts the engine's problem beside the field | `adjust.test.tsx`, "the layer settings" |
+| Trace: grey levels make a layer each; the check of what the laser can hold marks what is too thin, goes stale when the job changes, and waits for a material; a drawing's corners are found, placed, dragged or dropped | `adjust.test.tsx`, "the trace workspace" |
+| Text: asks for text, takes a monogram of two or three letters, a batch from a file shown one by one or as a sheet, refuses a file that is not a list in the engine's words, and lists bundled fonts first | `adjust.test.tsx`, "the text workspace" |
+| The preview: the model notice shown until read, the burn or the output, two dither methods or two intervals side by side with one view, the one chosen kept, the object in 3D, the summary, a batch name by name | `app/tests/preview.test.tsx`, "the burn preview" |
+| The export: what stands in the way with the way there, the files it will write, nothing written over unasked, the last folder first, stopping it, its failure in the engine's words, and what to do next | `preview.test.tsx`, "the export" |
+| Calibration: the cards listed, drawn once a material is chosen, for a module and an interval; written a file for each operation, asking before writing over; a ramp read by eye or from a photo (which is let go of), the engine's problems beside the steps, and the curve kept in the logbook | `app/tests/calibration.test.tsx` |
+| The logbook: its folder and the way to fill it while empty; a new entry listed by material; the engine's problems by field, with the editor kept open; empty settings allowed; no line interval for a score; an entry changed in place; deleted only when confirmed; a photo added, taken away, or refused in the engine's words; a job's settings taken from it | `app/tests/logbook.test.tsx` |
+| In the real app, a first run opens on the checklist and the theme is chosen in Settings | `app/tests/smoke/launch.mjs`, "The window" and "The look" |
+| In the real app, a photo job goes from Adjust to Export: the picture drawn to order loads under the content security policy, two dither methods show side by side, and the export plan is listed | `launch.mjs`, "A job" |
+| In the real app, a calibration card is drawn for the material chosen, and the logbook opens an entry to write | `launch.mjs`, "The workshop" |
+
+Stubs, all to be replaced in Phase 2 unless said otherwise:
+
+| What | Where |
+|---|---|
+| Every command but `app_info` is answered by the stand-in, with sample pictures, simple geometry and no files written | `app/src/mock` |
+| The system's file dialogs are not opened; Phase 2 must first decide what opens them (a dependency and a permission) | `docs/app-commands.md`, "For Phase 2"; `app/src/mock/SampleDialog.tsx` stands in for them |
 
 ---
 

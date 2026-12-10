@@ -38,6 +38,12 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     include: ["tests/**/*.test.{ts,tsx}"],
+    setupFiles: ["tests/setup.ts"],
+    // The screen tests work the whole app against the stand-in, which draws
+    // real pictures: the longest take about 2 s here and over 5 s on a CI
+    // Windows runner. Vitest's default of 5 s is no budget of the product's
+    // (those are the perf_* tests in the engine); this leaves them room.
+    testTimeout: 20_000,
     // Without this the test runner replaces every style sheet with an empty
     // one, and tests/tokens.test.ts has nothing to read.
     css: true,
