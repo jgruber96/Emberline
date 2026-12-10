@@ -1,0 +1,56 @@
+{
+  "format": "emberline.draft",
+  "version": 1,
+  "data": {
+    "name": "acrylic photo",
+    "source": "photo",
+    "picture": "../../../../fixtures/ramps/photo.png",
+    "material": {
+      "id": "black-acrylic",
+      "name": "Black acrylic",
+      "family": "acrylic",
+      "burn_result": "light",
+      "lasers": [
+        "blue_diode",
+        "infrared"
+      ],
+      "notes": "Marks pale. Other colours of acrylic burn differently."
+    },
+    "module": null,
+    "object": {
+      "shape": "flat"
+    },
+    "rotary_mode": null,
+    "size": {
+      "fit": "width",
+      "mm": 50.0
+    },
+    "flat": {
+      "position_mm": null
+    },
+    "round": {
+      "from_top_mm": 30.0,
+      "handle_width_mm": null,
+      "center_deg": 180.0
+    },
+    "photo": {
+      "crop": null,
+      "quarter_turns": 0,
+      "straighten_deg": 0.0,
+      "mask": [],
+      "exposure": 0.0,
+      "contrast": 0.0,
+      "local_contrast": 0.0,
+      "sharpen": 0.3,
+      "use_tone_curve": true,
+      "output": "dither",
+      "dither_method": "floyd_steinberg",
+      "halftone_angle_deg": 45.0,
+      "halftone_lines_per_cm": 20.0,
+      "invert": "auto"
+    },
+    "trace": null,
+    "text": null,
+    "layers": {}
+  }
+}

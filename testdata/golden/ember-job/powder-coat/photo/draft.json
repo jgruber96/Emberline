@@ -1,0 +1,59 @@
+{
+  "format": "emberline.draft",
+  "version": 1,
+  "data": {
+    "name": "powder-coat photo",
+    "source": "photo",
+    "picture": "../../../../fixtures/ramps/photo.png",
+    "material": {
+      "id": "powder-coat",
+      "name": "Powder coat",
+      "family": "powder_coat",
+      "burn_result": "light",
+      "lasers": [
+        "blue_diode"
+      ],
+      "notes": "The coating is removed and bare metal shows."
+    },
+    "module": null,
+    "object": {
+      "shape": "tapered",
+      "measured": "diameter",
+      "top_mm": 88.0,
+      "bottom_mm": 70.0,
+      "height_mm": 150.0
+    },
+    "rotary_mode": null,
+    "size": {
+      "fit": "width",
+      "mm": 50.0
+    },
+    "flat": {
+      "position_mm": null
+    },
+    "round": {
+      "from_top_mm": 25.0,
+      "handle_width_mm": null,
+      "center_deg": 180.0
+    },
+    "photo": {
+      "crop": null,
+      "quarter_turns": 0,
+      "straighten_deg": 0.0,
+      "mask": [],
+      "exposure": 0.0,
+      "contrast": 0.0,
+      "local_contrast": 0.0,
+      "sharpen": 0.3,
+      "use_tone_curve": true,
+      "output": "dither",
+      "dither_method": "floyd_steinberg",
+      "halftone_angle_deg": 45.0,
+      "halftone_lines_per_cm": 20.0,
+      "invert": "auto"
+    },
+    "trace": null,
+    "text": null,
+    "layers": {}
+  }
+}

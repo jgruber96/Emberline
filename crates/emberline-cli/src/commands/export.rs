@@ -1,18 +1,15 @@
-//! `emberline-cli export`: check a file made for xTool Studio, or write the
+//! `emberline-cli export`: check a file Emberline made, or write the
 //! calibration files (brief section 4.7).
 //!
-//! The two writers of `ember-export` exist; every subcommand that produces
-//! artwork writes its own files with them, through [`crate::io`]. What this
-//! subcommand adds today:
+//! Every subcommand that produces artwork writes its own files with the
+//! writers of `ember-export`, through [`crate::io`]; `job export` writes a
+//! whole job, job sheet and all, in one step. What this subcommand adds:
 //!
 //! - `export check` holds a file to the export contract of brief section 7
-//!   and says what is in it.
+//!   and says what is in it; a job sheet is read back and its pages and
+//!   text shown.
 //! - `export calibration` writes the test files that settle, on the owner's
 //!   own copy of Studio, what its documentation leaves open.
-//!
-//! **Not here yet:** the job sheet, and exporting a whole job in one step.
-//! Both arrive in Phase 2 with the integration session, which extends this
-//! file and `tests/export.rs`. `PLAN.md` lists them.
 
 use std::fmt::Write as _;
 use std::path::PathBuf;
@@ -27,7 +24,7 @@ use ember_export::calibration;
 use ember_export::svg::SvgLayer;
 
 use crate::context::{Context, print_json};
-use crate::io::{self, Export};
+use crate::io::{self, Export, Made};
 
 /// The arguments of `export`.
 #[derive(Debug, clap::Args)]
@@ -42,7 +39,8 @@ enum Action {
     ///
     /// Reads an SVG or a PNG that Emberline wrote, holds it to the export
     /// contract (an SVG in millimetres with only paths; a PNG for the laser
-    /// with its resolution recorded) and says what is in it.
+    /// with its resolution recorded) and says what is in it. A job sheet
+    /// (PDF) is read back, and its pages and text shown.
     Check {
         /// The file to check
         file: PathBuf,
@@ -89,6 +87,14 @@ enum Checked {
         offered: bool,
         size_mm: Size,
     },
+    /// A job sheet.
+    JobSheet {
+        file: String,
+        pages: usize,
+        thumbnail: bool,
+        /// Its text, a piece at a time, in the order written.
+        text: Vec<String>,
+    },
 }
 
 impl Checked {
@@ -125,6 +131,23 @@ impl Checked {
                 }
                 text
             }
+            Checked::JobSheet {
+                file,
+                pages,
+                thumbnail,
+                text,
+            } => {
+                let mut out = format!(
+                    "{file}: a job sheet, {pages} page{}{}
+",
+                    if *pages == 1 { "" } else { "s" },
+                    if *thumbnail { ", with a thumbnail" } else { "" }
+                );
+                for piece in text {
+                    let _ = writeln!(out, "  {piece}");
+                }
+                out
+            }
             Checked::BurnPng {
                 file,
                 size_px,
@@ -151,8 +174,14 @@ pub fn run(args: &Args, context: &Context) -> Result<()> {
     match &args.action {
         Action::Check { file } => {
             let name = file.display().to_string();
-            let checked = match io::read_export(file)? {
-                Export::Art(_) => {
+            let checked = match io::read_made(file)? {
+                Made::Sheet(info) => Checked::JobSheet {
+                    file: name,
+                    pages: info.pages,
+                    thumbnail: info.thumbnail,
+                    text: info.text,
+                },
+                Made::Export(Export::Art(_)) => {
                     let info = io::inspect_art(file)?;
                     Checked::Svg {
                         file: name,
@@ -160,7 +189,7 @@ pub fn run(args: &Args, context: &Context) -> Result<()> {
                         layers: info.layers,
                     }
                 }
-                Export::Burn(raster) => {
+                Made::Export(Export::Burn(raster)) => {
                     let offered = raster.pitch.offered_lines_per_cm();
                     if offered.is_none() {
                         context.note(&format!(

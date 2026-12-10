@@ -14,6 +14,8 @@
 //! | vector artwork that Emberline wrote (SVG) | [`read_art`] | `ember-export` |
 //! | a raster for the laser that Emberline wrote (PNG) | [`read_burn`] | `ember-export` |
 //! | either of those two, whichever the file is | [`read_export`] | `ember-export` |
+//! | a job sheet that Emberline wrote (PDF) | [`read_sheet`] | `ember-export` |
+//! | any of those three, whichever the file is | [`read_made`] | `ember-export` |
 //! | a job, a profile, or any other document (JSON) | [`read_document`] | `ember-core` |
 //!
 //! | To write | Call |
@@ -22,6 +24,7 @@
 //! | a raster for the laser, as PNG | [`write_burn`] |
 //! | a preview or any other picture, as PNG | [`write_picture`] |
 //! | a document, as JSON | [`write_document`] |
+//! | a job sheet, as PDF | [`write_sheet`] |
 //!
 //! | a list of names, or any other plain text | [`read_text`] | |
 //! | the names of the files of one kind in a folder | [`list_folder`] | |
@@ -58,7 +61,7 @@ use ember_core::job::Operation;
 use ember_core::json::{self, Document};
 use ember_core::raster::{BurnRaster, Picture};
 use ember_core::vector::VectorArt;
-use ember_export::{png, svg};
+use ember_export::{png, sheet, svg};
 use ember_import::Image;
 
 use crate::context::{Context, print_json};
@@ -185,6 +188,37 @@ pub fn read_export(path: &Path) -> Result<Export> {
                 "it is neither an SVG nor a PNG"
             },
         ))
+    }
+}
+
+/// What is in a job sheet that Emberline wrote: its pages and its text.
+pub fn read_sheet(path: &Path) -> Result<sheet::SheetInfo> {
+    input(path)?;
+    let bytes = std::fs::read(path).map_err(|error| Error::io(path, error))?;
+    sheet::inspect(&bytes).map_err(|error| match error {
+        Error::Format { detail, .. } => Error::format(path.display().to_string(), detail),
+        other => other,
+    })
+}
+
+/// A file that Emberline made for the person, read back.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Made {
+    /// A file for xTool Studio.
+    Export(Export),
+    /// A job sheet, for the person at the laser.
+    Sheet(sheet::SheetInfo),
+}
+
+/// Reads any file that Emberline writes for the person: a job sheet, told
+/// by the PDF it begins as, or else a file for xTool Studio, read by
+/// [`read_export`].
+pub fn read_made(path: &Path) -> Result<Made> {
+    input(path)?;
+    if start_of(path)?.starts_with(b"%PDF-") {
+        read_sheet(path).map(Made::Sheet)
+    } else {
+        read_export(path).map(Made::Export)
     }
 }
 
@@ -319,6 +353,11 @@ pub enum What {
         /// Its layout, such as `8-bit RGB`.
         layout: &'static str,
     },
+    /// A job sheet.
+    JobSheet {
+        /// How many pages it has.
+        pages: usize,
+    },
     /// A JSON document.
     Document {
         /// The kind of document, such as `emberline.job`.
@@ -358,6 +397,7 @@ impl Written {
                 format!("{size_px}, {operation}, {lines_per_cm} lines/cm, engraves at {size_mm:.2}")
             }
             What::Picture { size_px, layout } => format!("{size_px}, {layout}"),
+            What::JobSheet { pages } => format!("job sheet, {}", plural(*pages, "page")),
             What::Document { format } => (*format).to_owned(),
         };
         format!("wrote {}: {detail}", self.path)
@@ -412,6 +452,15 @@ pub fn write_picture(path: &Path, picture: &Picture) -> Result<Written> {
             layout: picture.label(),
         },
     ))
+}
+
+/// Writes a job sheet as a PDF.
+pub fn write_sheet(path: &Path, job_sheet: &sheet::JobSheet) -> Result<Written> {
+    let bytes = sheet::write(job_sheet)?;
+    let info = sheet::inspect(&bytes)?;
+    output(path)?;
+    ember_export::save(path, &bytes)?;
+    Ok(Written::new(path, What::JobSheet { pages: info.pages }))
 }
 
 /// Writes a document as JSON, in the wrapper every Emberline file has.

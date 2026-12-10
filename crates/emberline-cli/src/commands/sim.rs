@@ -1648,18 +1648,21 @@ struct Listing {
 
 /// A file of the logbook that could not be read.
 #[derive(Debug, Serialize)]
-struct Unread {
+pub(crate) struct Unread {
     file: String,
     problem: String,
 }
 
-fn list(args: &ListArgs, context: &Context) -> Result<()> {
-    let mut listing = Listing {
-        folder: args.logbook.display().to_string(),
-        entries: Vec::new(),
-        unread: Vec::new(),
-    };
-    for path in io::list_folder(&args.logbook, "json")? {
+/// Every entry in a logbook's folder that can be read, in the order of
+/// their files' names, and the files named as entries that cannot, each
+/// with why; each of those is noted as left out.
+pub(crate) fn read_logbook(
+    folder: &Path,
+    context: &Context,
+) -> Result<(Vec<LogbookEntry>, Vec<Unread>)> {
+    let mut entries = Vec::new();
+    let mut unread = Vec::new();
+    for path in io::list_folder(folder, "json")? {
         let name = path
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
@@ -1670,16 +1673,26 @@ fn list(args: &ListArgs, context: &Context) -> Result<()> {
             continue;
         }
         match read_entry_file(&path) {
-            Ok(entry) => listing.entries.push(entry),
+            Ok(entry) => entries.push(entry),
             Err(error) => {
                 context.note(&format!("{name} is left out: {error}"));
-                listing.unread.push(Unread {
+                unread.push(Unread {
                     file: name,
                     problem: error.to_string(),
                 });
             }
         }
     }
+    Ok((entries, unread))
+}
+
+fn list(args: &ListArgs, context: &Context) -> Result<()> {
+    let (entries, unread) = read_logbook(&args.logbook, context)?;
+    let listing = Listing {
+        folder: args.logbook.display().to_string(),
+        entries,
+        unread,
+    };
     if context.json {
         return print_json(&listing);
     }

@@ -16,9 +16,8 @@ emberline-cli [--profile <FILE>] [--json] <COMMAND>
 | `geom flat`, `rotary`, `warp`, `fit`, `advise` | placement and margins, cylinder and taper maths, warping vector artwork, the fit check, the rotary mode advisor | works |
 | `text line`, `arc`, `circle`, `monogram`, `batch`, `fonts` | names and text as outlines, in a bundled font or a font file | works |
 | `sim preview`, `compare`, `card`, `read`, `logbook` | the burn preview, the four calibration cards, reading a grey ramp back, the logbook (`record`, `show`, `list`, `apply`) | works |
-| `export check <FILE>` | hold an SVG or PNG made for xTool Studio to the export contract and say what is in it | works |
+| `export check <FILE>` | hold an SVG or PNG made for xTool Studio to the export contract and say what is in it; read a job sheet back | works |
 | `export calibration -o <FOLDER>` | write the files that show how Studio imports: a square of known size as SVG and PNG, and a swatch in each layer colour | works |
-| `export` of a whole job, and the job sheet | | Phase 2 |
 | `profile show` | the machine profile in use | works |
 | `profile check <FILE>` | is this profile file valid? | works |
 | `materials` | the built-in materials | works |
@@ -26,6 +25,7 @@ emberline-cli [--profile <FILE>] [--json] <COMMAND>
 | `materials do-not-laser` | the do-not-laser list, with its sources | works |
 | `job example` | an example job document; `--output` writes it to a file | works |
 | `job check <FILE>` | check a job against the machine; show its pixel grid; warn if its material is on the do-not-laser list | works |
+| `job new`, `report`, `preview`, `export` | a whole job from a draft, as the app keeps it: start one, say everything that follows from it, draw any stage, write its files and job sheet in one step | works |
 
 ## Conventions
 
@@ -55,6 +55,8 @@ it, and none has a reader or a writer of its own:
 | vector artwork that Emberline wrote (SVG) | `io::read_art` |
 | a raster for the laser that Emberline wrote (PNG) | `io::read_burn` |
 | either of those two, whichever the file is | `io::read_export` |
+| a job sheet that Emberline wrote (PDF) | `io::read_sheet` |
+| any of those three, whichever the file is | `io::read_made` |
 | a job, a profile or any other document (JSON) | `io::read_document` |
 
 | To write | Call |
@@ -63,8 +65,10 @@ it, and none has a reader or a writer of its own:
 | a raster for the laser, as PNG | `io::write_burn` |
 | a preview or any other picture, as PNG | `io::write_picture` |
 | a document, as JSON | `io::write_document` |
+| a job sheet, as PDF | `io::write_sheet` |
 
-`io::read_text` reads a list of names or any other plain text. `io::report`
+`io::read_text` reads a list of names or any other plain text, and
+`io::list_folder` names the files of one kind in a folder. `io::report`
 prints what was written.
 
 No writer will write onto a file that was read through `io`, the

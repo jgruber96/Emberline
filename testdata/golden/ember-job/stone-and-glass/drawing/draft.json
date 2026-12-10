@@ -1,0 +1,69 @@
+{
+  "format": "emberline.draft",
+  "version": 1,
+  "data": {
+    "name": "stone-and-glass drawing",
+    "source": "drawing",
+    "picture": "../../../../fixtures/paper/drawing-perspective.png",
+    "material": {
+      "id": "slate",
+      "name": "Slate",
+      "family": "stone_and_glass",
+      "burn_result": "light",
+      "lasers": [
+        "blue_diode"
+      ],
+      "notes": ""
+    },
+    "module": null,
+    "object": {
+      "shape": "flat"
+    },
+    "rotary_mode": null,
+    "size": {
+      "fit": "width",
+      "mm": 50.0
+    },
+    "flat": {
+      "position_mm": null
+    },
+    "round": {
+      "from_top_mm": 30.0,
+      "handle_width_mm": null,
+      "center_deg": 180.0
+    },
+    "photo": null,
+    "trace": {
+      "corners": [
+        {
+          "x": 0.1458662716863121,
+          "y": 0.11113658362671054
+        },
+        {
+          "x": 0.8749609378648953,
+          "y": 0.17217423836361082
+        },
+        {
+          "x": 0.9291970655778303,
+          "y": 0.8832852009968467
+        },
+        {
+          "x": 0.07915573734091724,
+          "y": 0.8333480249402966
+        }
+      ],
+      "flatten": 0.3,
+      "remove_background": false,
+      "threshold": "global",
+      "level": 0.6,
+      "speck_mm": 0.2,
+      "mode": "outline",
+      "tones": 3,
+      "smoothing": 0.5,
+      "corner_sharpness": 0.5,
+      "thicken": false
+    },
+    "text": null,
+    "layers": {}
+  }
+}

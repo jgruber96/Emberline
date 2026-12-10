@@ -259,10 +259,8 @@ else is.
 | What | Where | Replaced by |
 |---|---|---|
 | Overlapping outlines are not welded | `ember-text` (workstream 4, "Not done") | the owner's trial in Studio says whether it is needed |
-| No job sheet, and no export of a whole job in one step | `ember-export`; `emberline-cli export` checks files and writes calibration files only | Phase 2 |
 | The app icon is a placeholder | `app/src/assets/icon.svg`, `app/src-tauri/icons/` | the owner's choice |
 | The app shows the do-not-laser warning and the colour-profile note from the stand-in engine's answers, not yet the engine's | `app/src/mock` | Phase 2 (wiring) |
-| No golden files yet | `testdata/golden/` does not exist | Phase 1 and 2 |
 | No JSON migration yet | `ember_core::json::from_json` refuses older versions | the first format change |
 | Colour profiles are reported, not converted | `ember-import` (decision 18) | only if real jobs come out wrong for it |
 | Not all damage to a JPEG is told: flipped bits often still decode, and a file cut short and given an end marker reads as whole with its lower part blank | `ember-import` (decision 18); the format has no checksums | the preview, where the picture is seen; a check inside the decoder if it ever proves needed |
@@ -701,8 +699,7 @@ assumption.
 | The riser's levels, the table of level by diameter and the depth of focus are xTool's published figures; the chuck's axis height (71.4 mm) is derived from them | `fit::Levels::xtool_s1_riser`, `fit::XTOOL_RA2_PRO_CHUCK_AXIS_MM`, `rotary::published_depth_of_focus` | the owner's measurements, given as inputs |
 | The rollers' diameter and spacing are not known; tilt on rollers is reported as its least possible value, and the fit check goes by xTool's table of diameters | `rotary`, `fit` | measured and given as inputs |
 | A design is placed with its rows on circles round the tumbler; laying it on as a sticker is not offered | `docs/geometry.md`, section 5 | only if asked for |
-| `geom` takes the object from options, not from a job file | `commands/geom.rs` | Phase 2, where a job is exported in one step |
-| No golden files for this crate | `testdata/golden/ember-geom/` does not exist | Phase 2's end-to-end jobs |
+| `geom` takes the object from options, not from a job file | `commands/geom.rs` | nothing more: `job export` takes it from the draft (Phase 2) |
 
 #### For the owner
 
@@ -1129,6 +1126,37 @@ Work is on the branch `phase-2`, one commit and push per item.
       the file it is in, and `emberline-cli sim logbook list --logbook
       FOLDER` lists every entry. An entry that cannot be read is named and
       left out; the rest are listed all the same.
+- [x] **`ember-export` is finished (brief 4.7)**: the job sheet is a PDF
+      written in-house (`sheet::write`, read back by `sheet::inspect`),
+      with the thumbnail, size, placement, object and rotary facts, every
+      warning, the settings to enter with where each came from (proven,
+      untested, typed in, not known), the steps in Studio and the files.
+- [x] **A whole job in one step: `ember-job`** (decision 25). The draft
+      (`emberline.draft`, the interface's `JobDraft`), its check
+      (`JobReport`, every rule of the stand-in, from the engine), the
+      artwork from each crate, the four preview stages, the trace's
+      inspection, and the export: the artwork at full size redrawn for the
+      object, the job sheet and the steps for Studio. From the command
+      line: `job new`, `job report`, `job preview`, `job export`;
+      `export check` reads a job sheet back; `io.rs` has
+      `write_sheet`, `read_sheet` and `read_made`.
+- [x] **Golden jobs**: twenty, one for each kind of source on each of the
+      five families, under `testdata/golden/ember-job/`, written by
+      `cargo golden` and held by `crates/ember-job/tests/golden.rs`
+      (`testdata/README.md`).
+
+#### How to test it
+
+```
+cargo test -p ember-job
+cargo golden --check
+emberline-cli job report testdata/golden/ember-job/powder-coat/photo/draft.json
+emberline-cli job export testdata/golden/ember-job/wood/clip-art/draft.json -o out
+emberline-cli export check "out/wood clip-art - job sheet.pdf"
+```
+
+Open the sheet: one page, the thumbnail at the top right, the settings
+table with every value "not known" (there is no logbook), and the steps.
 
 ### Testing checklist
 
@@ -1137,6 +1165,12 @@ Work is on the branch `phase-2`, one commit and push per item.
 | A folder is listed by kind, in the order of its names, without folders or files beginning with a full stop | `io::tests::a_folder_is_listed_by_kind_in_the_order_of_its_names` |
 | An entry read back must be valid and in the file named for it | `logbook::tests::an_entry_read_back_must_be_in_the_file_named_for_it` |
 | The logbook is listed from the command line, as text and JSON; an unreadable entry is named and left out; an empty folder says so | `the_logbook_records_shows_and_starts_a_job` in `crates/emberline-cli/tests/sim.rs` |
+| The job sheet says what to set and where each value came from; the same sheet is the same bytes; a thumbnail is embedded and a long sheet runs onto more pages; characters the fonts lack become `?`; what is not a sheet is refused | `sheet::tests` in `ember-export` |
+| A photo crop survives a quarter turn; the brush keeps and drops; text is the width asked for in every layout; a batch sets every name in one slot; each thin place is found on its own | `art::tests` in `ember-job` |
+| Previews are sampled with clear beyond the page and averaged when reduced; a view too large or empty is refused | `render::tests` in `ember-job` |
+| A photo, clip art, a drawing and text go from a draft to their files, flat and on a tumbler; a draft that is not ready is reported and not exported | `crates/ember-job/tests/whole.rs` |
+| The twenty golden jobs come out as kept | `crates/ember-job/tests/golden.rs`; `cargo golden --check` |
+| `job new`, `report`, `preview` and `export` from the command line; `export check` reads the sheet back | `a_draft_is_started_reported_previewed_and_exported`, `a_draft_that_is_not_ready_is_reported_and_not_exported` in `crates/emberline-cli/tests/job.rs` |
 
 Carried forward from Phase 0.5:
 

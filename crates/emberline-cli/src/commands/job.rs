@@ -1,8 +1,16 @@
-//! `emberline-cli job`: write an example job, or check a job file against
-//! the machine profile.
+//! `emberline-cli job`: a whole job, from the draft the app keeps to the
+//! files for xTool Studio and the job sheet; and the job document itself,
+//! written as an example or checked against the machine profile.
+//!
+//! A draft (`emberline.draft`) is every choice the owner has made, as the
+//! app keeps it. `job new` starts one; `job report` says everything that
+//! follows from it; `job preview` draws any stage of it; `job export`
+//! writes its files. The draft names its picture by a path, which a
+//! relative one is taken from the draft's own folder, or `--picture` gives
+//! another.
 
 use std::fmt::Write as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
@@ -12,7 +20,16 @@ use ember_core::job::{Job, JobLayer, Operation};
 use ember_core::machine::MachineProfile;
 use ember_core::settings::LaserSettings;
 
-use crate::context::{Context, print_json};
+use ember_core::error::Error;
+use ember_core::job::SourceKind;
+use ember_job::art::Opened;
+use ember_job::check::{Inputs, Limits};
+use ember_job::draft::{Draft, Rect};
+use ember_job::export::Content;
+use ember_job::render::{Stage, View};
+use ember_job::report::{GeometryReport, JobReport, SettingsState as DraftSettings};
+
+use crate::context::{Context, print_json, print_text};
 use crate::io;
 
 /// The arguments of `job`.
@@ -39,6 +56,96 @@ enum Action {
         /// The job file to check
         file: PathBuf,
     },
+    /// Start a draft: the owner's choices for one job, as the app keeps them
+    ///
+    /// Writes a draft with the engine's starting values for the kind of
+    /// source. For a drawing, the page's corners are found in the picture,
+    /// so that a photographed page comes out straightened.
+    New {
+        /// What the artwork starts as: photo, clip_art, drawing or text
+        #[arg(long, value_name = "KIND")]
+        source: String,
+
+        /// The job's name, which its files are named for
+        #[arg(long, value_name = "NAME")]
+        name: String,
+
+        /// The picture (PNG or JPEG); not for text
+        #[arg(long, value_name = "FILE")]
+        picture: Option<PathBuf>,
+
+        /// The material, by the id of a built-in one
+        #[arg(long, value_name = "ID")]
+        material: Option<String>,
+
+        /// Where to write the draft
+        #[arg(short, long, value_name = "FILE")]
+        output: PathBuf,
+    },
+    /// Say everything that follows from a draft
+    ///
+    /// What stands in the way of an export, by field; what to know; each
+    /// layer with its interval, grid and settings and where they came from;
+    /// and the geometry on the bed or the rotary. Exits 0 whether or not
+    /// the draft is ready: checking is not failing.
+    Report(DraftArgs),
+    /// Draw one stage of a draft as a PNG
+    Preview {
+        #[command(flatten)]
+        draft: DraftArgs,
+
+        /// source, prepared, output or burn
+        #[arg(long, value_name = "STAGE", default_value = "burn")]
+        stage: String,
+
+        /// The picture's width in pixels; the whole page is drawn
+        #[arg(long, value_name = "PX", default_value_t = 800)]
+        width: u32,
+
+        /// For a batch of names, which name, counted from 0
+        #[arg(long, value_name = "N")]
+        item: Option<usize>,
+
+        /// Where to write the picture
+        #[arg(short, long, value_name = "FILE")]
+        output: PathBuf,
+    },
+    /// Write a draft's files: the artwork for xTool Studio, and the job sheet
+    ///
+    /// The artwork is made at full size, redrawn for the object's shape on
+    /// the rotary. Fails, writing nothing, if the draft is not ready.
+    Export {
+        #[command(flatten)]
+        draft: DraftArgs,
+
+        /// The folder to write the files into
+        #[arg(short, long, value_name = "FOLDER")]
+        output: PathBuf,
+    },
+}
+
+/// What every action on a draft takes.
+#[derive(Debug, clap::Args)]
+struct DraftArgs {
+    /// The draft
+    draft: PathBuf,
+
+    /// The picture, instead of the one the draft names
+    #[arg(long, value_name = "FILE")]
+    picture: Option<PathBuf>,
+
+    /// The logbook's folder, whose entries settings start from
+    #[arg(long, value_name = "FOLDER")]
+    logbook: Option<PathBuf>,
+
+    /// Warn when the design goes further round an object than this, in
+    /// percent
+    #[arg(long, value_name = "PERCENT")]
+    max_wrap_percent: Option<f64>,
+
+    /// Warn when focus drifts more than this across a design
+    #[arg(long, value_name = "MM")]
+    max_focus_error_mm: Option<f64>,
 }
 
 /// Runs `job`.
@@ -55,6 +162,129 @@ pub fn run(args: &Args, context: &Context) -> Result<()> {
         } => {
             let written = io::write_document(output, &Job::example())?;
             io::report(&[written], context)
+        }
+        Action::New {
+            source,
+            name,
+            picture,
+            material,
+            output,
+        } => new_draft(
+            source,
+            name,
+            picture.as_deref(),
+            material.as_deref(),
+            output,
+            context,
+        ),
+        Action::Report(args) => {
+            let loaded = Loaded::read(args, context)?;
+            let report = ember_job::check::check(&loaded.draft, &loaded.inputs());
+            if context.json {
+                print_json(&report)
+            } else {
+                print_text(&report_text(&loaded.draft, &report));
+                Ok(())
+            }
+        }
+        Action::Preview {
+            draft,
+            stage,
+            width,
+            item,
+            output,
+        } => {
+            let loaded = Loaded::read(draft, context)?;
+            if let Some(picture) = &loaded.picture_path {
+                io::keep_apart(picture, output)?;
+            }
+            io::keep_apart(&draft.draft, output)?;
+            let stage: Stage = parse_choice("stage", stage)?;
+            let inputs = loaded.inputs();
+            let page = match stage {
+                Stage::Source => {
+                    let opened = loaded.picture.as_ref().ok_or_else(|| {
+                        Error::invalid("preview", "stage", "a text job has no picture")
+                    })?;
+                    let size = opened.picture.size();
+                    (f64::from(size.width), f64::from(size.height))
+                }
+                _ => {
+                    let report = ember_job::check::check(&loaded.draft, &inputs);
+                    let design = report.design_size_mm.ok_or_else(|| Error::Invalid {
+                        what: "draft".to_owned(),
+                        problems: report.problems.clone(),
+                    })?;
+                    (design.width.get(), design.height.get())
+                }
+            };
+            if !(1..=8000).contains(width) {
+                return Err(Error::invalid(
+                    "preview",
+                    "width",
+                    "must be 1 to 8000 pixels",
+                ));
+            }
+            let height = ((f64::from(*width) * page.1 / page.0).round() as u32).max(1);
+            let view = View {
+                area: Rect {
+                    x: 0.0,
+                    y: 0.0,
+                    width: page.0,
+                    height: page.1,
+                },
+                size_px: PixelSize::new(*width, height),
+            };
+            let drawn =
+                ember_job::render::preview(&loaded.draft, &inputs, stage, &view, *item, &|| false)?;
+            for note in &drawn.notes {
+                context.note(note);
+            }
+            let written = io::write_picture(output, &drawn.picture)?;
+            io::report(&[written], context)
+        }
+        Action::Export { draft, output } => {
+            let loaded = Loaded::read(draft, context)?;
+            let inputs = loaded.inputs();
+            let made = ember_job::export::make(
+                &loaded.draft,
+                &inputs,
+                &context.profile.control_software,
+                &|| false,
+            )?;
+            let paths: Vec<PathBuf> = made
+                .files
+                .iter()
+                .map(|(name, _)| output.join(name))
+                .collect();
+            for path in &paths {
+                if let Some(picture) = &loaded.picture_path {
+                    io::keep_apart(picture, path)?;
+                }
+                io::keep_apart(&draft.draft, path)?;
+            }
+            let mut written = Vec::new();
+            for (path, (_, content)) in paths.iter().zip(&made.files) {
+                written.push(match content {
+                    Content::Art(art) => io::write_art(path, art)?,
+                    Content::Burn(raster) => io::write_burn(path, raster)?,
+                    Content::Sheet(sheet) => io::write_sheet(path, sheet)?,
+                });
+            }
+            if context.json {
+                print_json(&Exported {
+                    wrote: written,
+                    next: made.next,
+                })
+            } else {
+                io::report(&written, context)?;
+                let mut text = format!("Next, in {}:\n", context.profile.control_software);
+                for (number, step) in made.next.iter().enumerate() {
+                    let _ = writeln!(text, "  {}. {step}", number + 1);
+                }
+                print_text(&text);
+                Ok(())
+            }
         }
         Action::Check { file } => {
             let job: Job = io::read_document(file)?;
@@ -76,6 +306,291 @@ pub fn run(args: &Args, context: &Context) -> Result<()> {
             }
         }
     }
+}
+
+/// What `job export` reports under `--json`.
+#[derive(Debug, Serialize)]
+struct Exported {
+    wrote: Vec<io::Written>,
+    next: Vec<String>,
+}
+
+/// A choice given on the command line, read as its JSON name.
+fn parse_choice<T: serde::de::DeserializeOwned>(what: &str, value: &str) -> Result<T> {
+    serde_json::from_value(serde_json::Value::String(value.to_owned())).map_err(|_| {
+        Error::invalid(
+            "arguments",
+            what,
+            format!("{value:?} is not one of the choices"),
+        )
+    })
+}
+
+/// A draft, read with what it is checked against.
+struct Loaded {
+    draft: Draft,
+    picture: Option<Opened>,
+    picture_path: Option<PathBuf>,
+    logbook: Vec<ember_sim::logbook::LogbookEntry>,
+    profile: MachineProfile,
+    limits: Limits,
+}
+
+impl Loaded {
+    fn read(args: &DraftArgs, context: &Context) -> Result<Self> {
+        let draft: Draft = io::read_document(&args.draft)?;
+        let named = draft.picture.as_ref().map(|name| {
+            let path = PathBuf::from(name);
+            if path.is_absolute() {
+                path
+            } else {
+                args.draft.parent().unwrap_or(Path::new("")).join(path)
+            }
+        });
+        let picture_path = match draft.source {
+            SourceKind::Text => None,
+            _ => args.picture.clone().or(named),
+        };
+        let picture = match &picture_path {
+            Some(path) => {
+                let image = io::read_picture(path, context)?;
+                Some(Opened {
+                    notes: image
+                        .info
+                        .color_profile
+                        .warning()
+                        .map(|w| w.to_string())
+                        .into_iter()
+                        .collect(),
+                    picture: image.picture,
+                })
+            }
+            None => None,
+        };
+        let logbook = match &args.logbook {
+            Some(folder) => crate::commands::sim::read_logbook(folder, context)?.0,
+            None => Vec::new(),
+        };
+        let mut limits = Limits::default();
+        if let Some(percent) = args.max_wrap_percent {
+            if !(percent > 0.0 && percent <= 100.0) {
+                return Err(Error::invalid(
+                    "arguments",
+                    "max_wrap_percent",
+                    "must be greater than 0 and at most 100",
+                ));
+            }
+            limits.max_wrap_percent = percent;
+        }
+        if let Some(mm) = args.max_focus_error_mm {
+            if !(mm > 0.0 && mm.is_finite()) {
+                return Err(Error::invalid(
+                    "arguments",
+                    "max_focus_error_mm",
+                    "must be greater than 0",
+                ));
+            }
+            limits.max_focus_error_mm = Some(mm);
+        }
+        Ok(Self {
+            draft,
+            picture,
+            picture_path,
+            logbook,
+            profile: context.profile.clone(),
+            limits,
+        })
+    }
+
+    fn inputs(&self) -> Inputs<'_> {
+        Inputs {
+            profile: &self.profile,
+            picture: self.picture.as_ref(),
+            logbook: &self.logbook,
+            limits: &self.limits,
+        }
+    }
+}
+
+fn new_draft(
+    source: &str,
+    name: &str,
+    picture: Option<&Path>,
+    material: Option<&str>,
+    output: &Path,
+    context: &Context,
+) -> Result<()> {
+    let source: SourceKind = parse_choice("source", source)?;
+    if let Some(picture) = picture {
+        io::keep_apart(picture, output)?;
+    }
+    let opened = match (source, picture) {
+        (SourceKind::Text, Some(_)) => {
+            return Err(Error::invalid(
+                "arguments",
+                "picture",
+                "a text job has no picture",
+            ));
+        }
+        (SourceKind::Text, None) => None,
+        (_, None) => {
+            return Err(Error::invalid(
+                "arguments",
+                "picture",
+                "a picture is needed for this kind of source",
+            ));
+        }
+        (_, Some(path)) => Some(io::read_picture(path, context)?.picture),
+    };
+    let mut draft = Draft::for_picture(
+        source,
+        name,
+        picture.map(|path| relative_to(output, path)),
+        opened.as_ref(),
+    );
+    if let Some(id) = material {
+        let found = ember_core::material::Material::builtin()
+            .into_iter()
+            .find(|m| m.id.as_str() == id)
+            .ok_or_else(|| {
+                Error::invalid(
+                    "arguments",
+                    "material",
+                    format!("{id:?} is not a built-in material"),
+                )
+            })?;
+        draft.material = Some(found);
+    }
+    let written = io::write_document(output, &draft)?;
+    io::report(&[written], context)
+}
+
+/// How a draft written at `draft` names `picture`: from the draft's own
+/// folder where the two share a root, with forward slashes, so that a draft
+/// and its picture can be moved together; otherwise in full.
+fn relative_to(draft: &Path, picture: &Path) -> String {
+    use std::path::Component;
+    let full = |path: &Path| std::path::absolute(path).ok();
+    let (Some(folder), Some(target)) = (
+        full(draft).and_then(|d| d.parent().map(Path::to_path_buf)),
+        full(picture),
+    ) else {
+        return picture.display().to_string();
+    };
+    let from: Vec<Component<'_>> = folder.components().collect();
+    let to: Vec<Component<'_>> = target.components().collect();
+    if from.first() != to.first() {
+        return target.display().to_string();
+    }
+    let shared = from.iter().zip(&to).take_while(|(a, b)| a == b).count();
+    let mut parts: Vec<String> = vec!["..".to_owned(); from.len() - shared];
+    parts.extend(
+        to[shared..]
+            .iter()
+            .map(|c| c.as_os_str().to_string_lossy().into_owned()),
+    );
+    parts.join("/")
+}
+
+/// A draft's report as text for a person to read.
+fn report_text(draft: &Draft, report: &JobReport) -> String {
+    let mut text = format!(
+        "{}: {}\n",
+        if draft.name.trim().is_empty() {
+            "(no name)"
+        } else {
+            draft.name.trim()
+        },
+        if report.ready {
+            "ready to export"
+        } else {
+            "not ready"
+        }
+    );
+    for problem in &report.problems {
+        let _ = writeln!(
+            text,
+            "  problem  {}: {}",
+            if problem.field.is_empty() {
+                "job"
+            } else {
+                &problem.field
+            },
+            problem.message
+        );
+    }
+    for warning in &report.warnings {
+        let _ = writeln!(text, "  warning  {}", warning.text);
+    }
+    if let Some(module) = &report.module {
+        let _ = writeln!(
+            text,
+            "  Module   {}{}",
+            module.name,
+            if module.automatic {
+                " (chosen for you)"
+            } else {
+                ""
+            }
+        );
+    }
+    if let Some(size) = report.design_size_mm {
+        let _ = writeln!(text, "  Design   {size:.2}");
+    }
+    match &report.geometry {
+        Some(GeometryReport::Flat(flat)) => {
+            let _ = writeln!(
+                text,
+                "  Bed      top-left at {:.1}, {:.1} mm; {}",
+                flat.position_mm.x,
+                flat.position_mm.y,
+                if flat.inside {
+                    "inside the working area"
+                } else {
+                    "outside the working area"
+                }
+            );
+        }
+        Some(GeometryReport::Round(round)) => {
+            let _ = writeln!(
+                text,
+                "  Rotary   {}; goes {:.1}% of the way round",
+                round
+                    .mode
+                    .map_or_else(|| "no mode".to_owned(), |m| format!("{m} mode")),
+                round.wrap.percent
+            );
+            let _ = writeln!(text, "  Fit      {}", round.fit.text);
+        }
+        None => {}
+    }
+    let _ = writeln!(text, "  Layers");
+    for layer in &report.layers {
+        let mut detail = layer.operation.label().to_owned();
+        if let Some(interval) = layer.line_interval {
+            let _ = write!(
+                detail,
+                ", {} lines/cm{}",
+                interval.lines_per_cm,
+                if interval.automatic {
+                    " (chosen for you)"
+                } else {
+                    ""
+                }
+            );
+        }
+        if let (Some(grid), Some(size)) = (layer.grid_px, layer.engraved_size_mm) {
+            let _ = write!(detail, ", {grid}, engraves at {size:.2}");
+        }
+        let state = match layer.settings_state {
+            DraftSettings::Empty => "no settings yet",
+            DraftSettings::Incomplete => "settings incomplete",
+            DraftSettings::Untested => "settings complete but untested",
+            DraftSettings::Proven => "settings proven in the logbook",
+        };
+        let _ = writeln!(text, "    {}: {detail}; {state}", layer.name);
+    }
+    text
 }
 
 /// How far a layer's settings have got.

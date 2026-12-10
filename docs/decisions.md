@@ -1049,3 +1049,39 @@ accepted. As accepted:
    the same result on one.
 
 `PLAN.md`, workstream 2, no longer lists them as open.
+
+## 25. A whole job is a crate of its own: `ember-job`
+
+Phase 2 had to answer the app's job commands (`job_new`, `job_check`,
+`job_preview`, `trace_inspect`, `job_export_plan`, `job_export`) with the
+real engine. What they do is mostly choosing: which crate makes the
+artwork, with which of the draft's values, what the settings and interval
+of each layer are, which warp the export draws through, what goes on the
+job sheet. That choosing is logic, so it cannot live in the interface
+(brief section 6), and the command line must reach all of it (section 6,
+"the command line is a product").
+
+- **It is a crate, `ember-job`, that both stand on.** The app's commands
+  and `emberline-cli job new`, `report`, `preview` and `export` call the
+  same functions, so a job behaves the same in both, and the golden jobs
+  test what the app does. Putting it in the app's shell would have left
+  the command line short; putting it in the command line would have made
+  the app depend on a binary.
+- **It holds no algorithm.** Each step is the crate that owns it; this one
+  decides which, with what. It writes no file either: it returns each
+  file's name and contents, and the command line writes them through
+  `io.rs` (decision 23), the app through `ember-export`.
+- **The draft is a document**, `emberline.draft`, the interface's
+  `JobDraft` key for key, so a job set up in the app can be run from the
+  command line and the golden jobs are drafts anyone can open. It names its
+  picture by an id in the app and by a path, from the draft's own folder,
+  on the command line.
+- **Checking is not failing**: `check` returns problems by field of the
+  draft and never refuses; `plan` and `make` refuse a draft that is not
+  ready, with the same problems.
+- **Previews are of the design page; the export is of the object.** The
+  previews reduce a large photo to what the view or the grid needs; the
+  export works from the full picture through `ember-geom`'s warp.
+- **The steps for the control software are the engine's**, and state only
+  what `docs/xtool-facts.md` records, because they are facts about Studio
+  (rule 4).

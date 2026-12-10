@@ -1,0 +1,114 @@
+{
+  "ready": true,
+  "problems": [],
+  "warnings": [
+    {
+      "code": "unconfirmed",
+      "field": "module",
+      "text": "Which way the spot of 20 W blue diode lies is not confirmed, so it is taken as 0.08 mm both ways."
+    },
+    {
+      "code": "unconfirmed",
+      "field": "",
+      "text": "The working area of 498 x 319 mm is a published figure, not yet checked against the bed size the control software shows."
+    },
+    {
+      "code": "settings",
+      "field": "layers.Photo",
+      "text": "Photo has no settings yet, and none are suggested: burn a calibration card on scrap to find them."
+    }
+  ],
+  "do_not_laser": [],
+  "inverts_photo": false,
+  "module": {
+    "id": "blue-20w",
+    "name": "20 W blue diode",
+    "automatic": true
+  },
+  "design_size_mm": {
+    "width": 50.0,
+    "height": 37.5
+  },
+  "layers": [
+    {
+      "name": "Photo",
+      "operation": "dither_engrave",
+      "color": null,
+      "line_interval": {
+        "lines_per_cm": 125,
+        "mm": 0.08,
+        "automatic": true
+      },
+      "grid_px": {
+        "width": 625,
+        "height": 469
+      },
+      "engraved_size_mm": {
+        "width": 50.0,
+        "height": 37.52
+      },
+      "settings": {
+        "power_percent": null,
+        "speed_mm_per_s": null,
+        "passes": null
+      },
+      "settings_state": "empty",
+      "tone_curve": null,
+      "logbook_entry": null
+    }
+  ],
+  "geometry": {
+    "shape": "flat",
+    "working_area_mm": {
+      "width": 498.0,
+      "height": 319.0
+    },
+    "position_mm": {
+      "x": 224.0,
+      "y": 140.75
+    },
+    "margins_mm": {
+      "left": 224.0,
+      "top": 140.75,
+      "right": 224.0,
+      "bottom": 140.75
+    },
+    "inside": true
+  },
+  "job": {
+    "name": "wood photo",
+    "source": "photo",
+    "material": {
+      "id": "wood",
+      "name": "Wood",
+      "family": "wood",
+      "burn_result": "dark",
+      "lasers": [
+        "blue_diode"
+      ],
+      "notes": ""
+    },
+    "module": "blue-20w",
+    "object": {
+      "shape": "flat"
+    },
+    "rotary_mode": null,
+    "design_size_mm": {
+      "width": 50.0,
+      "height": 37.5
+    },
+    "layers": [
+      {
+        "name": "Photo",
+        "operation": "dither_engrave",
+        "line_interval_mm": 0.08,
+        "settings": {
+          "power_percent": null,
+          "speed_mm_per_s": null,
+          "passes": null
+        },
+        "tone_curve": null
+      }
+    ]
+  }
+}

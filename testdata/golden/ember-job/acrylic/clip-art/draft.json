@@ -1,0 +1,53 @@
+{
+  "format": "emberline.draft",
+  "version": 1,
+  "data": {
+    "name": "acrylic clip-art",
+    "source": "clip_art",
+    "picture": "../../../../fixtures/shapes/badge.png",
+    "material": {
+      "id": "black-acrylic",
+      "name": "Black acrylic",
+      "family": "acrylic",
+      "burn_result": "light",
+      "lasers": [
+        "blue_diode",
+        "infrared"
+      ],
+      "notes": "Marks pale. Other colours of acrylic burn differently."
+    },
+    "module": null,
+    "object": {
+      "shape": "flat"
+    },
+    "rotary_mode": null,
+    "size": {
+      "fit": "width",
+      "mm": 50.0
+    },
+    "flat": {
+      "position_mm": null
+    },
+    "round": {
+      "from_top_mm": 30.0,
+      "handle_width_mm": null,
+      "center_deg": 180.0
+    },
+    "photo": null,
+    "trace": {
+      "corners": null,
+      "flatten": 0.0,
+      "remove_background": false,
+      "threshold": "global",
+      "level": 0.5,
+      "speck_mm": 0.2,
+      "mode": "outline",
+      "tones": 3,
+      "smoothing": 0.5,
+      "corner_sharpness": 0.5,
+      "thicken": false
+    },
+    "text": null,
+    "layers": {}
+  }
+}

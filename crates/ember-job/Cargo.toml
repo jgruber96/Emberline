@@ -1,0 +1,27 @@
+[package]
+name = "ember-job"
+description = "Emberline's whole job: a draft judged, its artwork made, previewed and exported in one step, for the app and the command line alike"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ember-core = { workspace = true }
+ember-trace = { workspace = true }
+ember-photo = { workspace = true }
+ember-geom = { workspace = true }
+ember-text = { workspace = true }
+ember-sim = { workspace = true }
+ember-export = { workspace = true }
+libm = { workspace = true }
+serde = { workspace = true }
+
+[dev-dependencies]
+ember-import = { workspace = true }
+ember-fixtures = { workspace = true }
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

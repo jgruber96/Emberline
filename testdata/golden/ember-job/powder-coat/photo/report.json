@@ -1,0 +1,245 @@
+{
+  "ready": true,
+  "problems": [],
+  "warnings": [
+    {
+      "code": "unconfirmed",
+      "field": "module",
+      "text": "Which way the spot of 20 W blue diode lies is not confirmed, so it is taken as 0.08 mm both ways."
+    },
+    {
+      "code": "note",
+      "field": "",
+      "text": "In the control software, give the object's diameter as 82.76 mm (perimeter 260 mm): the tumbler's diameter under the middle of the design. The file is drawn for exactly that figure."
+    },
+    {
+      "code": "focus",
+      "field": "",
+      "text": "The surface under the laser slopes by 3.43°, so over the height of the design it rises or falls by 2.25 mm, within the 4 mm depth of focus. Set the focus at the middle of the design. To level it, tilt the chuck by 3.43° with the L-shaped module, until the top of the object is level."
+    },
+    {
+      "code": "note",
+      "field": "",
+      "text": "The rotary steps by an angle, so on the surface the laser's lines are from 0.973 to 1.027 times the line interval apart: closer where the object is narrow, which will come out stronger there."
+    },
+    {
+      "code": "unconfirmed",
+      "field": "",
+      "text": "The file lies on its side, with the top of the design to the right, to match an object whose top is at that end of the rotary. That the canvas's Y is the turning of the rotary is drawn from xTool's documents and not stated in them: engrave a small test before a real piece."
+    },
+    {
+      "code": "settings",
+      "field": "layers.Photo",
+      "text": "Photo has no settings yet, and none are suggested: burn a calibration card on scrap to find them."
+    }
+  ],
+  "do_not_laser": [],
+  "inverts_photo": true,
+  "module": {
+    "id": "blue-20w",
+    "name": "20 W blue diode",
+    "automatic": true
+  },
+  "design_size_mm": {
+    "width": 50.0,
+    "height": 37.5
+  },
+  "layers": [
+    {
+      "name": "Photo",
+      "operation": "dither_engrave",
+      "color": null,
+      "line_interval": {
+        "lines_per_cm": 125,
+        "mm": 0.08,
+        "automatic": true
+      },
+      "grid_px": {
+        "width": 625,
+        "height": 469
+      },
+      "engraved_size_mm": {
+        "width": 50.0,
+        "height": 37.52
+      },
+      "settings": {
+        "power_percent": null,
+        "speed_mm_per_s": null,
+        "passes": null
+      },
+      "settings_state": "empty",
+      "tone_curve": null,
+      "logbook_entry": null
+    }
+  ],
+  "geometry": {
+    "shape": "tapered",
+    "object": {
+      "shape": "tapered",
+      "top_diameter_mm": 88.0,
+      "bottom_diameter_mm": 70.0,
+      "height_mm": 150.0
+    },
+    "top": {
+      "diameter_mm": 88.0,
+      "circumference_mm": 276.46015351590177
+    },
+    "bottom": {
+      "diameter_mm": 70.0,
+      "circumference_mm": 219.9114857512855
+    },
+    "wrap": {
+      "percent": 19.76749426232037,
+      "deg": 71.16297934435332,
+      "max_percent": 40.0,
+      "over": false
+    },
+    "handle": null,
+    "advisor": {
+      "recommended": "chuck",
+      "modes": [
+        {
+          "mode": "roller",
+          "fits": true,
+          "built": true,
+          "text": "It takes 3 mm to 198 mm."
+        },
+        {
+          "mode": "chuck",
+          "fits": true,
+          "built": true,
+          "text": "It takes 0 mm to 100 mm. The chuck turns every row of a tapered object through the same known angle, so the correction is exact."
+        },
+        {
+          "mode": "sphere",
+          "fits": false,
+          "built": false,
+          "text": "The sphere mode is not for a tapered object."
+        },
+        {
+          "mode": "ring",
+          "fits": false,
+          "built": false,
+          "text": "The ring mode is not for a tapered object."
+        }
+      ]
+    },
+    "mode": "chuck",
+    "taper": {
+      "half_angle_deg": 3.4336303624505224,
+      "chuck": {
+        "reference_diameter_mm": 82.75942456130466,
+        "scale_min": 0.973578604578416,
+        "scale_max": 1.0278954699031477
+      },
+      "roller": null,
+      "focus_error_mm": 1.1229804511490011,
+      "focus_limit_mm": null,
+      "focus_over": false
+    },
+    "fit": {
+      "state": "not_measured",
+      "text": "Not checked yet. Still to be measured: which base plate position is in use; the clearance at each base plate position; the height of the rotary stack in chuck mode.",
+      "missing": [
+        "which base plate position is in use",
+        "the clearance at each base plate position",
+        "the height of the rotary stack in chuck mode"
+      ],
+      "recommended_base_plate_position": null
+    },
+    "scene": {
+      "profile": [
+        {
+          "z_mm": 0.0,
+          "radius_mm": 44.0
+        },
+        {
+          "z_mm": 150.0,
+          "radius_mm": 35.0
+        }
+      ],
+      "design": [
+        {
+          "z_mm": 25.0,
+          "start_deg": -33.70339971357784,
+          "end_deg": 33.70339971357784
+        },
+        {
+          "z_mm": 31.25,
+          "start_deg": -34.0034299780904,
+          "end_deg": 34.0034299780904
+        },
+        {
+          "z_mm": 37.5,
+          "start_deg": -34.308850007833726,
+          "end_deg": 34.308850007833726
+        },
+        {
+          "z_mm": 43.75,
+          "start_deg": -34.6198063523156,
+          "end_deg": 34.6198063523156
+        },
+        {
+          "z_mm": 50.0,
+          "start_deg": -34.93645092261118,
+          "end_deg": 34.93645092261118
+        },
+        {
+          "z_mm": 56.25,
+          "start_deg": -35.258941238819894,
+          "end_deg": 35.258941238819894
+        },
+        {
+          "z_mm": 62.5,
+          "start_deg": -35.58744069135548,
+          "end_deg": 35.58744069135548
+        }
+      ],
+      "handle": null,
+      "untouched_rgb": [
+        27,
+        38,
+        51
+      ]
+    }
+  },
+  "job": {
+    "name": "powder-coat photo",
+    "source": "photo",
+    "material": {
+      "id": "powder-coat",
+      "name": "Powder coat",
+      "family": "powder_coat",
+      "burn_result": "light",
+      "lasers": [
+        "blue_diode"
+      ],
+      "notes": "The coating is removed and bare metal shows."
+    },
+    "module": "blue-20w",
+    "object": {
+      "shape": "tapered",
+      "top_diameter_mm": 88.0,
+      "bottom_diameter_mm": 70.0,
+      "height_mm": 150.0
+    },
+    "rotary_mode": "chuck",
+    "design_size_mm": {
+      "width": 50.0,
+      "height": 37.5
+    },
+    "layers": [
+      {
+        "name": "Photo",
+        "operation": "dither_engrave",
+        "line_interval_mm": 0.08,
+        "settings": {
+          "power_percent": null,
+          "speed_mm_per_s": null,
+          "passes": null
+        },
+        "tone_curve": null
+      }
+    ]
+  }
+}

@@ -852,6 +852,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "ember-job"
+version = "0.1.0"
+dependencies = [
+ "ember-core",
+ "ember-export",
+ "ember-fixtures",
+ "ember-geom",
+ "ember-import",
+ "ember-photo",
+ "ember-sim",
+ "ember-text",
+ "ember-trace",
+ "libm",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ember-photo"
 version = "0.1.0"
 dependencies = [
@@ -918,6 +936,7 @@ dependencies = [
  "ember-fixtures",
  "ember-geom",
  "ember-import",
+ "ember-job",
  "ember-photo",
  "ember-sim",
  "ember-text",
