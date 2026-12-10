@@ -9,9 +9,37 @@ publish.workspace = true
 
 [dependencies]
 ember-core = { workspace = true }
+# What a font says of itself, and what was made of a text, as JSON for the
+# command line and the app.
+serde = { workspace = true }
+# Trigonometry for text on arcs and circles, the same on every platform
+# (decision 10 in docs/decisions.md).
+libm = { workspace = true }
+# Font file parsing, which brief section 6 lists as plumbing; approved by the
+# owner on 2026-12-09. Pure Rust, no dependencies of its own, no unsafe code,
+# MIT or Apache-2.0. It reads the tables of a font file; everything done with
+# them (outlines to paths, kerning, layout) is written in this crate.
+#
+# Its features, chosen one by one:
+# - opentype-layout: the GPOS table, where modern fonts keep their kerning,
+#   and GSUB, where they keep their ligatures.
+# - variable-fonts: a weight axis. Three of the bundled fonts have one.
+# - gvar-alloc: lets a variable font with more than 32 variation tuples be
+#   read at all (some system fonts have more).
+# Left out: apple-layout (the tables only Apple's own fonts use) and
+# glyph-names (nothing here refers to a glyph by name).
+ttf-parser = { version = "0.25.1", default-features = false, features = [
+    "std",
+    "opentype-layout",
+    "variable-fonts",
+    "gvar-alloc",
+] }
 
 [dev-dependencies]
 ember-fixtures = { workspace = true }
+# To hold what this crate makes to the export contract, in memory: the
+# "valid path-only SVG" of its "done when".
+ember-export = { workspace = true }
 
 [lints]
 workspace = true

@@ -3,7 +3,11 @@
 The burn preview, the calibration cards and the logbook (brief sections 4.5
 and 4.6).
 
-**Status: empty.** Built in Phase 1 by workstream 5 on branch `ws-sim`.
+**Status: built** in Phase 1 by workstream 5 on branch `ws-sim`: the burn
+preview (`preview`), the cards' lettering (`lettering`, `screen`), the four
+calibration cards (`card`), reading a grey ramp back (`readback`) and the
+logbook's format (`logbook`). `emberline-cli sim` reaches all of it.
+`PLAN.md` says what is not done.
 
 ## Scope
 

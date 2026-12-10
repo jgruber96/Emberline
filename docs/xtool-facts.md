@@ -148,6 +148,89 @@ is here because it stands in for one that is missing (decision 20 in
 - **Source.** article 2805, as above.
 - **Used by.** `ember_export::png` writes PNG, which is on the list.
 
+### Studio's own material test is a grid of power against speed
+
+Brief section 4.6 asks for this to be looked up before the calibration cards
+are designed, so that they do not duplicate it. The pages in this entry were
+read on 2026-12-09.
+
+- **Fact.** Studio has a "Material Test Array", under "Applications". From
+  one element that is already on the canvas, "available for both bitmap and
+  vector files", with its processing type and its other settings already
+  chosen, it makes a grid of copies of that element: "The X columns
+  represent power; here, you can set the maximum and minimum power, the
+  number of columns in the array, and the spacing between columns. The Y
+  rows represent speed", set the same way. The steps are equal. The grid
+  comes labelled with its values and a title, grouped, and each cell can be
+  changed after ungrouping. One page adds: "The available parameters vary
+  depending on the device, such as power, speed, and number of passes.
+  Select and set the parameters you wish to test." The result is judged by
+  eye: "Each grid = one combination of power and speed."
+- **What later versions added.** 1.5.8: bitmaps as well as vectors. 1.7.30:
+  the title can be changed. 1.10: "Other Fixed Parameters", to see and edit
+  the settings "outside the row and column variables, such as the number of
+  passes". 1.11, under the heading of another machine, the xTool X1:
+  "segment width, feathering jitter intensity, and feathering passes" as
+  further parameters to test.
+- **Reading a burned grid from a photo is not offered for the S1.** Since
+  1.9, "Test Matrix Smart Analysis" photographs a burned array with the
+  machine's own camera, recognises the power and speed of each cell and
+  recommends cells. Its page lists the machines: "M2, P3, P2S, P2, F2, F2
+  Ultra, F2 Ultra UV, F2 Ultra Single". It needs the internet.
+- **Sources.** "Material Test Array",
+  <https://support.xtool.com/article/2537> (Sep 4, 2025); "How to Perform an
+  Array Test on a Material", <https://support.xtool.com/article/2400> (Sep
+  4, 2025), which has the sentence about the available parameters; "How to
+  Understand the Results of a Material Grid Test",
+  <https://support.xtool.com/article/3389> (May 13, 2026); "Test Matrix
+  Smart Analysis", <https://support.xtool.com/article/3816> (Sep 18, 2026);
+  the release notes, <https://support.xtool.com/article/1773> (Nov 20,
+  2026), and those of 1.11, <https://support.xtool.com/article/4157> (Nov
+  20, 2026). The pages for the software under its former name say the same
+  of the grid: <https://support.xtool.com/article/872> (Dec 30, 2024) and
+  <https://support.xtool.com/article/1864> (Jan 2, 2025), both XCS.
+- **Limits of the sources.** No page lists the parameters the S1 offers as
+  the row and the column, and none says whether lines per cm can be one of
+  them. None says what the array does with a bitmap in "Passthrough" mode.
+- **What the array does not do**, on any reading of these pages: it repeats
+  one image, so it cannot show one picture dithered several ways, nor a
+  dithered image made afresh for each line interval, which is what a
+  pre-dithered image needs if it is to be engraved pixel for pixel; it
+  varies settings, not sizes, so it does not find the smallest text or the
+  thinnest line a material holds; and it measures nothing, so it gives no
+  tone curve.
+- **Used by.** `ember_sim::card`. Emberline makes **no grid of power
+  against speed**: Studio's array is that, and the owner finds a power and
+  a speed with it first. Emberline's four cards are then burned at that one
+  power and speed, and cover what the array does not:
+
+  | Card | What it answers that the array does not |
+  |---|---|
+  | Grey ramp, dithered and in power | How dark each share of dots, or each level of power, comes out: the tone curve and the dot-gain value, read back from a photo. |
+  | Dither methods | Which of Emberline's dithers suits the material: one picture, dithered each way, side by side. |
+  | Line intervals | Which interval suits a raster: the same patches made afresh for each interval, one file each, since a dithered image is only right at the interval it was made for. |
+  | Text and line widths | The smallest text, the thinnest line and the narrowest gap the material holds. |
+
+- **Left open, and what settles each.**
+  - *Can lines per cm be a row or a column of the array on the S1?* Opening
+    the array's panel with the S1 connected shows it. If it can, the array
+    also answers the question of the line interval for a **vector** fill,
+    which is why Emberline builds no line-interval card for vector fills.
+    For a raster the card is needed either way.
+  - *Does the "Grayscale" bitmap mode send each pixel's grey level to the
+    laser as power, unchanged?* The page on bitmap modes ("How to Set Bitmap
+    Mode", <https://support.xtool.com/article/2432>, Sep 4, 2025) says of it
+    only: "The darker the pixel, the deeper the craving" (the page's own
+    spelling), that it is the default, and that xTool recommends it for the
+    blue laser. The grey ramp in power is the card that shows it: engraved
+    in that mode, its steps should come out as even, distinct tones, with no
+    dots in them. This is the last row of the table under "Open" below,
+    which speaks of "a greyscale card".
+- This entry settles the last row of the table under "Assumed, not yet
+  sourced" at the end of this file. The row is left where it is, because
+  that table is shared between the workstreams; it can go when they are
+  merged.
+
 ### Bitmap modes, and "Passthrough"
 
 - **Fact.** Studio turns an image into dots itself, in one of seven modes:
@@ -173,23 +256,122 @@ is here because it stands in for one that is missing (decision 20 in
 
 ### The rotary on the S1: what is documented
 
+Articles 2884, 1929 and 172, and the pages of the three entries after
+this one, were read on 2026-12-09 by workstream 3; article 1036 on
+2026-12-08.
+
 - **Fact.** The rotary sits with its long edges parallel to the front and
   rear edges of the S1. With the S1 in LightBurn, the rotary axis is set to
-  "Y Axis". The motor must face the S1's top right corner, or the engraving
-  comes out mirrored or flipped. In chuck mode Studio needs the object's
-  perimeter or diameter.
+  "Y Axis". The motor must face the S1's top right corner, "the only correct
+  and officially recommended orientation", or the engraving comes out
+  mirrored or flipped. In chuck mode Studio needs the object's perimeter or
+  diameter; in roller mode it asks for nothing. On the S1 the rotary can
+  only be used with the riser base.
+- **Fact.** The rotary takes the place of the machine's Y motor. For other
+  open-frame engravers xTool has the rotary's cable unplugged from "the
+  y-axis motor", and for LaserGRBL in chuck mode it gives the "Y-axis travel
+  resolution" as 12 800 divided by the circumference of the object: a
+  distance along Y becomes an angle through the object's circumference.
+- **Fact.** The RA2's rollers have three settings, A, B and C, for
+  diameters of 3 to 50 mm, 45 to 60 mm, and over 60 mm. Its kit includes a
+  support module with wheels of adjustable height, for "irregular objects
+  or objects that are too long", and a mini level.
 - **Sources.** "(xTool Studio) Use Rotary Attachment 2 (RA2) with xTool S1",
   <https://support.xtool.com/article/2884> (Nov 18, 2026); "Operate xTool S1
   with LightBurn", <https://support.xtool.com/article/1036> (Jun 11, 2024);
   "Troubleshooting Mirrored or Flipped Engravings using S1 with Rotary
-  Attachment", <https://support.xtool.com/article/1929> (Jan 10, 2025, XCS).
-- **Limits of the sources.** No page says which way of the canvas runs
-  around the object. That the canvas's Y runs around it and its X along it
-  follows from the three statements above, and is an inference, not
+  Attachment", <https://support.xtool.com/article/1929> (Jan 10, 2025, XCS);
+  "xTool Rotary Attachment 2 (RA2) User Guide",
+  <https://support.xtool.com/article/172> (Nov 19, 2026).
+- **Limits of the sources.** No page says in a sentence which way of the
+  canvas runs around the object. That the canvas's Y runs around it and its
+  X along it, and that what is on the canvas is seen unmirrored on the
+  object from the front of the machine, follows from the statements above
+  and from xTool's own figure in the next entry. It is an inference, not
   something xTool states.
-- **Used by.** Nothing yet. Workstream 3 (geometry) needs it, and should
-  have the owner confirm the inference before the wrap and taper maths
-  depend on it.
+- **Used by.** `ember_geom::turn` and `ember_geom::rotary`: the file for a
+  rotary job is turned a quarter, towards the end of the rotary the object's
+  top is at. `ember_geom::rotary::AXIS_CONFIRMED` is `false`, and every
+  rotary report says the arrangement is inferred, until the owner has
+  engraved the test in `docs/geometry.md`, section 15.
+
+### A cone in the chuck engraves as a trapezium
+
+- **Fact.** With the chuck on the RA2 Pro's L-shaped module, which tilts
+  it, "a circle is processed as an ellipse, and a square is processed as a
+  trapezoid", because "when the material rotates at the same angle, the
+  length rotated differs in different positions". xTool's remedy is to
+  redraw the pattern by the ratio of the two arcs it spans on the cone. Its
+  figure of the redrawn pattern has the two unequal sides upright and the
+  cone's axis running left and right.
+- **Source.** "Tips for using the L-shaped module of RA2 Pro",
+  <https://support.xtool.com/article/1255> (Jan 2024).
+- **Evidence from another rotary.** For the Rotary Attachment 3, on other
+  machines, Studio has an "image correction" that takes a taper's two
+  diameters, its height and "the diameter or circumference at the engraving
+  position"; xTool recommends gripping the wider end and using "the support
+  module and the mini level to raise the tapered workpiece until the surface
+  to be engraved is level". "xTool Rotary Attachment 3's Image Correction
+  Feature", <https://support.xtool.com/article/3535> (Jun 22, 2026). Nothing
+  found offers that correction for the RA2 Pro on the S1.
+- **Limits of the sources.** The L-shaped module comes in a separate
+  accessory kit, and the page does not give how far it tilts. A figure of
+  26 degrees appears in search results for xTool's product page, whose text
+  could not be read; nothing depends on it.
+- **Used by.** `ember_geom::warp::RotaryWarp` draws each row by the
+  reference diameter over the diameter under it, which is xTool's remedy
+  made exact (`docs/geometry.md`, sections 6 and 7). The plan tells the
+  owner to tilt the chuck with the L-shaped module to level the surface.
+
+### The riser's four levels
+
+- **Fact.** The S1's riser base that supports the conveyor feeder has four
+  levels for the base plate, A (highest) to D. The height of material each
+  takes: A, 15.5 to 70.5 mm; B, 36.5 to 91.5 mm; C, 57.5 to 112.5 mm; D,
+  78.5 to 133.5 mm. The honeycomb panel takes 26 mm of that and the slats
+  8 mm. With this riser the S1 "should be classified as a Class 4 laser
+  machine".
+- **Fact.** With the rotary, the same page and the rotary's own give the
+  level by the object's diameter. Roller mode: A, 3 to 60 mm; B, 4 to 72
+  mm; C, 20 to 88 mm; D, 50 to 106 mm. Chuck mode: C, 4 to 82.2 mm; D, 14.2
+  to 100 mm.
+- **Sources.** "User Guide for xTool S1 Riser Base Supporting Conveyor
+  Feeder", <https://support.xtool.com/article/1592> (Jun 29, 2026); article
+  2884, above, which repeats the second table. The levels' letters are in
+  the pages' pictures, not their text.
+- **Derived, not stated.** Two figures of the chuck's rows can only come
+  from the heights: `112.5 - 82.2 / 2` and `78.5 - 14.2 / 2` are both 71.4.
+  So xTool's tables put the chuck's axis 71.4 mm above the base plate. The
+  roller rows cannot be read the same way, because the rollers have three
+  settings and the table does not say which was used.
+- **Limits of the sources.** These are published figures, not the owner's
+  measurements (brief section 10, questions 1 and 2, still ask for those).
+  The brief's 133.5 mm is level D's upper figure. Whether the owner's riser is this one is taken from the
+  brief's description: open, 106 mm tall, four positions.
+- **Used by.** `ember_geom::fit`: `Levels::xtool_s1_riser`, its table of
+  diameters, and `XTOOL_RA2_PRO_CHUCK_AXIS_MM`. Every fit report names the
+  page and says which figures are not measurements.
+
+### Depth of focus
+
+- **Fact.** xTool gives the depth of focus of its 455 nm modules of 5, 10
+  and 20 W as "about 4mm to 6mm", and of its 1064 nm 2 W module as "only
+  1mm": "a material can be processed as long as it is placed within this
+  distance range". Its page for the S1's infrared module says "the effective
+  focal depth for the infrared laser module is 3.6mm".
+- **Sources.** "About the Focus Setting of xTool 1064nm Infrared Laser
+  Module", <https://support.xtool.com/article/270> (Dec 21, 2023), written
+  for the D1 series; "FAQs on the Infrared Laser Module for xTool S1",
+  <https://support.xtool.com/article/1032> (Dec 19, 2023).
+- **Limits of the sources.** No figure was found for the S1's own 20 W
+  blue module; the first page's is for the D1 series' modules of the same
+  wavelength. The two pages disagree about the infrared module. Both speak
+  of where a material can still be processed, not of where an engraving is
+  still sharp.
+- **Used by.** `ember_geom::rotary::published_depth_of_focus`: 4 mm for a
+  blue module and 1 mm for the infrared one, the smaller figure each time.
+  It is what the drift of the focus over a tilted surface is held against,
+  and it can be set to anything else.
 
 ## Open: what the documentation does not say
 
@@ -219,5 +401,6 @@ machine in Phase 3, before code depends on it being right.
 |---|---|---|
 | Raster scan lines run along the machine's X axis, so the spacing between lines is across Y. | `LaserModule::spot_matched_interval` takes the spot's extent along Y. | photo, preview |
 | In an image sent for engraving, darker means more laser. The brief's inversion rule (section 3) implies it. | `ember_export::png` writes black for laser on. | photo, export |
-| On the rotary, the canvas's Y runs around the object and its X along it (an inference; see "The rotary on the S1" above). | not used yet | geometry |
+| On the rotary, the canvas's Y runs around the object and its X along it, unmirrored (an inference; see "The rotary on the S1" above). | `ember_geom::turn::Turn::for_top_toward` turns the file by it; every rotary report says it is inferred. | geometry; the test engraving of `docs/geometry.md`, section 15, settles it |
+| On rollers a tapered object is driven at the root-mean-square diameter of the part that rests on them (`docs/geometry.md`, section 6). Nothing of xTool's says where. | `ember_geom::rotary`, as the reference for roller mode on a taper, with a warning. | geometry |
 | What Studio's built-in material test covers (brief 4.6). | not used yet | preview and calibration |

@@ -9,9 +9,15 @@ publish.workspace = true
 
 [dependencies]
 ember-core = { workspace = true }
+# Maths that is the same on every platform (decision 10): the powers of the
+# contrast curve, the angle of a halftone screen, the bell of a blur.
+libm = { workspace = true }
+# The settings are a JSON document, for the command line and the app.
+serde = { workspace = true }
 
 [dev-dependencies]
 ember-fixtures = { workspace = true }
+serde_json = { workspace = true }
 
 [lints]
 workspace = true

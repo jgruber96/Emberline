@@ -312,4 +312,8 @@ source type for each material family that version 1 requires), and produce a
 Windows installer. Then write docs/first-burn.md: the
 exact steps for Phase 3 on the real laser, starting with the 100 mm square
 calibration import.
+
+The owner accepts all six choices listed under "For the owner" in
+workstream 2 of PLAN.md. Record that in docs/decisions.md and remove them
+from the open list.
 ```

@@ -88,7 +88,7 @@ npm run tauri dev      # to look at it
 | The committed fixtures are what the generator makes, on both systems | `ember-fixtures` `tests/committed.rs` |
 | The command line's help, options and exit statuses | `emberline-cli` `tests/cli.rs` |
 | `profile`, `materials` and `job` work end to end | `emberline-cli` `tests/profile.rs`, `materials.rs`, `job.rs` |
-| Each engine subcommand that is not built yet is a stub that exits 3 | `emberline-cli` `tests/trace.rs`, `photo.rs`, `geom.rs`, `text.rs`, `sim.rs` |
+| Each engine subcommand that is not built yet is a stub that exits 3 | `emberline-cli` `tests/photo.rs`, `geom.rs`, `text.rs`, `sim.rs` |
 | The theme is dark and light only, with Aurora's values | `app/tests/tokens.test.ts`, `theme.test.ts` |
 | No colour is written out in a stylesheet, the icon or a string of the interface's code, other than in the theme file; the system's colours only in high-contrast mode | `app/tests/tokens.test.ts`, "colours outside the theme file" |
 | The shell renders, and shows the engine's version | `app/tests/app.test.tsx` |
@@ -259,12 +259,10 @@ else is.
 
 | What | Where | Replaced by |
 |---|---|---|
-| `trace` subcommand exits 3 | `crates/emberline-cli/src/commands/trace.rs`, `tests/trace.rs` | workstream 1 |
-| `photo` subcommand exits 3 | `.../commands/photo.rs`, `tests/photo.rs` | workstream 2 |
+| `photo` subcommand exits 3 | `crates/emberline-cli/src/commands/photo.rs`, `tests/photo.rs` | workstream 2 |
 | `geom` subcommand exits 3 | `.../commands/geom.rs`, `tests/geom.rs` | workstream 3 |
-| `text` subcommand exits 3 | `.../commands/text.rs`, `tests/text.rs` | workstream 4 |
-| `sim` subcommand exits 3 | `.../commands/sim.rs`, `tests/sim.rs` | workstream 5 |
-| Five empty engine crates | `crates/ember-{trace,photo,geom,text,sim}` | Phase 1 |
+| The logbook cannot be listed: `io.rs` has no way to list a folder | `emberline-cli sim logbook` finds an entry by name only | Phase 2, when the app needs the list |
+| Overlapping outlines are not welded | `ember-text` (workstream 4, "Not done") | the owner's trial in Studio says whether it is needed |
 | No job sheet, and no export of a whole job in one step | `ember-export`; `emberline-cli export` checks files and writes calibration files only | Phase 2 |
 | The app icon is a placeholder | `app/src/assets/icon.svg`, `app/src-tauri/icons/` | the owner's choice |
 | The app shows the do-not-laser warning and the colour-profile note from the stand-in engine's answers, not yet the engine's | `app/src/mock` | Phase 2 (wiring) |
@@ -327,7 +325,168 @@ pictures on a transparent or non-white background; `shapes/*`, `text/*` and
 quality; `LaserModule::effective_spot` for the minimum feature; and
 `io::write_art` for the SVG, which holds at most eight layers.
 
-- Not started.
+#### Checklist
+
+- [x] Threshold and cleanup: a picture as one plane of light with its ink
+      side (`source`); automatic (Otsu), given and adaptive (Sauvola)
+      thresholds (`threshold`); ink and paper with the edge known to a
+      fraction of a pixel (`field`); specks removed and pinholes filled
+      (`region`).
+- [x] Outline trace (`outline::trace_outline`): outlines followed at
+      sub-pixel precision (`contour`), then the fewest lines and cubic
+      Béziers within a tolerance, corners kept sharp (`fit`). Passes the
+      round-trip suite on the `shapes` fixtures.
+- [x] Centreline trace (`centreline::trace_centreline`): thinning, strokes
+      and meeting places, each stroke moved to the middle of its ink, then
+      the same fitting. Passes the round-trip suite on the `text` fixtures
+      and `paper/drawing-even`.
+- [x] `emberline-cli trace`: outline and centreline from the command line,
+      in place of the stub, with the threshold preview as a PNG.
+- [x] The crate's README and this section brought up to date: what is
+      built, what is not, how to test it, and the testing checklist.
+- [x] Own review of the whole diff, then the pull request. The review found
+      one defect, fixed with a test: a centreline curve near the edge of the
+      page had its handles pulled onto the page, which bent it
+      (`outline::onto_page` is now shared by both tracers).
+
+#### Second pass (`ws-trace-2`): the rest of brief section 4.1
+
+The first pass stopped at its "done when", on the owner's instruction; this
+one builds what it left, in the owner's order.
+
+- [x] Flattening of uneven lighting, and background removal
+      (`flatten::flatten`): the background's tone is read off each tile of
+      the picture and divided out in linear light, so the paper comes out
+      white; the grain is measured and blurred down to what the contrast can
+      bear. `paper/drawing-shadow` and `paper/pencil-faint` now trace with
+      the automatic threshold and nothing set by hand. `emberline-cli trace
+      --flatten`, and `--prepared FILE` for the picture as it was traced.
+- [x] Perspective correction (`page`): `straighten` redraws the page
+      square from four corners, in linear light; `find_page` is the first
+      guess at them, to a tenth of a pixel on `paper/drawing-perspective`;
+      `page_size` and `trimmed` choose the size and clear the margin.
+      `emberline-cli trace --straighten auto` or `--straighten
+      x,y,x,y,x,y,x,y`; with both `--width-mm` and `--height-mm` the page
+      is redrawn in that shape.
+- [x] The minimum-feature check and its thicken step (`feature`):
+      `check_features` finds strokes and gaps narrower than the minimum
+      feature and says where; `thicken` widens strokes, gaps or both and
+      checks again. `emberline-cli trace` runs the check on every outline
+      trace that has `--min-feature-mm` or `--module`, with `--highlight
+      FILE` for the marked picture and `--thicken strokes|gaps|both`.
+- [x] Multi-tone trace (`tones::trace_tones`): 2 to 4 grey levels as
+      separate filled layers, `Tone 1` the strongest, that do not overlap;
+      soft edges between tones leave no rings. `emberline-cli trace --mode
+      tones --tones N`.
+- [x] A performance budget for a drawing at camera resolution
+      (`tests/budget.rs`): a 12-megapixel photograph of the drawing, in
+      shadow, is made ready within 5 s and traced within 10 s, as
+      centrelines and as outlines (measured: 0.25 s, 0.4 s, 0.5 s). No
+      speed work was needed to meet it.
+
+#### Not built
+
+Everything of brief section 4.1 is built. The minimum-feature check and
+the multi-tone trace have no performance budget of their own.
+
+#### Known limits of what is built
+
+Measured by the round-trip suite and stated in `crates/ember-trace/README.md`:
+a hard-edged bitmap is traced to two thirds of a pixel; a centreline rounds
+or loses the points of acute letters, terminals shorter than the pen is
+wide, and corners on the diagonal; `--ink auto` is a guess from the
+picture's edge. Flattening blurs a grainy photograph, which widens a line
+only a few pixels across (a faint 0.35 mm pencil line measures up to 0.2 mm
+wider, and takes up to two and a half times its true lines and curves); a
+solid area that fills most of a tile comes out hollow. A straightened page
+has the shape its sides appear to have unless its true shape is given, and
+a page is found only where desk shows along all four sides. The
+minimum-feature check measures in whole pixels and forgives half of one; it
+reports the tips of sharp points; a thickened edge is a pixel's edge. A
+multi-tone trace loses a band of a middle tone three pixels wide or less
+that lies between a stronger and a weaker one, and its layers can overlap
+or part by a few hundredths of a millimetre.
+
+#### How to test it
+
+```
+cargo test -p ember-trace                    # unit tests and the round trip
+cargo test -p ember-trace --test roundtrip   # the round trip alone
+cargo test -p emberline-cli --test trace     # the command, on the fixtures
+
+cargo run -p emberline-cli -- trace testdata/fixtures/shapes/badge.png \
+    --width-mm 51.2 --module blue-20w -o out/badge.svg --preview out/badge-ink.png
+cargo run -p emberline-cli -- trace testdata/fixtures/paper/drawing-even.png \
+    --mode centreline --width-mm 48 -o out/drawing.svg
+cargo run -p emberline-cli -- export check out/badge.svg
+
+# A photograph of a drawing: in shadow, and in faint pencil.
+cargo run -p emberline-cli -- trace testdata/fixtures/paper/drawing-shadow.png \
+    --mode centreline --width-mm 48 --flatten --prepared out/shadow-flat.png \
+    -o out/shadow.svg
+cargo run -p emberline-cli -- trace testdata/fixtures/paper/pencil-faint.png \
+    --mode centreline --width-mm 48 --flatten -o out/pencil.svg
+# A page on a desk, photographed at an angle.
+cargo run -p emberline-cli -- trace testdata/fixtures/paper/drawing-perspective.png \
+    --mode centreline --width-mm 48 --height-mm 36 --straighten auto --flatten \
+    --prepared out/page.png -o out/perspective.svg
+
+# What a 0.3 mm laser cannot hold, marked, and then thickened.
+cargo run -p emberline-cli -- trace testdata/fixtures/shapes/thin-lines.png \
+    --width-mm 38.4 --min-feature-mm 0.3 --highlight out/thin-marked.png -o out/thin.svg
+cargo run -p emberline-cli -- trace testdata/fixtures/shapes/thin-lines.png \
+    --width-mm 38.4 --min-feature-mm 0.3 --thicken both -o out/thick.svg
+
+# Flat tones, a layer for each.
+cargo run -p emberline-cli -- trace testdata/fixtures/ramps/steps-16.png \
+    --mode tones --tones 4 --width-mm 40 -o out/wedge.svg
+
+# The performance budget, with what it measured.
+cargo test --release -p ember-trace --test budget -- --ignored --nocapture
+```
+
+`out/` is ignored by git. Open the SVGs in a browser, or import them into
+xTool Studio: the badge should measure 51.2 mm across.
+
+#### Testing checklist
+
+| What is checked | Where |
+|---|---|
+| Clean shapes come back as drawn: overlap 99.7%, every corner within 0.03 mm and no others, at most twice the true lines and curves, the same shapes and holes | `ember-trace` `tests/roundtrip.rs`, `clean_shapes_come_back_as_they_were_drawn` |
+| A noisy colour logo, JPEGs of quality 40 to 75 and hard-edged bitmaps pass the same three measures, each at its own bar | `tests/roundtrip.rs`, `a_noisy_colour_logo_comes_back_clean`, `clip_art_saved_as_a_jpeg_comes_back_clean`, `a_hard_edged_bitmap_comes_back_smooth` |
+| A pen drawing comes back as centrelines: overlap 98%, the pen's width measured, square corners within 0.02 mm, diagonal ones within 0.3 mm | `tests/roundtrip.rs`, `a_pen_drawing_comes_back_as_the_lines_that_drew_it` |
+| Lettering comes back as pen strokes: overlap 92% with a 0.3 mm pen, 94% with a 1.2 mm pen | `tests/roundtrip.rs`, `lettering_comes_back_as_pen_strokes` |
+| Every traced result is artwork the SVG writer takes | `tests/roundtrip.rs` (`trace`, `penned`) |
+| Tracing gives the same artwork every time, and light ink traces as dark does | `tests/roundtrip.rs`, `tracing_is_the_same_every_time`, `centreline_tracing_is_the_same_every_time`, `light_artwork_on_a_dark_ground_traces_the_same` |
+| Features below a pixel are lost and the rest kept | `tests/roundtrip.rs`, `thin_lines_keep_what_a_pixel_can_hold` |
+| The automatic level is half-way between two flat tones; several levels divide several tones; the adaptive threshold follows a shadow | `ember-trace` `threshold::tests` |
+| Specks go and pinholes are filled, by extent and not by area; a hairline is not a speck | `region::tests` |
+| Outlines are closed, holes run the other way, the edge falls where the values say, diagonal neighbours are joined one way everywhere | `contour::tests`, `field::tests` |
+| A square is four lines and four exact corners, a circle a few smooth curves, a rounded rectangle four of each | `fit::tests` |
+| A stroke comes back down its middle, crossing strokes end at one point, a ring is one loop, a thick stroke grows no whiskers | `centreline::tests` |
+| A pen drawing in shadow traces with the automatic threshold once flattened, at the bar of the drawing in even light less half a point (97.5%); as it is, the shadow is traced | `tests/roundtrip.rs`, `a_drawing_in_shadow_traces_once_it_is_flattened` |
+| A faint pencil drawing in grain does too: overlap 94%, the same strokes, at most two and a half times its lines and curves, the pencil measured within 0.2 mm | `tests/roundtrip.rs`, `a_faint_pencil_drawing_traces_once_it_is_flattened` |
+| Flattening changes nothing of a drawing in even light | `tests/roundtrip.rs`, `flattening_leaves_a_drawing_in_even_light_as_it_was` |
+| Paper comes out white and ink keeps its share of the light; light that changes steadily is followed to the picture's edge; a dark ground is evened and keeps its tone; a black background and values that are not numbers do no harm | `ember-trace` `flatten::tests` |
+| Grain is measured, a clean picture is not blurred, a grainy one is, and a blur asked for is the blur applied | `flatten::tests` |
+| `trace --flatten` traces the drawing in shadow and says how uneven the light was; `--prepared` writes the flattened page, needs something done to the picture, and is a file of its own | `emberline-cli` `tests/trace.rs`, `a_drawing_in_shadow_is_flattened_before_it_is_traced`, `the_prepared_picture_needs_something_done_and_a_file_of_its_own` |
+| The page of a photograph taken at an angle is found to a tenth of a pixel at each corner; none is found where the page fills the photograph | `tests/roundtrip.rs`, `the_page_is_found_in_a_photograph_taken_at_an_angle` |
+| The drawing on it traces once straightened and flattened, from picked corners and from found ones: overlap 96.5%, the strokes of the drawing in even light, square corners within 0.1 mm; as photographed, the desk is traced | `tests/roundtrip.rs`, `a_drawing_photographed_at_an_angle_traces_once_straightened` |
+| A projection takes a rectangle to four corners and back; corners out of order, crossed or dented are refused; a page is sized by its longer sides or its given shape; a slanted page comes back square, a smaller one is the mean of what it covers, and what was out of frame is background | `ember-trace` `page::tests` |
+| A light page on a dark desk, a dark one on a light desk, a page turned 35 degrees and one in a large photograph are found; a page that fills the picture, a flat tone, a disc and a shadow's edge are not | `page::tests` |
+| `trace --straighten auto` finds the page, redraws it in the shape given and traces the drawing; given corners are used as given, and the ink is guessed from the page, not the desk; no page, too few numbers and corners out of order are refused | `emberline-cli` `tests/trace.rs`, `a_page_photographed_at_an_angle_is_found_and_straightened`, `a_page_that_cannot_be_straightened_is_refused` |
+| With `--ink auto` the ink of a straightened page is guessed from the page, not from the desk at the photograph's edge or the cleared margin: chalk on a slate on a light table is traced as light artwork, with no frame | `emberline-cli` `tests/trace.rs`, `the_ink_of_a_straightened_page_is_guessed_from_the_page` |
+| For a 0.3 mm laser the 0.2 and 0.1 mm bars and the three narrowest gaps of `shapes/thin-lines` are found and the 0.4 mm ones are not; a finer or coarser laser finds fewer or more; thickened, nothing is left and every bar and gap traces at 0.3 mm or more | `tests/roundtrip.rs`, `strokes_and_gaps_too_thin_for_the_laser_are_found_and_thickened` |
+| A board of squares passes the check; a five-pointed star is reported at its five tips only | `tests/roundtrip.rs`, `shapes_with_nothing_thin_pass_the_check_and_sharp_points_do_not` |
+| Bars and gaps 1 to 7 pixels wide measure what they are, odd or even; corners, margins and ink that runs off the picture are not reported; specks are cleaned, not reported; a picture too coarse says so; strokes and gaps are thickened to the minimum and wide ink is left; what was found is marked in colour | `ember-trace` `feature::tests` |
+| `trace` reports thin strokes and gaps with a minimum feature, notes how to see and widen them, writes `--highlight`, and `--thicken` leaves nothing or says what is left; both need an outline trace and a minimum feature | `emberline-cli` `tests/trace.rs`, `strokes_and_gaps_too_thin_for_the_laser_are_reported_and_thickened`, `thickening_needs_an_outline_trace_and_a_minimum_feature` |
+| Artwork in three tones with soft edges comes back as three layers, each its own tone with the holes the darker ones make: overlap 99.2% a layer, at most twice the lines and curves, the lightness of each reported; asked for two tones, the greys are one; the same every time | `tests/roundtrip.rs`, `artwork_in_three_tones_comes_back_as_three_layers` |
+| A two-tone logo asked for three tones has no rings: the layers between are empty and the black layer is the outline trace's | `tests/roundtrip.rs`, `a_two_tone_logo_asked_for_more_tones_has_no_rings` |
+| A soft edge leaves no ring; a band wider than an edge is kept and a thin line on paper is artwork; the fields of two tones put the edge between them in the same place; hard edges between tones that are not neighbours are shared; light artwork is numbered from the lightest; the options are checked | `ember-trace` `tones::tests` |
+| `trace --mode tones` writes a layer for each tone and reports each; three tones unless told; `--tones` without the mode, a count out of range, `--threshold`, `--preview` and `--thicken` are refused | `emberline-cli` `tests/trace.rs`, `artwork_in_flat_tones_is_traced_to_a_layer_for_each`, `a_multi_tone_trace_refuses_what_it_has_no_use_for` |
+| A 12-megapixel photograph of a drawing is flattened within 5 s and traced within 10 s, as centrelines and as outlines, and is still the drawing: 19 strokes, 2 loops, its pen (measured: 0.25 s, 0.4 s, 0.5 s) | `ember-trace` `tests/budget.rs`: `perf_a_drawing_at_camera_resolution_is_traced_within_its_budget` (release build), and the same at a tenth of the size in every run |
+| `trace` writes an SVG that passes `export check`, for both modes, from a PNG and a JPEG, with the preview | `emberline-cli` `tests/trace.rs` |
+| `trace` refuses a missing or bad size, level, module or tolerance with status 2 and writes nothing; never replaces its input | `tests/trace.rs`, `the_size_to_engrave_at_is_needed_and_checked`, `what_is_not_a_picture_is_a_failure_and_the_input_is_never_replaced` |
 
 ### Workstream 2 — photo (`ws-photo`, `ember-photo`)
 
@@ -347,7 +506,143 @@ budget (`crates/ember-import/tests/budget.rs` shows how);
 the output; `io::write_burn` for the PNG and `io::write_picture` for
 previews; `libm` for halftone angles.
 
-- Not started.
+Each item is committed and pushed when it is done.
+
+- [x] **The picture in linear light** (`source`): crossed through
+      `Picture::luminance`; its alpha channel, and a mask laid over it by
+      hand, become its coverage.
+- [x] **The frame** (`frame`): turn, crop and fit, as a description of where
+      each point of the design page falls in the picture.
+- [x] **The one resample** (`resample`): to the machine grid of an offered
+      interval, through any `Warp`. Exact as the brief asks; see the
+      checklist below.
+- [x] **Tone** (`tone`): exposure, local contrast, contrast and sharpening,
+      in linear light on the machine grid, sized in millimetres on the
+      piece.
+- [x] **Burn** (`burn`): inversion from the material's burn result with the
+      owner's override, the material's tone curve, and a curve from a single
+      dot-gain figure.
+- [x] **Every dither method** (`dither`): Floyd-Steinberg,
+      Jarvis-Judice-Ninke, Stucki, Atkinson, Sierra, Bayer, a blue-noise
+      mask, line and dot halftone, and a plain threshold; with the property
+      tests of brief section 7.
+- [x] **One call for the whole pipeline** (`pipeline`): `process`, with the
+      photo's own `Settings` as a document and what the job says as a
+      `Target`; grayscale output as power by pixel; a preview at screen size.
+- [x] **`emberline-cli photo`**: `convert`, `preview`, `methods` and
+      `settings`, in place of the stub.
+- [x] **The performance budget** (`tests/budget.rs`): a 45-megapixel photo
+      to a 45-megapixel raster within 15 s (45 s with every adjustment on),
+      any dither alone within 10 s, and 9.5 bytes of memory a pixel.
+- [x] **The crate's README**, and what is left for later phases, below.
+
+#### How to test it
+
+```
+cargo test -p ember-photo
+cargo test -p emberline-cli --test photo
+cargo test --release -p ember-photo --test budget -- --ignored --nocapture   # the budget, with what it measured
+
+cargo run -p emberline-cli -- photo convert testdata/fixtures/ramps/photo.png -o out/photo.png --width 40 --material wood
+cargo run -p emberline-cli -- export check out/photo.png
+cargo run -p emberline-cli -- photo preview testdata/fixtures/ramps/photo.png -o out/preview.png --width 40 --sharpen 1
+cargo run -p emberline-cli -- photo methods
+cargo run -p emberline-cli -- photo settings
+```
+
+#### Testing checklist
+
+| Feature | Proved by |
+|---|---|
+| The raster is `interval.grid_size(warp.output_size())` pixels at the interval's pitch; only an offered interval makes one | `resample::tests::the_raster_is_the_machine_grid_of_the_output_page`, `only_an_offered_interval_makes_a_machine_grid` |
+| A picture already on the grid passes through bit for bit, 16-bit extremes included | `resample::tests::a_picture_already_on_the_grid_passes_through_untouched`, `the_faintest_value_beside_the_brightest_passes_through_untouched` |
+| A flat tone stays exactly that tone at any size, turn or warp; a ramp stays a ramp | `resample::tests::a_flat_tone_stays_that_tone_exactly`, `a_ramp_stays_a_ramp_when_enlarged_or_reduced_by_a_whole_number` |
+| An edge lands where the page says, to a twentieth of a pixel, with or without a crop | `resample::tests::an_edge_lands_where_the_page_says_to_a_fraction_of_a_pixel` |
+| Reducing averages fine detail and does not turn it into false patterns; the light of a picture survives any change of size | `resample::tests::fine_detail_is_averaged_when_reduced_not_skipped`, `the_light_of_a_picture_survives_any_change_of_size` |
+| Each row is drawn as wide as the warp says and averaged by as much; a warp that runs wild leaves blanks and breaks nothing | `resample::tests::each_row_is_drawn_as_wide_as_the_warp_says`, `a_row_that_is_drawn_narrower_is_averaged_over_more_of_the_picture`, `a_warp_that_runs_wild_leaves_blanks_and_breaks_nothing` |
+| A warp that changes nothing gives what the identity gives, bit for bit | `resample::tests::a_warp_that_changes_nothing_gives_what_the_identity_gives` |
+| Quarter turns and whole-pixel crops move pixels and change none | `resample::tests::a_quarter_turn_moves_pixels_and_changes_none`, `a_crop_on_whole_pixels_is_those_pixels`; `frame::tests` |
+| A clear pixel adds nothing to its neighbours; a cut-out keeps its tone to its edge | `resample::tests::a_clear_pixel_adds_nothing_to_its_neighbours`, `a_cut_out_keeps_its_tone_to_the_edge`; `source::tests` |
+| Every stage gives the same result on any number of threads | `the_result_is_the_same_on_any_number_of_threads` and its like in `resample`, `tone`, `burn`, `blur`, `dither` |
+| A stop of exposure doubles the light; contrast turns about middle grey and keeps black and white | `tone::tests::a_stop_of_exposure_doubles_the_light`, `contrast_turns_about_middle_grey_and_keeps_black_and_white` |
+| Sharpening is sized on the piece, not in pixels | `tone::tests::sharpening_is_sized_on_the_piece_not_in_pixels`, `sharpening_steepens_an_edge_and_keeps_the_light` |
+| Local contrast does the same in shadow and in light; a cut-out is adjusted against itself alone | `tone::tests::local_contrast_does_the_same_in_shadow_and_in_light`, `a_cut_out_is_adjusted_against_itself_alone` |
+| Dark parts are burned on a dark-burning material and bright parts on a light-burning one; the owner can overrule it; what is not covered is never burned | `burn::tests` |
+| The tone curve asks for the burn that gives the mark; a curve from a dot gain has that dot gain | `burn::tests::the_tone_curve_asks_for_the_burn_that_gives_the_mark`, `a_curve_from_a_dot_gain_has_that_dot_gain` |
+| **Dither: mean tone kept per region**, on flat patches, a step wedge and a photograph, for every method | `dither::tests::mean_tone_is_kept_in_every_patch`, `mean_tone_is_kept_in_every_step_of_a_wedge`, `mean_tone_is_kept_over_a_photograph` |
+| Atkinson's tone, which by design is kept only in the middle, is what was measured | `dither::tests::atkinson_deepens_contrast_and_keeps_the_middle` |
+| **Dither: strictly on or off**: no burn is never burned and full burn always is | `dither::tests::no_burn_is_never_burned_and_full_burn_always_is`, `values_that_are_not_tones_do_no_harm` |
+| **Dither: the same for a given seed**, and a seed changes only the methods that use one | `dither::tests::the_same_seed_gives_the_same_dots` |
+| **Dither: blue noise has no directional artifacts beyond the limit** (-9 dB of anisotropy; it measures -12, Bayer +9, a line screen +14) | `dither::tests::blue_noise_has_no_directional_artifacts_beyond_the_limit`, `the_measure_of_direction_tells_a_pattern_with_one_from_one_without` |
+| Blue noise keeps its dots apart and its power out of slow changes | `dither::blue_noise::tests`, `dither::tests::blue_noise_keeps_its_power_out_of_the_slow_changes` |
+| Error diffusion begins at the first row, and at once below a blank part; no dot strays into a blank part | `dither::diffusion::tests` |
+| A halftone screen keeps tone, is measured on the piece, and is refused where the grid cannot draw it | `dither::halftone::tests`, `dither::tests::a_screen_is_as_fine_on_the_piece_at_any_line_interval` |
+| A photo becomes dots on the machine grid; the dark is burned on a dark-burning material and the bright on a light-burning one | `pipeline::tests::a_photo_becomes_dots_on_the_machine_grid`, `a_material_that_burns_light_gets_the_photo_inverted` |
+| Grayscale output is power by pixel; art that is already dots on the grid passes through dot for dot | `pipeline::tests::grayscale_output_is_power_by_pixel`, `art_that_is_already_dots_on_the_grid_passes_through_dot_for_dot` |
+| A warp is applied in the one resample, and what it leaves blank is not burned | `pipeline::tests::a_warp_is_applied_in_the_same_step_and_its_blanks_are_not_burned` |
+| The settings are a document, and a job's raster layer gives the target | `pipeline::tests::the_settings_are_a_document`, `a_target_comes_from_the_jobs_raster_layer` |
+| The whole pipeline gives the same raster on every platform, for every method and for grayscale | `pipeline::tests::the_raster_is_the_same_on_every_platform` (pinned fingerprints, checked on Windows and Linux) |
+| `photo convert` writes a raster that passes the export contract: the machine grid, one bit a pixel, the resolution recorded | `emberline-cli` `tests/photo.rs`, `a_photo_becomes_a_raster_for_the_laser` |
+| The material decides the inversion and the owner can overrule it; every method makes a 1-bit raster; grayscale is 8 bits | `tests/photo.rs`, `the_material_decides_whether_the_photo_is_inverted`, `every_dither_method_makes_a_one_bit_raster`, `grayscale_output_is_eight_bits_of_power` |
+| A job document decides the size, the interval and the material; a job for an object that is not flat exits 3 | `tests/photo.rs`, `a_job_document_decides_the_size_the_interval_and_the_material`, `a_job_for_an_object_that_is_not_flat_waits_for_geometry` |
+| A picture already on the grid comes out dot for dot; a mask, a crop and a turn frame the photo | `tests/photo.rs`, `a_picture_already_on_the_grid_comes_out_dot_for_dot`, `a_mask_a_crop_and_a_turn_frame_the_photo` |
+| Settings can be kept in a document, and an option overrides it; a preview is the adjusted picture at screen size | `tests/photo.rs`, `settings_can_be_kept_in_a_document`, `a_preview_is_the_adjusted_picture_at_screen_size` |
+| What cannot be done is said plainly and nothing is written; the result is never written over the photo or the mask | `tests/photo.rs`, `what_cannot_be_done_is_said_plainly_and_nothing_is_written` |
+| A 45-megapixel photo becomes dots within 15 s, or 45 s with every adjustment on; any dither alone within 10 s; memory within 9.5 bytes a pixel of the raster (measured: 0.5 s, 0.8 s, 0.5 s and 8.0 on the development PC) | `ember-photo` `tests/budget.rs`: `perf_a_45_megapixel_photo_is_dithered_within_its_budget` (release build), and the memory rule at a small size in every run |
+
+#### What is left, and for when
+
+Everything deliberately unfinished in this workstream. Nothing else is.
+
+| What | Where | For |
+|---|---|---|
+| A photo for an object that is not flat cannot be made from the command line: `photo convert --job` exits 3 for a cylinder or a tapered tumbler. The pipeline takes any `Warp` and is tested with one; the warp for a tumbler is `ember-geom`'s | `crates/emberline-cli/src/commands/photo.rs`, `tests/photo.rs` | Phase 2, which joins the two |
+| No progress is reported and nothing can be cancelled part of the way | `ember_photo::process` | Phase 2, when the app runs it off the interface's thread; a 45-megapixel job takes under a second here |
+| Automatic subject detection | not built; a subject is isolated by a mask or by the picture's own alpha | Phase 4, as the brief has it |
+| How xTool Studio engraves a greyscale PNG that must not be dithered again is not known (`docs/xtool-facts.md`, "Open") | `burn::power` makes the raster; nothing here depends on the answer | Phase 3, with a greyscale card |
+| The defaults are reasoned, not proven on the laser: Jarvis-Judice-Ninke as the dither, a sharpening radius of 0.1 mm, a 3 mm radius for local contrast, 20 per cm at 45 degrees for a halftone | `Dither::default`, `tone::SHARPEN_RADIUS_MM`, `tone::LOCAL_CONTRAST_RADIUS_MM` | Phase 3, from the dither-method card and real jobs |
+| Colour becomes grey by luminance alone; there is no mixing of channels | `Source::new` | only if real jobs ask for it |
+
+This branch also makes three lines outside this section out of date, which
+it leaves for whoever merges, since a workstream keeps to its own section:
+in "Stubs and placeholders", the rows "`photo` subcommand exits 3" and "One
+performance budget so far, the reader's", and in "Five empty engine crates"
+the mention of `ember-photo`; and in `crates/emberline-cli/README.md`, the
+row that calls `photo` a stub.
+
+#### For the owner
+
+Choices made here that are yours to overrule. None blocks anything.
+
+1. **A photo is reproduced in linear light, as decision 6 says.** A mid-grey
+   of 128 in a file is a fifth of the light of white, so on wood, with no
+   tone curve, it asks for about four fifths of full burn. That is the right
+   tone on a material that answers evenly; a real one is brought to it by
+   its tone curve from the grey-ramp card, and until a card has been read,
+   by `--exposure` or `--dot-gain`.
+2. **The resample weighs the picture by the Catmull-Rom cubic kernel**,
+   stretched to each pixel's footprint. A plain average over the footprint
+   was tried first; it is exact in more ways on paper, and reducing 2.6 to 1
+   it let nearly a third of a pattern of one-pixel stripes through as false
+   stripes, where this kernel lets through a hundredth. The kernel dips a little
+   below zero, so beside a hard edge a pixel can come out a few hundredths
+   beyond the tones either side of it.
+3. **Sizes are millimetres on the piece**, not pixels: sharpening and local
+   contrast radii, and the fineness of a halftone screen. The same settings
+   then look the same at any line interval.
+4. **Error diffusion is walked back and forth and started 32 rows above
+   every top edge**, so dots do not begin after a bare strip. This is why
+   error diffusion takes a seed: it sets the start.
+5. **A tenth method, a plain threshold**, is there beside the nine the brief
+   lists, for art that is already black and white: with it, a picture that
+   is already dots on the grid comes out dot for dot.
+6. **Atkinson is left as it is.** It passes on three quarters of the error
+   by design, so a 20% tone comes out at 13% and anything under 10% as
+   nothing. The tests pin that; they do not hide it.
+7. **The pipeline uses every thread the machine has**, up to 32. The result
+   is the same on one.
+8. **Two dependencies were added to the crate**, both already approved
+   (decision 15): `libm` and `serde`, and `serde_json` for its tests.
 
 ### Workstream 3 — geometry (`ws-geom`, `ember-geom`)
 
@@ -362,7 +657,123 @@ about the rotary's axes and what is only inferred. Spheres and rings are not
 in version 1: the advisor may name those modes, and no geometry is built for
 them. Derive the taper maths in `docs/geometry.md` first.
 
-- Not started.
+**Done:** the "done when" condition is met. Cylinder, taper and fit checks
+pass the hand-computed cases of `docs/geometry.md`, and the warp returns to
+where it started far within a tenth of a pixel.
+
+- [x] `docs/geometry.md`: the derivation, with five worked examples that
+      the tests check figure for figure.
+- [x] Flat placement and the margin check (`flat::FlatSetup::check`).
+- [x] The rotary plan (`rotary::RotarySetup::plan`): wrap as a share and an
+      angle against a limit, the handle zone, taper compensation for chuck
+      and roller, tilt in the chuck and on rollers (measured or not), the
+      drift of the focus against the laser's depth of focus, and the file's
+      size and turn.
+- [x] `warp::RotaryWarp`, the crate's implementation of
+      `ember_core::warp::Warp`. A flat job uses `Identity`.
+- [x] Warping vector artwork through any warp (`vector::warp_art`).
+- [x] The fit check (`fit::FitSetup::check`), with the rotary's stack
+      heights as inputs, and the level of the riser's base plate to use.
+- [x] The rotary mode advisor (`advisor::advise`). Spheres and rings are
+      named and no more.
+- [x] `emberline-cli geom`: `flat`, `rotary`, `warp`, `fit`, `advise`,
+      replacing the stub.
+- [x] What xTool documents about the rotary, the riser's levels, the cone
+      in the chuck and depth of focus, in `docs/xtool-facts.md`.
+
+#### How to test it
+
+```
+cargo test -p ember-geom
+cargo test -p emberline-cli --test geom
+
+cargo run -p emberline-cli -- geom rotary --top-diameter-mm 88 --bottom-diameter-mm 70 \
+    --taper-height-mm 150 --mode chuck --width-mm 80 --height-mm 100 \
+    --offset-from-top-mm 25 --top right
+cargo run -p emberline-cli -- geom fit --top-diameter-mm 88 --bottom-diameter-mm 70 \
+    --taper-height-mm 150 --mode chuck
+cargo run -p emberline-cli -- geom advise --diameter-mm 88 --handle
+cargo run -p emberline-cli -- geom flat --width-mm 200 --height-mm 100 --margin-mm 5
+cargo run -p emberline-cli -- export calibration -o out/cal
+cargo run -p emberline-cli -- geom warp out/cal/square-100mm.svg -o out/on-tumbler.svg \
+    --top-diameter-mm 88 --bottom-diameter-mm 70 --taper-height-mm 150 --mode chuck \
+    --offset-from-top-mm 10 --top right
+```
+
+#### Testing checklist
+
+| Feature | Proved by |
+|---|---|
+| A cylinder's wrap, its limit and its handle zone are the hand-computed figures (worked example 1) | `ember-geom` `wrap::tests`; `rotary::tests::a_cylinder_in_the_chuck_is_only_turned`, `a_wide_design_is_warned_of_and_one_that_meets_itself_is_refused`, `a_design_that_reaches_the_handle_is_refused` |
+| A cone's side, half-angle and diameters are the hand-computed figures (examples 2 and 3) | `surface::tests` |
+| The taper's compensation in the chuck: rows, reference, scales, the file's size (examples 2 and 3) | `rotary::tests::the_tumbler_in_the_chuck`, `the_cup_whose_figures_are_exact`; `warp::tests` |
+| Tilt in the chuck, on a flat surface and on measured rollers, and how to level it (example 4) | `support::tests`; `rotary::tests::the_tumbler_on_unmeasured_rollers`, `the_tumbler_on_measured_rollers`, `a_levelled_tumbler_has_no_tilt_and_keeps_its_focus` |
+| The drift of the focus is held against xTool's published depth of focus | `rotary::tests::the_tumbler_in_the_chuck`, `a_shorter_design_keeps_its_focus`, `the_depth_of_focus_is_the_published_one_unless_given` |
+| Roller mode on a taper is compensated at the drive's diameter, and says that this is an estimate | `rotary::tests::the_tumbler_on_unmeasured_rollers`, `a_levelled_tumbler_on_rollers_is_driven_at_its_wide_end` |
+| Forward warp then inverse returns the original within a tenth of a pixel | `warp::tests::the_two_directions_undo_each_other` (a millionth of a millionth of a millimetre); `tests/checkerboard.rs`, `forward_then_inverse_returns_the_board` (every edge of the fixture to a fiftieth of a pixel) |
+| The warp agrees with the machine, not only with itself | `tests/machine.rs`: a separate model in three dimensions of what the design means and what the rotary does, 40 setups |
+| A cylinder's warp is a turn to the last bit; not turned, the identity | `warp::tests::a_cylinder_is_only_turned`; `turn::tests` |
+| Warped vector artwork stays within its tolerance of the true curve, on any warp | `tests/vector.rs`, `warped_paths_stay_within_the_tolerance_of_where_the_warp_puts_them` |
+| A turn moves the points and adds none; the identity gives the artwork back | `tests/vector.rs`, `a_turn_moves_every_point_and_adds_none`, `the_identity_gives_the_artwork_back` |
+| Smooth joins stay smooth, holes stay holes, closed stays closed | `tests/vector.rs` |
+| Warped artwork is valid, stays on its page, and passes the export contract | `tests/vector.rs`, `artwork_a_hair_outside_its_page_is_still_valid_when_warped`, `the_warped_artwork_is_a_valid_file` |
+| The board warped as paths is the board warped as pixels | `tests/checkerboard.rs` |
+| Flat placement and margins (section 12) | `flat::tests` |
+| The fit check gives the hand-computed levels (example 5), and gives back xTool's chuck table from the derived axis height | `fit::tests` |
+| The advisor follows the table of section 14, from the profile's ranges | `advisor::tests` |
+| A setup that makes no sense lists every problem; sphere and ring modes are unsupported | `rotary::tests::a_setup_that_makes_no_sense_is_invalid_and_every_problem_is_listed`, `the_sphere_and_ring_modes_are_not_built` |
+| Setup and report JSON shapes are stable | `rotary::tests`, `flat::tests`, `fit::tests`, `advisor::tests` |
+| `geom` works end to end, as text and JSON; a problem prints the report and exits 2; nothing is written over an input | `emberline-cli` `tests/geom.rs` |
+
+#### Not built, and assumed
+
+Everything of this workstream that is deliberately unfinished or rests on an
+assumption. The two `geom` rows of "Stubs and placeholders" above no longer
+hold: the subcommand and the crate are built.
+
+| What | Where | Until |
+|---|---|---|
+| Sphere and ring: the advisor names the modes; a setup or a fit check for one is refused as unsupported | `advisor`, `rotary::RotarySetup::validate`, `fit` | after version 1 (the owner, 2026-12-08) |
+| The canvas's Y is taken to be the turning of the rotary, unmirrored; inferred from xTool's documents | `rotary::AXIS_CONFIRMED` is `false`; every rotary report says so | the test engraving of `docs/geometry.md`, section 15 |
+| On rollers a tapered object is taken to be driven at the root-mean-square diameter of its ends, or at its wide end once levelled | `rotary`, with a warning in the report | a measurement; the chuck is exact |
+| The riser's levels, the table of level by diameter and the depth of focus are xTool's published figures; the chuck's axis height (71.4 mm) is derived from them | `fit::Levels::xtool_s1_riser`, `fit::XTOOL_RA2_PRO_CHUCK_AXIS_MM`, `rotary::published_depth_of_focus` | the owner's measurements, given as inputs |
+| The rollers' diameter and spacing are not known; tilt on rollers is reported as its least possible value, and the fit check goes by xTool's table of diameters | `rotary`, `fit` | measured and given as inputs |
+| A design is placed with its rows on circles round the tumbler; laying it on as a sticker is not offered | `docs/geometry.md`, section 5 | only if asked for |
+| `geom` takes the object from options, not from a job file | `commands/geom.rs` | Phase 2, where a job is exported in one step |
+| No golden files for this crate | `testdata/golden/ember-geom/` does not exist | Phase 2's end-to-end jobs |
+
+#### For the owner
+
+1. **One test engraving settles which way the file lies on the rotary.**
+   `docs/geometry.md`, section 15: a small "F" on a scrap cylinder, from a
+   file made with `--top right`. Until then every rotary report carries a
+   note that the arrangement is inferred.
+2. **xTool publishes the riser's levels**, so brief section 10's question 1
+   has an answer to go on with (`docs/xtool-facts.md`, "The riser's four
+   levels"). Measuring is still worth doing; the figures are inputs.
+3. **A tapered tumbler belongs in the chuck.** On rollers the width of the
+   engraving depends on where the object grips them, which nothing can
+   compute. The advisor says so.
+4. **Un-levelled, a tall design on a tumbler drifts out of focus**: 6 mm
+   over 100 mm on an 88 to 70 mm tumbler in the chuck. Levelling in the
+   chuck needs the L-shaped module, which is in xTool's separate accessory
+   kit for the RA2 Pro.
+
+#### For Phase 2
+
+- **The machine profile** (decision 7): what has to be measured is listed in
+  `docs/geometry.md`, section 15. The shapes are `fit::Levels`,
+  `fit::Stack`, `support::RollerCradle` and a depth of focus per module;
+  they are inputs here because `ember-core` is frozen.
+- **A photo on a tumbler**: build the warp with `RotarySetup::plan` and hand
+  `plan.warp()` to `ember-photo`. `RotarySetup` is a document
+  (`emberline.rotary-setup`), which `geom rotary --save-setup` writes.
+- **The job sheet** should print `report.reference` (the diameter to type
+  into Studio) and which end the top of the design points to.
+- **`commands/mod.rs`**: once all five stubs are replaced, `not_implemented`
+  is used only by its own test, and the lint will say so.
+- **`crates/emberline-cli/README.md`** still lists `geom` as a stub; it is
+  outside what a workstream may touch.
 
 ### Workstream 4 — text (`ws-text`, `ember-text`)
 
@@ -375,7 +786,102 @@ in tests. Font file parsing is plumbing and may use a third-party crate;
 ask first, as for any dependency. Choose and bundle SIL OFL fonts and record
 each licence.
 
-- Not started.
+**Status: done.** Straight, arced and batch names export as valid path-only
+SVG, in every bundled font, through the engine and through the command line.
+
+#### Done
+
+- [x] **Bundled fonts**: seven families under the SIL Open Font License 1.1,
+      approved by the owner on 2026-12-09, each with its licence text and
+      pinned by SHA-256 (`crates/ember-text/fonts/README.md`).
+- [x] **Fonts**: any TrueType or OpenType file (a collection too) or a
+      bundled font; names, metrics, the weight of a variable font; glyph
+      outlines as closed cubic contours in Emberline's convention. Font
+      file parsing is `ttf-parser` (approved 2026-12-09; decision 15).
+- [x] **Kerning** from the positioning table or the old `kern` table.
+- [x] **Setting a line**: a missing character is an error that names it;
+      plain fallbacks for curly quotes, no-break spaces and dashes, reported;
+      scripts that need shaping refused by name.
+- [x] **Straight text**: several lines, aligned; letter and word spacing;
+      size by capital height, font size (mm or points), or width and height
+      limits.
+- [x] **Arced and circular text**: over the top or under the bottom of a
+      circle, upright letters or the whole line bent; a joined-up script is
+      bent so that its joins hold; top and bottom texts in one ring.
+- [x] **Monograms**: traditional (first, LAST, middle) or as typed, with an
+      optional ring; initials from a whole name.
+- [x] **Batch names**: from a list, all or nothing; each fitted to one width
+      (as large as fits, or one size for all), straight or on an arc; a file
+      per name, all one size with the baseline in one place, and/or one
+      sheet in a grid; safe file names in the list's order.
+- [x] **`emberline-cli text`**: `line`, `arc`, `circle`, `monogram`,
+      `batch`, `fonts`. Everything is made, and every output checked against
+      every input, before the first file is written. `--font-file` reads a
+      font file in the subcommand itself, since the shared file layer has no
+      reader for one (approved by the owner on 2026-12-09).
+
+#### How to test it
+
+```
+cargo test -p ember-text
+cargo test -p emberline-cli --test text
+
+cargo run -p emberline-cli -- text fonts
+cargo run -p emberline-cli -- text line "The Smiths" "Est. 2015" --font baskerville --cap-height-mm 8 -o out/smiths.svg
+cargo run -p emberline-cli -- text arc "Happy Birthday" --font pacifico --radius-mm 40 --cap-height-mm 7 -o out/arc.svg
+cargo run -p emberline-cli -- text circle --top "Forever & Always" --bottom "Est. 2015" --diameter-mm 80 --cap-height-mm 5 --font cinzel -o out/circle.svg
+cargo run -p emberline-cli -- text monogram "Jeffrey Robert Gruber" --from-name --font cinzel --ring --width-mm 50 -o out/monogram.svg
+cargo run -p emberline-cli -- text batch Ada "Grace Hopper" "Zoë O'Brien" --width-mm 60 --output-dir out/names --sheet out/names-sheet.svg --columns 2
+cargo run -p emberline-cli -- export check out/names-sheet.svg
+```
+
+#### Testing checklist
+
+| Feature | Proved by |
+|---|---|
+| Straight, arced, circular, batch and monogram lettering in all seven fonts is valid path-only SVG of the stated size | `ember-text` `tests/contract.rs` |
+| The same, through the real program and `export check` | `emberline-cli` `tests/text.rs`, `straight_text_is_written_as_a_valid_path_only_svg` to `names_can_be_set_on_an_arc` |
+| The same text gives the same file every time | `tests/contract.rs`, `the_same_text_gives_the_same_file_every_time`; `straight::tests::setting_the_same_text_twice_gives_the_same_lettering` |
+| Each bundled font is the file recorded, under the OFL, and has the letters names are made of | `bundled::tests` |
+| Outlines are closed, y down, holes the other way round, quadratics raised exactly | `font::tests` |
+| A damaged font file never brings the program down; one that is not a font is refused plainly | `font::tests::a_damaged_font_never_brings_the_program_down`, `what_is_not_a_font_is_refused_in_plain_words`; `tests/text.rs`, `a_font_file_that_is_not_a_font_or_not_there_is_a_failure_that_names_it` |
+| Kerning is read by pairs and by classes, from either table, in the specification's order | `shape::tests`, `kern::tests`, `bundled::tests::the_fonts_own_kerning_is_read` |
+| A missing character is an error that names it; plain fallbacks are reported; unshaped scripts are refused by name | `shape::tests`; `tests/text.rs`, `a_character_the_font_lacks_is_refused_and_nothing_is_written`, `a_replaced_character_and_an_oversize_page_are_noted` |
+| Sizes, spacing, alignment and line height land where sums done by hand say | `straight::tests`, `lettering::tests` (a font built in code, `src/testfont.rs`) |
+| Arcs: letters stand and lean where they should, either side, any line on the circle; joined scripts stay joined when bent | `arc::tests` |
+| A circle's two texts share a size and leave a gap; a circle too small is refused | `arc::tests::two_texts_have_one_size_and_must_leave_a_gap`, `a_circle_too_small_for_the_letters_is_refused` |
+| Monograms: traditional order and emphasis, levels, spacing, a ring clear of the letters | `monogram::tests` |
+| Batches: each fit, height limits, one page size and one baseline, alignment, sheets, all or nothing with every failure named | `batch::tests` |
+| Batch file names keep the list's order and are safe on every system | `batch::tests::file_names_keep_the_order_and_are_safe_everywhere` |
+| Nothing read is written over; a sheet may not take a name's file; a failure writes nothing | `tests/text.rs`, `nothing_that_is_read_is_written_over`, `a_sheet_may_not_take_the_name_of_a_names_file`, `a_character_the_font_lacks_is_refused_and_nothing_is_written` |
+| A font file sets exactly as the bundled font it is | `tests/text.rs`, `a_font_file_sets_the_same_as_the_bundled_font_it_is` |
+| `text fonts` lists, describes and prints licences; every action has help | `tests/text.rs`, `the_fonts_are_listed_described_and_their_licences_printed`, `text_has_help_for_itself_and_for_each_action` |
+
+#### Not done, and why
+
+- **Overlapping outlines are not welded into one.** Filled with the non-zero
+  rule, as Emberline's SVG says, overlaps are simply ink. But variable fonts
+  (Montserrat, Libre Baskerville, Cinzel are three) may keep overlapping
+  contours inside a letter, and letters drawn together, a joined script or
+  a tight monogram, overlap one another. Whether Studio fills those the same way is
+  not known: `docs/xtool-facts.md` records only that XCS filled engraved
+  SVGs entirely. If the owner's trial shows Studio leaving a hole where two
+  shapes overlap, a union of outlines is the next piece of work here.
+- **No shaping**: no ligatures, no right-to-left text, no scripts whose
+  letters join or stack. They are refused by name, never set wrongly.
+- **No reading of installed fonts by name**: an installed font is given as a
+  file (`--font-file`). Finding one by its family name would need platform
+  code, which an engine crate may not have; the app can offer a file picker
+  pointed at the system's font folder.
+
+#### For the owner
+
+1. **Overlaps in Studio.** With `emberline-cli text monogram ABC
+   --letter-spacing -0.3 --cap-height-mm 20 -o tight.svg`, whose letters
+   overlap, see whether Studio fills
+   letters that overlap, or cuts a hole where they cross. That decides
+   whether welding is needed (above).
+2. `docs/decisions.md`, decision 15, gains a row for `ttf-parser`.
 
 ### Workstream 5 — preview and calibration (`ws-sim`, `ember-sim`)
 
@@ -392,7 +898,126 @@ shared types; and the document wrapper in `ember_core::json` for the
 logbook. First record in `docs/` what Studio's own material test covers;
 `docs/xtool-facts.md` has what is known of its bitmap modes.
 
-- Not started.
+Built on `ws-sim`; awaits the owner's review.
+
+#### Done
+
+- [x] **What Studio's own material test covers**, looked up before any card
+      was designed and recorded in `docs/xtool-facts.md`, "Studio's own
+      material test is a grid of power against speed". Emberline builds no
+      such grid; its cards cover what the grid does not.
+- [x] **The burn preview** (`ember_sim::preview`): a predicted picture of a
+      raster for the laser, dithered or in power, and of vector artwork,
+      filled or scored, for light-burning and dark-burning materials alike.
+      Dots are drawn at the real spot size, exposure adds up where passes
+      overlap, and the material saturates; the result is exact, not
+      sampled, at any zoom. With a tone curve from the logbook the preview
+      is held to what was measured. Also here: two outputs side by side at
+      one scale, and a preview redrawn as it sits on an object that is not
+      flat.
+- [x] **The cards' own lettering** (`ember_sim::lettering`): a small
+      single-line alphabet of capitals, digits and label punctuation, drawn
+      here, as centre lines to score, outlines to fill (marching squares on
+      the distance to the strokes) and pixels for a raster; and an ordered
+      screen (`screen`) that puts on exactly the share of dots asked for.
+- [x] **The four calibration cards** (`ember_sim::card`), each printing its
+      own labels and coming with the steps to follow: the grey ramp in dots
+      or in power, with a ticket saying where each patch is and what it
+      holds; the dither methods, one target picture dithered by
+      `ember-photo`'s own pipeline each way; the line intervals, one file
+      per interval around the spot; and text, lines and gaps, filled or
+      scored. None repeats Studio's power-by-speed grid.
+- [x] **Reading a grey ramp back** (`ember_sim::readback`): from a photo,
+      cropped to the card or with its four corners given, measured against
+      the bare material and the solid mark beside every patch so that
+      uneven light cancels, made to rise by isotonic regression; or from
+      the first and last patches told apart by eye. Either way the result
+      is the material's tone curve and dot-gain value, and from a photo its
+      two colours too.
+- [x] **The logbook** (`ember_sim::logbook`): one JSON document per
+      material, laser module and kind of burn, named for the three, with
+      its photo beside it; a job's layer starts from an entry with its
+      settings marked proven.
+- [x] **`emberline-cli sim`**: `preview` (the actual PNG or SVG; `--area`
+      close in; `--rotary` on the object, through `ember-geom`'s warp),
+      `compare`, `card ramp|dither|intervals|legibility`, `read`, and
+      `logbook record|show|apply`. A tone curve is used only for the kind of
+      raster and the line interval it was measured at.
+
+The "done when" of brief section 8 is met: the preview renders both burn
+types, the cards generate, and a ramp read back yields a tone curve
+(`a_burned_ramp_read_back_yields_the_tone_curve_the_preview_predicts` runs
+all three from the command line).
+
+#### Not done
+
+- The logbook cannot be listed. `sim logbook show` and `apply` find an
+  entry by its name, which needs no listing; a list of every entry needs a
+  way to list a folder, which `io.rs` (shared) does not have. The app will
+  want one in Phase 2.
+- `sim logbook record` takes no date unless `--date` is given; the app is
+  to supply the day.
+- A photo of the burned card is measured as the camera made it: a phone
+  shapes tones to please the eye, and nothing in the photo says how. The
+  reading warns when the photo is clipped; Phase 3 will show whether
+  readings from a phone are good enough or a correction is needed.
+
+#### Next
+
+- The owner's review, then Phase 2: the app's preview and calibration
+  screens call these commands; burn the cards (Phase 3).
+
+#### How to test it
+
+```
+cargo test -p ember-sim
+cargo test -p emberline-cli --test sim
+cargo test --release -p ember-sim --test budget -- --ignored    # the preview's budget
+```
+
+By hand, a card from end to end (the preview stands in for the photo of a
+burned card):
+
+```
+emberline-cli sim card ramp -o card --note "WOOD 60% 150 MM/S"
+emberline-cli sim preview card/ramp-dots-125.png -o burned.png --material wood
+emberline-cli sim read burned.png --ticket card/ramp-dots-125.json -o reading.json
+emberline-cli sim logbook record --logbook logbook --material wood --power 60 --speed 150 --reading reading.json --photo burned.png
+emberline-cli job example -o job.json
+emberline-cli sim logbook apply job.json --logbook logbook -o started.json
+```
+
+#### Testing checklist
+
+| Feature | Proved by |
+|---|---|
+| The preview is the model's definition added up, at any zoom and any spot | `preview::tests::the_exposure_is_the_models_definition_added_up` (a second calculation that shares only the definition) |
+| Dots looked up in a table give exactly what working them out gives | `preview::tests::looking_dots_up_gives_exactly_what_working_them_out_does` |
+| Nothing is lost between pixels: the marks add up to the same at every scale, and a part of the picture is the same made alone | `the_marks_add_up_to_the_same_at_every_scale`, `a_part_of_the_picture_is_the_same_made_alone` |
+| At the interval that matches the spot tone is kept; finer, the same dots come out darker; coarser, a solid area is striped | `at_an_interval_that_matches_the_spot_tone_is_kept`, `at_a_finer_interval_the_same_share_of_dots_comes_out_darker`, `at_a_coarser_interval_a_solid_area_is_striped` |
+| Detail finer than the spot is lost along a pass | `detail_finer_than_the_spot_is_lost_along_a_pass_and_kept_across` |
+| Light-burning and dark-burning materials are drawn the right way round, each built-in material with a look of its own | `light_burning_and_dark_burning_materials_are_drawn_the_right_way_round`, `every_material_has_a_look_that_burns_its_way` |
+| Colours are mixed in linear light | `colours_are_mixed_in_linear_light` |
+| A raster that varies power marks in proportion until passes overlap | `a_raster_that_varies_power_marks_in_proportion_until_passes_overlap` |
+| A tone curve is what the preview of a whole job shows; a picture corrected with the curve previews as the picture; close in, the dots stay | `a_tone_curve_is_what_the_preview_of_a_whole_job_shows`, `a_picture_corrected_with_the_curve_previews_as_the_picture`, `close_in_a_tone_curve_keeps_the_dots_and_the_measured_mean`; `preview::tone::tests` |
+| Vector artwork: a filled shape marks its own area, a hole stays a hole, layers mark as strongly as they are given, a scored line is as wide as the spot | `preview::tests::artwork`, `preview::art::tests` |
+| Two outputs are compared over the same area at the same scale | `two_outputs_are_compared_over_the_same_area_at_the_same_scale` |
+| A preview is redrawn as it sits on the object, through any warp | `a_preview_is_redrawn_as_it_sits_on_the_object`, `a_warp_that_points_nowhere_leaves_the_object_bare` |
+| A 45-megapixel raster previews at screen size within 4 s at the matched interval, 15 s at the finest, 20 s in power | `crates/ember-sim/tests/budget.rs` (release build) |
+| Every glyph of the cards' lettering is drawn as written and stays in its box; its outline is the ink of a round pen, with holes the other way and nothing overlapping, and fills validly | `lettering::tests` |
+| The ordered screen puts on exactly the share asked for, its dots apart | `screen::tests` |
+| The grey ramp holds exactly what its ticket says, is marked at its corners, is the same every time, and refuses by field what cannot be made | `card::ramp::tests` |
+| The dither card's target is one panel on the grid with bars down to single lines; panels are set side by side with their names, and panels that cannot share a card are refused | `card::dither::tests`; through the photo pipeline, `the_dither_card_dithers_through_the_photo_pipeline` (command line) |
+| The interval card has a strip per interval, all one size, offered intervals either side of the spot | `card::intervals::tests` |
+| The legibility card is valid artwork, its bars and slots the widths they are labelled, its scored form open lines | `card::legibility::tests` |
+| A photo of a burned ramp gives back the material's curve: cropped, at an angle in uneven light, upside down; what cannot be read is refused and what is doubtful is said | `readback::tests` |
+| Patches counted by eye make a curve, for the card's own patches | `two_patches_counted_by_eye_make_a_curve`, `a_reading_by_eye_belongs_to_the_card` |
+| A logbook entry is filed under what it is the entry of, is a document of stable shape, lists every problem, and starts a job's layer with proven settings | `logbook::tests` |
+| From the command line, a ramp written, previewed and read back gives no dot gain at the matched interval and clear dot gain at a finer one, also from a photo with the card in it | `a_burned_ramp_read_back_yields_the_tone_curve_the_preview_predicts` (`crates/emberline-cli/tests/sim.rs`) |
+| From the command line, light and dark burns are drawn the right way round, for a raster and an SVG; a part is shown close in | `the_preview_draws_light_and_dark_burns_the_right_way_round` |
+| A tone curve is used only for its own interval, from a reading, a job or the logbook | `the_preview_is_held_to_a_measured_tone_curve_for_its_own_interval`, `the_logbook_records_shows_and_starts_a_job` |
+| Two rasters are compared side by side; a preview is redrawn on a tumbler, and a file for another design is refused | `two_rasters_are_compared_side_by_side`, `a_preview_is_redrawn_as_it_sits_on_a_tumbler` |
+| Every card is written from the command line; the logbook records, shows and starts a job, and refuses what it cannot record; no input is written over | the rest of `crates/emberline-cli/tests/sim.rs` |
 
 ### Workstream 6 — app UI (`ws-app`, `app`)
 
