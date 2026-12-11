@@ -1,7 +1,8 @@
 # Writing an xTool Studio project file: a proposal
 
-Status: research only, 2026-12-11. Nothing is built, and no code depends on
-this document. The facts it rests on, each with its source and each marked
+Status: researched on 2026-12-11. **The owner accepted the proposal the
+same day** (section 9, and decision 34 in [`decisions.md`](decisions.md)).
+Nothing is built yet: the next step is the owner's sample files (section 8). The facts it rests on, each with its source and each marked
 documented or inferred, are in [`xtool-facts.md`](xtool-facts.md), section
 "Studio's project files (.xcs and .xs)". This document draws on them and
 does not repeat their evidence.
@@ -193,9 +194,9 @@ is refused, the app says why, beside the files that were written.
   picture's pixels over its size in lines per cm, against the layer's
   interval.
 - **The owner's samples, kept as data.** The samples of section 8 contain
-  only Emberline's own calibration artwork, so they may be kept in the
-  repository if the owner agrees (`testdata/xtool/`, with the Studio
-  version in each name). A test compares Emberline's output with the
+  only Emberline's own calibration artwork, so they are kept in the
+  repository (`testdata/xtool/`, with the Studio version in each name),
+  once they have passed the check in section 8. A test compares Emberline's output with the
   newest sample of the same kind: the same keys, nested the same way, with
   values of the same type and spelling. When Studio changes what it
   writes, the owner saves the samples again and this test shows exactly
@@ -255,10 +256,9 @@ In order of how much harm each could do.
 
    Emberline cannot see which Studio version is installed without reading
    another program's files, which it does not do. The owner's discipline
-   after updates (section 5) is the guard. The alternative is for the app
-   to read the version of `xTool Studio.exe` from where Studio installs
-   itself: local and offline, but platform code, and a choice for the
-   owner.
+   after updates (section 5) is the guard. The alternative, the app reading
+   the version of `xTool Studio.exe` from where Studio installs itself, was
+   declined by the owner (section 9, decision 6).
 3. **The rotary, turned twice or not at all.** For the SVG and PNG,
    Emberline turns a rotary job's artwork a quarter (`ember_geom::turn`),
    because the rotary takes the place of the Y axis. In Studio's rotary
@@ -403,26 +403,65 @@ The `.xcs` and `.xs` of each sample, the two screenshots, and a short note:
 - what happened with the speed of 30 in E;
 - anything Studio said while saving.
 
-Put them in one folder and tell the session where it is. If they are to be
-kept in the repository, say so: they hold only Emberline's calibration
-artwork and Studio's thumbnails of it.
+Put them in one folder and tell the session where it is. They are kept in
+the repository, under `testdata/xtool/`, once they have passed the check
+below (section 9, decision 5).
+
+### The check before they are kept
+
+A project file can say more about where it was made than its artwork does.
+Before any sample is committed, the session checks every JSON document in
+it, the ones inside each `.xs` included, for:
+
+- **Fields that can identify the machine or an account.** Studio's model of
+  a project has a `snCode` (a machine's serial number), and a project can
+  carry `projectTraceID`, cloud ids (`contentId`, `cloudProjectId` and the
+  like) and `customProjectData`.
+- **The text of `ua` and `meta`.** These give the program, its version and
+  the operating system. Check that they name no person and no computer.
+- **Text that names the computer or a person:** the PC's name, the Windows
+  user name, an e-mail address, a path with `\Users\` in it, an IP or MAC
+  address, and the S1's serial number as Studio's device panel shows it.
+  The owner gives the session the serial number and the PC's name to
+  search for.
+- **Pictures.** The cover thumbnails and the pictures under `resources/`
+  should show only Emberline's calibration artwork.
+
+Where something is found, the committed copy has the value replaced by a
+plain placeholder of the same type (an empty string, a zero), and a
+`README.md` beside the samples lists every replacement. A sample whose
+value cannot be replaced without changing what it tests stays out of the
+repository and is kept by the owner. The check is run again on every new
+set of samples.
 
 **When to make them again:** after any Studio update, all of A to G, with
 the new version in the names, before an `.xcs` from Emberline is trusted
 with that version.
 
-## 9. What the owner decides
+## 9. What the owner decided
 
-1. Whether to build it at all, on the terms of section 1.
-2. `.xcs` (proposed) or `.xs`.
-3. The changes to shared code in section 4: the `xcs` module in
-   `ember-export`, `io::write_project`, and the reader for the read-back.
-4. The refusals: no `.xcs` without power, speed and passes on every layer;
-   none for greyscale pictures, two modules or rotary jobs until the
-   samples and the burns above settle them.
-5. Whether the samples go into the repository.
-6. Whether the app should read Studio's installed version (risk 2), or the
-   owner's check after each update is enough.
+The owner answered all six questions on 2026-12-11. Decision 34 in
+[`decisions.md`](decisions.md) records them.
+
+1. **Build it?** *Yes, as an extra file beside the SVG, the PNG and the job
+   sheet, never in their place.*
+2. **`.xcs` or `.xs`?** *`.xcs`, as proposed: one JSON file, simpler to
+   write and to check. If Studio ever stops opening `.xcs`, the design
+   moves to `.xs` (section 7).*
+3. **The changes to shared code** in section 4 (the `xcs` module in
+   `ember-export`, `io::write_project`, and the reader for the read-back)?
+   *Approved. No other session is working on that code.*
+4. **The refusals**: no `.xcs` without power, speed and passes on every
+   layer, and none for greyscale pictures, two modules or rotary jobs until
+   the samples and the burns above settle them? *Approved: this keeps the
+   rule never to invent a setting.*
+5. **Keep the samples in the repository?** *Yes, after the session has
+   checked that they hold no PC name, serial number or account details*
+   (section 8, "The check before they are kept").
+6. **Should the app read Studio's installed version** (risk 2)? *No. The
+   owner's check after each Studio update (section 5) is enough, and reading
+   another program's installation is fragile platform code.* The job sheet
+   still says which Studio version the `.xcs` was checked against.
 
 ## 10. The order of work, if approved
 

@@ -9,7 +9,9 @@ theme picker (issue #12) and welding overlapping outlines (issue #15), whose
 sections follow Phase 2's. Five stubs the owner approved on 2026-12-11 are
 being built on the branch `owner-requests` ("The owner's requests of
 2026-12-11", below). Next is Phase 3, at the laser
-([`docs/first-burn.md`](docs/first-burn.md)).
+([`docs/first-burn.md`](docs/first-burn.md)). A Studio project file (`.xcs`)
+was approved on 2026-12-11 and waits for the owner's sample files ("A Studio
+project file", below).
 
 ---
 
@@ -1616,6 +1618,31 @@ Cambria's collection); set a name in one and export it. Then run
 | `fonts_list` gives the bundled fonts first, then the installed ones with what a draft records of each, and the refused files | `emberline-app` `job::tests::the_bundled_fonts_come_first_then_the_installed_ones` |
 | The text workspace lists bundled and installed fonts apart, records an installed one by family and style and a bundled one by id, says an installed one may not be elsewhere, lists the files that cannot be used; a font missing here is shown as such with the engine's problem, until another is chosen | `app/tests/adjust.test.tsx`, "the text workspace" |
 
+## A Studio project file (`.xcs`)
+
+Approved by the owner on 2026-12-11 (decision 34). The proposal is
+[`docs/xcs-proposal.md`](docs/xcs-proposal.md); the facts it rests on are in
+[`docs/xtool-facts.md`](docs/xtool-facts.md), "Studio's project files (.xcs
+and .xs)".
+
+### Done
+
+- The research and the proposal (pull request #23). No code.
+
+### Next
+
+1. **The owner** saves samples A to G on his Studio
+   (`xcs-proposal.md` section 8) and says where they are.
+2. The session checks them for a PC name, a serial number and account
+   details (section 8, "The check before they are kept"), then commits them
+   under `testdata/xtool/` and moves what they show in `xtool-facts.md` from
+   inferred to checked.
+3. The writer for flat jobs on the blue module, with its read-back, contract
+   test, golden files and `job export --xcs`, then the infrared module, then
+   the rotary, each gated on its samples (`xcs-proposal.md` section 10).
+   Each step adds its lines to a testing checklist here, with the owner's
+   check of section 5.
+
 ## Phase 3 — the real-world loop (needs the laser)
 
 Calibration import in Studio, burn the cards, read them back, one real job
@@ -1624,8 +1651,9 @@ per material family, and fix what the real world disagrees with.
 
 ## Phase 4 — later
 
-macOS build and signing, automatic subject isolation, direct Studio project
-output if the format proves safe to write, more machine profiles.
+macOS build and signing, automatic subject isolation, more machine
+profiles. (Direct Studio project output was listed here; it is approved and
+has a section of its own above.)
 
 With the macOS build: a smoke test there, and the measurements of decision 17
 (does the web view send a navigation's request before asking the app, and
