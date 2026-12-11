@@ -147,6 +147,14 @@ in the module's own notes: a subject against a plain background is found
 without help; in front of a crowded background, or one of its own colour, it
 needs the box, and sometimes strokes of the brush.
 
+Three such pictures are kept as fixtures to try it on,
+`testdata/fixtures/subject/portrait.png`, `figure.png` and `pale-dog.png`:
+left to itself the engine finds the first whole, part of the second, and
+nothing in the third. With a box round the subject it finds the second
+whole, with a book of the shirt's colour beside it, and the third in
+outline, the gaps between the dog's legs filled in; strokes of the brush
+are for those.
+
 ## Not in scope
 
 Decoding image files (`ember-import`), writing PNG (`ember-export`), working

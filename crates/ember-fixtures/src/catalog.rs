@@ -176,17 +176,17 @@ const ENTRIES: &[Entry] = &[
     },
     Entry {
         id: "subject/figure",
-        description: "A figure in a jacket in front of shelves of clutter, some of it in the figure's own colours (subject::figure, seed 1).",
+        description: "A standing figure in a striped shirt in front of crowded shelves, some of what is on them in the figure's own colours (subject::figure, seed 1).",
         build: subject_figure,
     },
     Entry {
         id: "subject/portrait",
-        description: "A head and shoulders with strands of hair standing clear, against an out-of-focus background (subject::portrait, seed 1).",
+        description: "A head and shoulders that run off the bottom of the picture, with strands of hair standing out, in front of a background out of focus (subject::portrait, seed 1).",
         build: subject_portrait,
     },
     Entry {
         id: "subject/pale-dog",
-        description: "A pale dog on pale sand: little contrast between the subject and what is behind it (subject::pale_dog, seed 1).",
+        description: "A tan dog on a carpet of nearly its own colour: little contrast between the subject and what is behind it (subject::pale_dog, seed 1).",
         build: subject_pale_dog,
     },
     Entry {

@@ -62,6 +62,14 @@
 //! subject, whatever the box and the marks say elsewhere, and the colours
 //! the file holds there are not looked at.
 //!
+//! A box is a limit: nothing outside it is subject, so a box drawn through
+//! the subject cuts it off there. One case of that is common enough to be
+//! met here. A subject that runs off the bottom of the picture, as the
+//! shoulders of a portrait do, is boxed nearly to the bottom, and the
+//! sliver of it left below the box would be taken for what the background
+//! looks like. Below a box that stops within a twentieth of the picture's
+//! height of its bottom, nothing is learnt (`below_the_box`).
+//!
 //! # Sizes
 //!
 //! The cut is made on the picture reduced to [`CUT_PX`] on its longer side,
