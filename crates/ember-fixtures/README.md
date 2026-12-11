@@ -39,6 +39,7 @@ let redrawn = rasterize(&traced, RasterizeOptions {
 | `render` | the reference rasterizer: fills with the non-zero rule, round-pen strokes; `fill_layer` fills a whole layer as one shape by either rule, even-odd being how xTool Studio fills |
 | `ramps` | gradients, step wedges and patches with their values; `synthetic_photo` at any size |
 | `paper` | a drawing "photographed": perspective, shadow, soft focus, noise |
+| `subject` | photo-like scenes with a subject whose mask is known exactly, to score subject isolation against: a figure in front of crowded shelves, a portrait with strands of hair, a dog on a carpet of nearly its own colour |
 | `rng`, `math` | repeatable random numbers, and sine and cosine that agree on every platform |
 | `png_io` | read and write 8-bit grey and RGB PNG, for dumping a picture while debugging |
 | `jpeg` | a JPEG file of any of these pictures, to test reading on: at a chosen quality (the block artifacts a tracer must cope with), with the colour subsampled or not, baseline or progressive, with restart markers, an orientation tag or an embedded colour profile |
