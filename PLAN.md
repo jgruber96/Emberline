@@ -4,8 +4,8 @@ What is done, what is next, and how to test it. Keep this current (brief
 section 9). The specification is [`docs/brief.md`](docs/brief.md); the rules
 are in [`CLAUDE.md`](CLAUDE.md).
 
-**Status:** Phases 0, 0.5 and 1 are built and merged. Phase 2, integration,
-is on the branch `phase-2`; its section is at the end of this file.
+**Status:** Phases 0, 0.5, 1 and 2 are built and merged. The theme picker
+(issue #12) is on the branch `theme-picker`; its section follows Phase 2's.
 
 ---
 
@@ -88,7 +88,7 @@ npm run tauri dev      # to look at it
 | The command line's help, options and exit statuses | `emberline-cli` `tests/cli.rs` |
 | `profile`, `materials` and `job` work end to end | `emberline-cli` `tests/profile.rs`, `materials.rs`, `job.rs` |
 | Each engine subcommand that was not built yet was a stub that exited 3 | replaced in Phase 1 by the real subcommands and their tests |
-| The theme is dark and light only, with Aurora's values | `app/tests/tokens.test.ts`, `theme.test.ts` |
+| The theme was dark and light only, with Aurora's values | replaced by the theme picker (issue #12), whose rows are in its section below |
 | No colour is written out in a stylesheet, the icon or a string of the interface's code, other than in the theme file; the system's colours only in high-contrast mode | `app/tests/tokens.test.ts`, "colours outside the theme file" |
 | The shell renders, and shows the engine's version | `app/tests/app.test.tsx` |
 | The page cancels a navigation that would leave the app, and no other | `app/tests/stay.test.ts` |
@@ -259,7 +259,7 @@ else is.
 | What | Where | Replaced by |
 |---|---|---|
 | Overlapping outlines are not welded | `ember-text` (workstream 4, "Not done") | the owner's trial in Studio says whether it is needed |
-| The app icon is a placeholder | `app/src/assets/icon.svg`, `app/src-tauri/icons/` | the owner's choice |
+| ~~The app icon is a placeholder~~ | done: each theme has an icon the owner chose (`app/src/assets/icon-ember.svg`, `icon-aurora.svg`; decision 27) | |
 | No JSON migration yet | `ember_core::json::from_json` refuses older versions | the first format change |
 | Colour profiles are reported, not converted | `ember-import` (decision 18) | only if real jobs come out wrong for it |
 | Not all damage to a JPEG is told: flipped bits often still decode, and a file cut short and given an end marker reads as whole with its lower part blank | `ember-import` (decision 18); the format has no checksums | the preview, where the picture is seen; a check inside the decoder if it ever proves needed |
@@ -1255,6 +1255,59 @@ Carried forward from Phase 0:
 - ~~Ship third-party notices with the installer~~: done (decision 26).
 - Add the measured clearances and rotary stack heights to the machine profile
   once ember-geom has settled what must be measured (decision 7).
+
+## The theme picker (issue #12)
+
+The owner asked on 2026-12-10 for a choice of theme, with a new neutral
+default in ember orange and Aurora kept. Decision 27 has the whole of it.
+Work is on the branch `theme-picker`.
+
+### Done
+
+- [x] **A mockup first**: the real app's Adjust, Preview, Calibration and
+      Settings screens in the proposed theme and in Aurora, light and dark,
+      shot from the smoke build with the proposed tokens laid over it. The
+      owner chose the orange and the greys from it (A, Ember `#f97316`;
+      1, zinc).
+- [x] **Ember**, the default, and **Aurora**, in `app/src/styles/theme.css`;
+      every colour still written there and nowhere else.
+- [x] **The picker** in Settings, Appearance: *Theme* (Ember, Aurora) and
+      *Light or dark* (System, Light, Dark), each remembered between runs.
+      A light or dark chosen before there were themes is kept.
+- [x] **WCAG AA in every theme and mode**, checked pair by pair. Five of
+      Aurora's light values and four of Ember's first ones were deepened
+      to pass, and the chips' tint went from 16 % to 10 % (both allowed by
+      the owner); `docs/aurora-theme.md` lists Aurora's changes.
+- [x] **An Ember icon**, chosen by the owner from three candidates (C,
+      the glowing ember). The app's icon files are made from it; the title
+      bar shows the icon of the theme in use.
+- [x] CLAUDE.md, decisions 13 and 27, the brief and `docs/aurora-theme.md`
+      say so.
+
+### How to test it
+
+```sh
+cd app
+npm test                                    # tokens, theme and Settings tests
+npm run smoke -- --screenshots <folder>     # Windows: every theme, light and dark, in the real app
+```
+
+By hand: `npm run tauri dev` in `app/`, open Settings and switch the theme
+and the mode; close and reopen the app, and both are as they were left.
+
+### Testing checklist
+
+| What | Tested by |
+|---|---|
+| There are two themes, Ember and Aurora, each light and dark, and no accent to choose | `app/tests/tokens.test.ts` "has the themes…", `theme.test.ts` |
+| Each theme's two dark rules are the same, and every theme defines the same tokens | `tokens.test.ts` "gives the same dark…", "defines the same tokens…" |
+| Ember is the default, with the values the owner chose; Aurora is Marklet's but for the five deepened | `tokens.test.ts` "is the Ember palette…", "is the Aurora palette" |
+| Every pair of colours that carries text meets WCAG AA in every theme and mode, and the check would notice one that does not | `tokens.test.ts` "meets WCAG AA in …", "would notice text that falls short" |
+| Every token a stylesheet uses is defined by every theme | `tokens.test.ts` "defines every token the stylesheets use" |
+| The theme and the mode are set, remembered and read back apart; an old stored mode is kept; only the mode reaches the native window | `app/tests/theme.test.ts` |
+| Settings offers both choices, starts on Ember and System, and switches and remembers each without touching the other | `app/tests/app.test.tsx` "the look, in Settings" |
+| Each theme's icon is drawn in that theme's colours only | `tokens.test.ts` "draws each theme's icon…" |
+| The real app starts in Ember, and shows each theme's colours and icon in light and dark | `app/tests/smoke/launch.mjs`, "The look" |
 
 ## Phase 3 — the real-world loop (needs the laser)
 

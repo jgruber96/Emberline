@@ -32,4 +32,5 @@ beforeEach(() => {
   forgetSafety();
   location.hash = "";
   delete document.documentElement.dataset.theme;
+  delete document.documentElement.dataset.mode;
 });

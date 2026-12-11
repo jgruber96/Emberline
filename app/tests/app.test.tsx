@@ -111,39 +111,65 @@ describe("the window", () => {
   });
 });
 
-describe("the theme, in Settings", () => {
-  const buttons = () => all<HTMLButtonElement>('.segmented[aria-label="Theme"] button');
-  const pressed = () => buttons().filter((each) => each.getAttribute("aria-pressed") === "true").map((each) => each.textContent);
+describe("the look, in Settings", () => {
+  const buttons = (label: string) => all<HTMLButtonElement>(`.segmented[aria-label="${label}"] button`);
+  const pressed = (label: string) => buttons(label).filter((each) => each.getAttribute("aria-pressed") === "true").map((each) => each.textContent);
+  const press = (label: string, text: string) => click(buttons(label).find((each) => each.textContent === text)!);
+  const root = document.documentElement;
 
   it("is not in the title bar any more", async () => {
     await show();
     expect(all(".toolbar .segmented")).toHaveLength(0);
   });
 
-  it("offers System, Light and Dark and starts on System", async () => {
+  it("offers Ember and Aurora, and starts on Ember", async () => {
     await show("#/settings");
-    expect(buttons().map((each) => each.textContent)).toEqual(["System", "Light", "Dark"]);
-    expect(pressed()).toEqual(["System"]);
+    expect(buttons("Theme").map((each) => each.textContent)).toEqual(["Ember", "Aurora"]);
+    expect(pressed("Theme")).toEqual(["Ember"]);
   });
 
-  it("switches the page and remembers", async () => {
+  it("offers System, Light and Dark apart from the theme, and starts on System", async () => {
     await show("#/settings");
-    await click(buttons()[2]);
-    expect(document.documentElement.dataset.theme).toBe("dark");
-    expect(pressed()).toEqual(["Dark"]);
-    expect(localStorage.getItem("theme")).toBe("dark");
-    await click(buttons()[0]);
-    expect(document.documentElement.hasAttribute("data-theme")).toBe(false);
-    expect(pressed()).toEqual(["System"]);
+    expect(buttons("Light or dark").map((each) => each.textContent)).toEqual(["System", "Light", "Dark"]);
+    expect(pressed("Light or dark")).toEqual(["System"]);
   });
 
-  it("starts on the remembered theme", async () => {
-    localStorage.setItem("theme", "light");
+  it("switches the theme and remembers it, leaving light or dark alone", async () => {
     await show("#/settings");
-    expect(pressed()).toEqual(["Light"]);
+    await press("Light or dark", "Dark");
+    await press("Theme", "Aurora");
+    expect(root.dataset.theme).toBe("aurora");
+    expect(root.dataset.mode).toBe("dark");
+    expect(pressed("Theme")).toEqual(["Aurora"]);
+    expect(localStorage.getItem("theme")).toBe("aurora");
+    await press("Theme", "Ember");
+    expect(root.dataset.theme).toBe("ember");
+    expect(root.dataset.mode).toBe("dark");
+    expect(localStorage.getItem("theme")).toBe("ember");
   });
 
-  it("tells the native window too, in the app", async () => {
+  it("switches light or dark and remembers it, leaving the theme alone", async () => {
+    await show("#/settings");
+    await press("Theme", "Aurora");
+    await press("Light or dark", "Dark");
+    expect(root.dataset.mode).toBe("dark");
+    expect(root.dataset.theme).toBe("aurora");
+    expect(pressed("Light or dark")).toEqual(["Dark"]);
+    expect(localStorage.getItem("mode")).toBe("dark");
+    await press("Light or dark", "System");
+    expect(root.hasAttribute("data-mode")).toBe(false);
+    expect(pressed("Light or dark")).toEqual(["System"]);
+  });
+
+  it("starts on what was remembered", async () => {
+    localStorage.setItem("theme", "aurora");
+    localStorage.setItem("mode", "light");
+    await show("#/settings");
+    expect(pressed("Theme")).toEqual(["Aurora"]);
+    expect(pressed("Light or dark")).toEqual(["Light"]);
+  });
+
+  it("tells the native window about light or dark, in the app", async () => {
     inTauri(true);
     mockWindows("main");
     const themes: unknown[] = [];
@@ -153,7 +179,9 @@ describe("the theme, in Settings", () => {
       return standIn.answer(cmd, payload);
     });
     await show("#/settings");
-    await click(buttons()[1]);
+    await press("Light or dark", "Light");
+    // The theme is the page's alone: the native window knows only light and dark.
+    await press("Theme", "Aurora");
     expect(themes).toEqual(["light"]);
   });
 });

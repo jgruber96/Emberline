@@ -1,41 +1,144 @@
 /*
- * Emberline design tokens: the Aurora look, in light and dark.
+ * Emberline design tokens: two themes, Ember and Aurora, each in light and
+ * dark. Every colour in the app is written here and nowhere else.
  *
- * Every value here is copied from Marklet's src/styles/theme.css (see
- * docs/aurora-theme.md for the exact revision); no colour was chosen for
- * Emberline. (The last block of the light theme, from --scrim to --knob, is
- * from Marklet's src/styles/app.css.) Two things were left out on purpose:
- * - the accent presets: Emberline has dark and light and nothing else to
- *   choose, by the owner's decision;
- * - the Markdown and syntax-highlighting colours, which have no use here.
+ * Which applies is set on <html>:
+ * - data-theme: "ember" (also what applies without the attribute) or "aurora";
+ * - data-mode: "light" or "dark" forces one; without it the OS decides.
  *
- * Light is the default; dark applies when the OS prefers it, unless
- * <html data-theme="light"> is set, and always with <html data-theme="dark">.
- * The two dark blocks below must stay identical; tests/tokens.test.ts checks.
+ * Ember is the default: neutral zinc greys and one ember orange, for
+ * buttons, selection and focus. The owner chose the orange and the greys on
+ * 2026-12-10 from a mockup of the real screens (issue #12, decision 27).
  *
- * The look: indigo-tinted surfaces, one accent for controls, and a
- * three-colour glow for the few things that should shine.
+ * Aurora is Marklet's look (docs/aurora-theme.md has the revision): indigo-
+ * tinted surfaces, one accent for controls, and a three-colour glow. Its
+ * values are Marklet's except where text fell short of WCAG AA contrast:
+ * those few were deepened, and docs/aurora-theme.md lists each one.
+ *
+ * Every theme defines the same tokens in light; dark redefines a subset. The
+ * two dark blocks of each theme must stay identical. tests/tokens.test.ts
+ * checks all of this, and checks the contrast of every pair that carries
+ * text.
+ *
+ * The rules are ordered so that a later one wins over an earlier one of the
+ * same weight: Ember light, Ember dark, Aurora light, Aurora dark.
  */
+
+/* ---- Shared by every theme */
 
 :root {
   color-scheme: light;
 
+  /* The glow: a gradient through three stops that each theme sets. */
+  --glow: linear-gradient(90deg, var(--glow-1), var(--glow-2) 55%, var(--glow-3));
+
+  /*
+   * What lies over or under a surface: the veil behind a dialog, shadows,
+   * and the knob of a switch. Marklet writes these out where it uses them
+   * (src/styles/app.css); here they are tokens, the same in every theme.
+   */
+  --scrim: color-mix(in srgb, #0b0a14 55%, transparent);
+  --shadow-strong: rgb(0 0 0 / 55%);
+  --shadow: rgb(0 0 0 / 30%);
+  --shadow-soft: rgb(0 0 0 / 20%);
+  --knob: #fff;
+
+  --font-ui: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Menlo, monospace;
+}
+
+/* ---- Ember, light: the default */
+
+:root {
+  --bg: #ffffff;
+  --bar: #f4f4f5;
+  --border: #e4e4e7;
+  --text: #18181b;
+  --muted: #61616b;
+  --accent-light: #b63d0b;
+  --accent-dark: #fb923c;
+  --accent: var(--accent-light);
+  --selected: #fde8d8;
+  --code-bg: #f7f7f8;
+
+  /* One orange, a little lighter at its end, so the glow is a fill. */
+  --glow-1: #f97316;
+  --glow-2: #f97316;
+  --glow-3: #fb8c3c;
+  --glow-ink: #18181b;
+  /* Headings that Aurora sets in the glow are plain accent here. */
+  --glow-text: linear-gradient(90deg, var(--accent), var(--accent));
+  --on-glow: #1c1917;
+  /* No wash: the greys stay grey. */
+  --wash-strength: 0%;
+
+  --link: #b63d0b;
+  --pop-amber: #935906;
+  --pop-pink: #c42222;
+  --pop-cyan: #0e7490;
+  --ok: #137638;
+}
+
+/* ---- Ember, dark */
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-mode="light"]) {
+    color-scheme: dark;
+
+    --bg: #1c1c1f;
+    --bar: #242428;
+    --border: #36363c;
+    --text: #ededf0;
+    --muted: #a1a1aa;
+    --accent: var(--accent-dark);
+    --selected: #432a1b;
+    --code-bg: #161618;
+
+    --link: #fb923c;
+    --pop-amber: #facc15;
+    --pop-pink: #f87171;
+    --pop-cyan: #67e8f9;
+    --ok: #4ade80;
+  }
+}
+
+:root[data-mode="dark"] {
+  color-scheme: dark;
+
+  --bg: #1c1c1f;
+  --bar: #242428;
+  --border: #36363c;
+  --text: #ededf0;
+  --muted: #a1a1aa;
+  --accent: var(--accent-dark);
+  --selected: #432a1b;
+  --code-bg: #161618;
+
+  --link: #fb923c;
+  --pop-amber: #facc15;
+  --pop-pink: #f87171;
+  --pop-cyan: #67e8f9;
+  --ok: #4ade80;
+}
+
+/* ---- Aurora, light */
+
+:root[data-theme="aurora"] {
   --bg: #fdfcff;
   --bar: #f1eefb;
   --border: #e0d9f3;
   --text: #221f33;
-  --muted: #6b6685;
-  --accent-light: #8b3dff;
+  /* Marklet's #6b6685, #8b3dff, #d6247a, #c26a00 and #12915d, deepened to pass AA. */
+  --muted: #66617e;
+  --accent-light: #7c36e3;
   --accent-dark: #c792ff;
   --accent: var(--accent-light);
   --selected: #e4dcfa;
   --code-bg: #f5f2fd;
 
-  /* The glow: left, middle and right stops. */
   --glow-1: #ff5fa2;
   --glow-2: #a66bff;
   --glow-3: #4cc9f0;
-  --glow: linear-gradient(90deg, var(--glow-1), var(--glow-2) 55%, var(--glow-3));
   /* The glow as a text colour. On a light page the stops are deepened to stay readable. */
   --glow-ink: #1a0f3a;
   --glow-text: linear-gradient(
@@ -49,31 +152,17 @@
   /* A faint wash of the glow behind the window chrome. */
   --wash-strength: 13%;
 
-  /* Pop colours for icons and states. */
   --link: #0b7fb0;
-  --pop-amber: #c26a00;
-  --pop-pink: #d6247a;
+  --pop-amber: #975300;
+  --pop-pink: #ba1f6a;
   --pop-cyan: #0b84a8;
-  --ok: #12915d;
-
-  /*
-   * What lies over or under a surface: the veil behind a dialog, shadows,
-   * and the knob of a switch. Marklet writes these out where it uses them
-   * (src/styles/app.css); here they are tokens, like every other colour, and
-   * the same in light and dark as they are there.
-   */
-  --scrim: color-mix(in srgb, #0b0a14 55%, transparent);
-  --shadow-strong: rgb(0 0 0 / 55%);
-  --shadow: rgb(0 0 0 / 30%);
-  --shadow-soft: rgb(0 0 0 / 20%);
-  --knob: #fff;
-
-  --font-ui: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Menlo, monospace;
+  --ok: #0e7149;
 }
 
+/* ---- Aurora, dark */
+
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
+  :root[data-theme="aurora"]:not([data-mode="light"]) {
     color-scheme: dark;
 
     --bg: #1c1b29;
@@ -95,7 +184,7 @@
   }
 }
 
-:root[data-theme="dark"] {
+:root[data-theme="aurora"][data-mode="dark"] {
   color-scheme: dark;
 
   --bg: #1c1b29;

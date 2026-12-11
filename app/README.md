@@ -1,8 +1,9 @@
 # The Emberline app
 
 The desktop app: a Tauri 2 shell around the engine, with a React and
-TypeScript interface in the Aurora look. At present it is an empty shell: the
-window, its title bar, the dark and light themes, and one command that reads
+TypeScript interface in two themes, Ember (the default) and Aurora, each
+light and dark (`src/styles/theme.css`; decision 27). At present it is an empty shell: the
+window, its title bar, the themes, and one command that reads
 the engine's version.
 
 ```

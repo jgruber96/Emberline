@@ -185,6 +185,16 @@ button {
   margin: 0 8px 0 2px;
 }
 
+/* The icon of the theme in use: Ember's unless Aurora is chosen. */
+.app-icon.aurora,
+:root[data-theme="aurora"] .app-icon.ember {
+  display: none;
+}
+
+:root[data-theme="aurora"] .app-icon.aurora {
+  display: block;
+}
+
 .tb-title {
   display: flex;
   align-items: center;

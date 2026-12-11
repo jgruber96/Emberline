@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import appIcon from "../assets/icon.svg";
+import auroraIcon from "../assets/icon-aurora.svg";
+import emberIcon from "../assets/icon-ember.svg";
 import { isMacOS, isWindows } from "../lib/platform";
 
 interface TitleBarProps {
@@ -61,7 +62,9 @@ function WindowButtons() {
 export function TitleBar({ title }: TitleBarProps) {
   return (
     <header className={`toolbar${titleBar ? " titlebar" : ""}${macTitleBar ? " mac" : ""}`} {...drag}>
-      {ownFrame && <img className="app-icon" src={appIcon} alt="" draggable={false} {...drag} />}
+      {/* One icon per theme; the stylesheet shows the one for the theme in use. */}
+      {ownFrame && <img className="app-icon ember" src={emberIcon} alt="" draggable={false} {...drag} />}
+      {ownFrame && <img className="app-icon aurora" src={auroraIcon} alt="" draggable={false} {...drag} />}
 
       <div className="tb-title" {...drag}>
         <span className="tb-title-name" {...drag}>

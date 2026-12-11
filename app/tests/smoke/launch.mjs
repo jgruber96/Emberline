@@ -4,8 +4,8 @@
 //   npm run smoke -- --screenshots <folder>     also save a picture of each theme
 //   npm run smoke -- --skip-build               reuse the last build made by this test
 //
-// It is the proof that the app launches on Windows and shows the shell in the
-// Aurora look, that the interface reaches the engine, that nothing in it asks
+// It is the proof that the app launches on Windows and shows the shell in
+// each theme, light and dark, that the interface reaches the engine, that nothing in it asks
 // for anything outside the app, that a script cannot take the window
 // elsewhere, and that what it sends in trying arrives nowhere.
 //
@@ -59,19 +59,32 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const productName = JSON.parse(readFileSync(join(appDir, "src-tauri", "tauri.conf.json"), "utf8")).productName;
 const themeCss = readFileSync(join(appDir, "src", "styles", "theme.css"), "utf8");
 
-/** The value of a token in the rule that starts at `selector`, as the "rgb(r, g, b)" a browser reports. */
+/**
+ * The value of a token in a rule whose selector is exactly `selector`, as the
+ * "rgb(r, g, b)" a browser reports. theme.css has more than one :root rule;
+ * the one that sets the token counts.
+ */
 function token(selector, name) {
-  const rule = themeCss.slice(themeCss.indexOf(selector));
-  const hex = new RegExp(`${name}:\\s*#([0-9a-f]{6})`, "i").exec(rule)?.[1];
-  if (!hex) throw new Error(`theme.css has no ${name} in ${selector}`);
-  const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16));
-  return `rgb(${r}, ${g}, ${b})`;
+  const css = themeCss.replace(/\/\*[\s\S]*?\*\//g, "");
+  for (const match of css.matchAll(/([^{};]+)\{([^{}]*)\}/g)) {
+    if (match[1].trim() !== selector) continue;
+    const hex = new RegExp(`${name}:\\s*#([0-9a-f]{6})`, "i").exec(match[2])?.[1];
+    if (!hex) continue;
+    const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    return `rgb(${r}, ${g}, ${b})`;
+  }
+  throw new Error(`theme.css has no ${name} in ${selector}`);
 }
 
-const LIGHT_BG = token(":root {", "--bg");
-const DARK_BG = token(':root[data-theme="dark"]', "--bg");
-const LIGHT_BAR = token(":root {", "--bar");
-const DARK_BAR = token(':root[data-theme="dark"]', "--bar");
+/** What each theme looks like in each mode: the sheet and the chrome. */
+const looks = (light, dark) => ({
+  light: { bg: token(light, "--bg"), bar: token(light, "--bar") },
+  dark: { bg: token(dark, "--bg"), bar: token(dark, "--bar") },
+});
+const LOOKS = {
+  ember: looks(":root", ':root[data-mode="dark"]'),
+  aurora: looks(':root[data-theme="aurora"]', ':root[data-theme="aurora"][data-mode="dark"]'),
+};
 
 // ---- Where the smoke build keeps its data
 
@@ -519,7 +532,9 @@ async function main() {
 
   const text = (selector) => page.evaluate(`document.querySelector(${JSON.stringify(selector)})?.textContent ?? null`);
   const style = (selector, property) => page.evaluate(`getComputedStyle(document.querySelector(${JSON.stringify(selector)})).${property}`);
-  const press = (label) => page.evaluate(`[...document.querySelectorAll('.segmented[aria-label="Theme"] button')].find((b) => b.textContent === ${JSON.stringify(label)}).click()`);
+  const group = (label) => JSON.stringify(`.segmented[aria-label="${label}"]`);
+  const press = (label, choice) => page.evaluate(`[...document.querySelectorAll(${group(label)} + ' button')].find((b) => b.textContent === ${JSON.stringify(choice)}).click()`);
+  const chosen = (label) => page.evaluate(`document.querySelector(${group(label)} + ' .active').textContent`);
 
   console.log("The window");
   check("the page title is the product name", (await page.evaluate("document.title")) === productName, await page.evaluate("document.title"));
@@ -546,26 +561,34 @@ async function main() {
   check("Inter is loaded from the app itself", await page.evaluate("document.fonts.check('13px Inter')"));
   check("the interface is set in Inter", (await style("body", "fontFamily")).startsWith("Inter"), await style("body", "fontFamily"));
 
-  await press("Light");
-  check("light: the sheet is the Aurora light background", (await style(".panes", "backgroundColor")) === LIGHT_BG, await style(".panes", "backgroundColor"));
-  check("light: the chrome is the Aurora light bar", (await style(".app", "backgroundColor")) === LIGHT_BAR, await style(".app", "backgroundColor"));
-  check("light: the choice is marked", (await page.evaluate("document.querySelector('.segmented[aria-label=\"Theme\"] .active').textContent")) === "Light");
-  if (shotsDir) {
-    mkdirSync(shotsDir, { recursive: true });
-    await sleep(250);
-    await page.screenshot(join(shotsDir, "shell-light.png"));
+  check("a first run is in Ember, the default theme", (await page.evaluate("document.documentElement.dataset.theme")) === "ember" && (await chosen("Theme")) === "Ember");
+  if (shotsDir) mkdirSync(shotsDir, { recursive: true });
+  for (const [theme, label] of [
+    ["ember", "Ember"],
+    ["aurora", "Aurora"],
+  ]) {
+    await press("Theme", label);
+    check(`${theme}: the choice is marked`, (await chosen("Theme")) === label);
+    const icons = await page.evaluate("[...document.querySelectorAll('.app-icon')].filter((each) => getComputedStyle(each).display !== 'none' && each.complete && each.naturalWidth > 0).map((each) => each.className)");
+    check(`${theme}: the title bar shows the theme's own icon, and only that`, icons.length === 1 && icons[0].split(" ").includes(theme), icons);
+    for (const [mode, choice] of [
+      ["light", "Light"],
+      ["dark", "Dark"],
+    ]) {
+      await press("Light or dark", choice);
+      const sheet = await style(".panes", "backgroundColor");
+      const chrome = await style(".app", "backgroundColor");
+      check(`${theme}, ${mode}: the sheet is the theme's background`, sheet === LOOKS[theme][mode].bg, sheet);
+      check(`${theme}, ${mode}: the chrome is the theme's bar`, chrome === LOOKS[theme][mode].bar, chrome);
+      if (shotsDir) {
+        await sleep(250);
+        await page.screenshot(join(shotsDir, `shell-${theme}-${mode}.png`));
+      }
+    }
   }
-
-  await press("Dark");
-  check("dark: the sheet is the Aurora dark background", (await style(".panes", "backgroundColor")) === DARK_BG, await style(".panes", "backgroundColor"));
-  check("dark: the chrome is the Aurora dark bar", (await style(".app", "backgroundColor")) === DARK_BAR, await style(".app", "backgroundColor"));
-  if (shotsDir) {
-    await sleep(250);
-    await page.screenshot(join(shotsDir, "shell-dark.png"));
-  }
-
-  await press("System");
-  check("system: no theme is forced", !(await page.evaluate("document.documentElement.hasAttribute('data-theme')")));
+  await press("Theme", "Ember");
+  await press("Light or dark", "System");
+  check("system: no mode is forced", !(await page.evaluate("document.documentElement.hasAttribute('data-mode')")));
   check("there is no accent to choose", !(await page.evaluate("document.documentElement.hasAttribute('data-accent')")));
 
   // A job on the real engine, so that what the interface's tests cannot

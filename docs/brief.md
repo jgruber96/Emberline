@@ -268,6 +268,10 @@ emberline/
 - **Look and feel: the Aurora theme**, matching Marklet and SSH Manager
   (dark and light modes only, the same fonts, no accent presets). Reuse tokens
   from the Marklet repo; do not invent a new palette.
+  *Changed by the owner on 2026-12-10 (issue #12, decision 27): a theme
+  picker, with a neutral theme in ember orange, Ember, as the default and
+  Aurora as the other choice, each light and dark. Ember's colours were
+  chosen by the owner, not invented; the fonts are unchanged.*
 - **Write the core algorithms in-house.** Tracing, dithering, warping and the
   preview are the point of the project. Third-party crates are fine for
   plumbing only: image decoding and encoding, font file parsing, PDF writing,
