@@ -14,9 +14,10 @@ Every page below was read on 2026-12-08. The date after a page's title is the
 Creative Space (XCS); a page that speaks of XCS is marked, because what it
 says is evidence about Studio and not a statement about it.
 
-This file has three parts: what is sourced, what xTool's documentation
-leaves open (with the file that settles each on the owner's own copy of
-Studio), and what is assumed.
+This file has four parts: what is sourced, what is known about Studio's
+project files (most of it inferred from files Studio wrote, and marked so),
+what xTool's documentation leaves open (with the file that settles each on
+the owner's own copy of Studio), and what is assumed.
 
 ## Sourced
 
@@ -445,6 +446,302 @@ either rule.
 Second check: the same tight monogram, written welded, came in filled right
 through where the letters cross.
 
+## Studio's project files (.xcs and .xs)
+
+Researched on 2026-12-11 for [`xcs-proposal.md`](xcs-proposal.md). Nothing
+in Emberline depends on any of it yet.
+
+Two kinds of statement are kept apart here:
+
+- **Documented**: said on one of xTool's support pages. The pages were read
+  on 2026-12-11.
+- **Inferred**: worked out from project files that xTool's own software
+  wrote, and from how the copy of xTool Studio installed on the development
+  PC reads and writes them. **xTool documents none of it.** It describes one
+  version of Studio, and any of it may change in an update without notice.
+  Each inferred entry says so.
+
+**What the inferences rest on.** On the development PC:
+
+- **Studio:** `xTool Studio.exe` version 1.11.9, built 2026-11-19, with
+  version 1.8.85 of its S1 extension.
+- **Samples in the newer format:** 29 tutorial projects that come with that
+  install, inside `resources\exts.zip`. They include `S1\assets\Tutorial-S-Ruler.xs`
+  and are dated 2026-11-20. The S1 project inside records that it was
+  converted from the older format on 2026-06-29.
+- **Samples in the older format:** 10 older tutorials in
+  `%APPDATA%\xcs\exts\*\assets`, dated 2025-06-18. They were written by
+  xTool Creative Space 2.4.8 and 2.6.15, and include
+  `Tutorial-S-Ruler-717db82a.xcs`.
+- **Studio's own code:** the parts of 1.11.9 that open, convert and save
+  project files, read where it is installed. Nothing was copied from it.
+
+None of these samples uses the rotary, the infrared module or Passthrough,
+and none was saved by Studio from a project a person made. The samples the
+owner is asked for in `xcs-proposal.md` are what settles those.
+
+Reading minified code can show that a check exists. It cannot prove that
+one does not. "Nothing found" below means exactly that.
+
+### What xTool documents
+
+- **Fact.** From Studio 1.7, newly saved projects use a new format, `.xs`.
+  Studio 1.7 and later open both `.xs` and the older `.xcs`. Studio 1.6 and
+  earlier cannot open `.xs`: 1.6 "will prompt users to upgrade", and 1.5
+  and earlier show a message that the file cannot be opened. Article 2805
+  gives that message as "The file can't be opened."
+- **Fact.** Saving, Save As and exporting locally default to `.xs`, and the
+  person can choose `.xcs` instead. Article 2805 calls such an export a
+  "legacy `.xcs` file". In it "some new content or effects may not be fully
+  preserved". Article 3386 names "Certain new object types" and "Some
+  processing parameters and device data" as content the old format may not
+  keep. From 1.7, files in the cloud are kept in the new format only.
+- **Fact.** The version is given two ways. Articles 3386, 3399 and 2805 say
+  1.7. The release notes for 1.7.30 say new projects are saved as `.xs` by
+  default "Starting with v1.7.30".
+- **Fact.** The release notes of 1.11 say nothing new about the format,
+  apart from cover thumbnails for `.xs` files in local folders.
+- **Not documented.** No page found describes what is inside either file,
+  says the format is stable or versioned, or says anything about other
+  software writing or editing project files. Article 2805 lists "XCS" among
+  the project files Studio can import.
+- **Sources.**
+  - "About New Project File Format in xTool Studio v1.7",
+    <https://support.xtool.com/article/3386> (May 19, 2026).
+  - "Notice of xTool Studio File Format Upgrade",
+    <https://support.xtool.com/article/3399> (May 22, 2026).
+  - "xTool Studio Desktop V1.7.30 Release Notes",
+    <https://support.xtool.com/article/3486> (Aug 3, 2026).
+  - "What should I do if I experience file import failures in Studio?",
+    <https://support.xtool.com/article/2805> (Oct 19, 2026).
+  - "xTool Studio Desktop V1.11 Release Notes",
+    <https://support.xtool.com/article/4157> (Nov 20, 2026).
+- **Others' work, not used.** A search also found unofficial tools that read
+  these files: `usini/xcsReader` on GitHub, a converter to LightBurn
+  announced on LightBurn's forum, and a page of format notes at
+  `richoncode.github.io`. They were not read for this, and nothing here
+  comes from them. The converter's author describes `.xs` as undocumented.
+
+### What the two files are (inferred)
+
+- **`.xcs` is one JSON document** (UTF-8). Studio's code calls it `v1-xcs`.
+  Its save dialog calls it "Project File (.xcs)", and the export path calls
+  it "Legacy XCS Project". The top-level keys are:
+  - `canvasId` and `canvas`: a list of canvases, each with its objects;
+  - `extId`: the machine, `S1` for the S1;
+  - `device`: the machine's settings, below;
+  - `version`, `created`, `modify`, `ua`, `meta` and `minRequiredVersion`:
+    which software wrote it and when;
+  - `cover`: a PNG thumbnail as a data URL.
+- **`.xs` is a zip archive** of JSON files and resources. Studio's code
+  calls it `v2-xs` and its storage protocol `xcs-workspace-v2`. Inside:
+  - `.format`, which holds `v2`;
+  - `meta/persistence-meta.json`, which holds a `schemaVersion` of `2.0.0`
+    and the protocol name;
+  - `project.json`;
+  - `canvases/<id>.json`, with the canvas's objects in numbered chunks,
+    `canvases/<id>/displays-0.json` and so on;
+  - `devices/device-<id>.json`;
+  - `resources/`, which holds the pictures.
+- **How Studio tells them apart.** A file that begins with a zip's `PK` is
+  the new kind. So is JSON with any of the markers of the new model
+  (`__v2__`, a `schemaMeta.schemaVersion` beginning with `2`, and others).
+  JSON with `canvas` and `device` is the old kind.
+- **An `.xcs` is converted on opening.** Studio turns it into the new
+  model, the conversion its log calls "V1 → canonical", and works on that.
+  Every old project goes through this conversion when it is opened.
+- **Saving.** The save dialog offers `.xs` first and `.xcs` second.
+  Exporting a project that uses more than one machine as `.xcs` is refused.
+- **Other extensions.** Studio also opens the templates `.txcs` and `.txs`.
+  It knows six more names, `.nxcs`, `.xcsx`, `.xcsp`, `.xcs2`, `.ntxcs` and
+  `.txcs2`, and for those it shows an "unsupported format" message instead
+  of opening them.
+
+### Versions and the gates Studio applies (inferred)
+
+- **What a file records about its writer.** An `.xcs` gives the version of
+  the program that wrote it in `version` (2.4.8 and 2.6.15 in the samples,
+  versions of Creative Space), with the program's user agent in `ua`, and
+  in `meta` a list of past saves. `minRequiredVersion` is empty in both
+  samples. Studio's own model of a project also has `appMinRequiredVersion`
+  and `webMinRequiredVersion`. When Studio exports an `.xcs` and knows no
+  `minRequiredVersion`, it writes `2.6.0`.
+- **Gate 1, the program's version.** On the desktop, Studio compares a
+  project's `appMinRequiredVersion` with its own version. If its own is
+  older, it does not open the project and shows its "update required"
+  message instead. Studio raises that value itself when it saves a project
+  that uses certain features (several machines, an irregular consumable, a
+  depth image, a spot mask).
+- **Gate 2, the canvas version.** Beside gate 1, the code that opens a
+  project runs a second check on its canvases against a version of
+  Studio's own, and when either fails it refuses the same way. That this
+  check compares the canvases' versions with the canvas engine's is how it
+  reads; the function is minified and was not followed through. Each object
+  carries a `minCanvasVersion`, which is `0.0.0` in every sample. Each canvas
+  in an `.xs` states the engine version that wrote it in
+  `extendInfo.version` (`2.15.26` in the S1 sample). The exact range Studio
+  accepts was not read.
+- **Gate 3, the extension.** The six extensions above get the "unsupported
+  format" message.
+
+### Where each layer's settings live (inferred)
+
+- **Settings belong to objects, not to layers.** A canvas's `layerData`
+  holds only each layer colour's name, order and visibility, which agrees
+  with article 2532 (above, "Layers go by the colour of a vector's line").
+  Every object names its layer by colour in `layerTag` and `layerColor`.
+- **In an `.xcs`.** `device.data` is a serialised map,
+  `{"dataType":"Map","value":[[<canvas id>, …]]}`. For each canvas it holds:
+  - `mode`: the processing mode, and `data.<mode>`: that mode's settings;
+  - `displays`: another serialised map, of each object's settings. An
+    object's entry has `processingType`, `isFill`, `type` and
+    `processIgnore`. Its `data` is keyed by processing type, so an object
+    remembers the settings of every type it has had.
+- **Which values are in effect.** For each processing type there are two
+  sets, `parameter.customize` (the person's own) and `parameter.official`
+  (xTool's material library), and `materialType` (`customize` or
+  `official`) says which is used. When Studio reads any other value there,
+  it treats it as `customize`.
+- **In an `.xs`.** The settings are in the device file, under
+  `processing.<canvas id>.modes.<mode>`, in four parts:
+  - `data`: the mode's settings;
+  - `profiles`: settings by processing type;
+  - `patches`: values that override a profile, marked as coming from the
+    material library or set by hand;
+  - `bindings`: which profile and patches apply to which objects. A binding
+    that has `shadowOf` keeps the other processing types' settings for the
+    same objects.
+- **Processing types used on the S1:**
+  - `VECTOR_ENGRAVING`: a line, which Emberline calls scored;
+  - `FILL_VECTOR_ENGRAVING`: a filled vector;
+  - `BITMAP_ENGRAVING`: a picture;
+  - `VECTOR_CUTTING`: a cut.
+- **The values of one processing type:**
+  - `power`: a percentage (1 to 100 in the samples);
+  - `speed`: millimetres per second, the unit Studio shows;
+  - `repeat`: the number of passes;
+  - `density`: lines per cm. The S1 extension labels the field "lines per
+    cm" and converts it as `dpi = density × 2.54`;
+  - `bitmapScanMode`: `zMode` in every sample;
+  - `bitmapMode`, for a picture, below;
+  - `processingLightSource`, the laser module, below.
+- **The bitmap modes, spelled exactly as the files hold them:** `grayscale`,
+  `Jarvis`, `Bayer`, `Floyd`, `Stucki`, `Atkinson`, `Sierra`,
+  `passthrough`. The older files have `Grayscale`. Studio corrects that one
+  spelling when it reads a file, and no other.
+- **The laser module.** `processingLightSource` is `blue` or `red`. The S1
+  extension lists blue modules of 10, 20 and 40 W, and the 2 W infrared
+  module as source **`red`**, whose physical source it calls `ir`.
+  `device.power` lists watts: `[10]` in the S1 tutorial, which was made for
+  a 10 W blue module. How a file records an S1 with the owner's 20 W and
+  infrared modules was not seen.
+- **Flat or rotary.** The mode is `LASER_PLANE` for flat work and
+  `LASER_CYLINDER` for the rotary. The rotary's settings are
+  `rotaryAttachmentType` (`roller`, the default, or `catch` for the chuck),
+  `diameter` and `perimeter` (both `null` until set), and the same
+  planning and scan-direction keys as a flat job. The S1 extension knows
+  four more modes: `CURVE_PROCESS`, `LASER_CONVEYOR_FEEDER`, `SCREEN_PRINT`
+  and `LASER_CYLINDER_CURVED_SURFACE`.
+- **A mode's other settings** (flat): `material`, `thickness`,
+  `focalLength`, `isProcessByLayer`, `pathPlanning`, `fillPlanning`,
+  `scanDirection`, `fanGear` and `purifierGear`.
+- **The S1 extension's speed limits**, in mm/s. They depend on the mode, the
+  type, the module and, on the rotary, the attachment. Only part was read:
+
+  | Mode | Line | Fill or picture, 10 W blue | Fill or picture, other modules | Cut |
+  |---|---|---|---|---|
+  | Flat | 1 to 300 | 1 to 400 | 1 to 600 | 1 to 300 |
+  | Rotary, roller | 1 to 25 | 1 to 400 | 1 to 600 | not read |
+  | Rotary, chuck | 1 to 120 | not read | not read | not read |
+
+  What Studio does with a value outside its limits was not seen.
+
+### Passthrough, as Studio 1.11.9 handles it (inferred)
+
+- **The lines-per-cm field is locked** while the mode is Passthrough.
+  Studio works the density out from the picture itself, for X and Y apart:
+  its width in pixels divided by its width on the canvas in inches gives
+  dots per inch, and that divided by 2.54 gives lines per cm. A picture
+  sized to exactly one pixel per line therefore gets exactly its own line
+  interval, which is the rule of brief section 4.2.
+- **The picture is made black and white at a fixed threshold of 128.** The
+  luminance uses the weights 0.299, 0.587 and 0.114, any transparency is
+  laid over white first, and the picture is sampled at the nearest pixel.
+- **A silent fallback.** If Studio does not have the picture's raw pixels,
+  it falls back to Grayscale and writes this in its log. Nothing seen in
+  the code tells the person.
+
+### How artwork is stored, and at what size (inferred)
+
+- **Objects.** The objects on a canvas are called displays. Each has a
+  `type`: `PATH`, `RECT`, `CIRCLE`, `LINE`, `TEXT`, `BITMAP` and others.
+  Each also has:
+  - a UUID `id`;
+  - `x` and `y`, the top-left corner of its bounding box on the canvas, in
+    millimetres;
+  - `width` and `height`, in millimetres;
+  - `scale`, `angle`, `skew`, `pivot`, `offsetX` and `offsetY`;
+  - `isFill`, `zOrder`, `groupTag`, `visible`, and others.
+- **A path.** Its shape is SVG path data in `dPath`, in the path's own
+  units. A matrix in `displayMatrixInVp` (and `transform`), always
+  `[s, 0, 0, s, e, f]` in the samples, takes it to millimetres on the
+  canvas, with `graphicX` and `graphicY` the translation. A path, like a
+  text object, also has `fillRule`, which is `nonzero` (1 822 objects in
+  the samples) or `evenodd` (7), and `isCompoundPath`. A path imported from an SVG keeps the SVG's
+  own coordinates, with a `scale` of millimetres per unit (0.352465 in the
+  S1 sample). Studio's fill code handles both rules, so a path in a project
+  file may be filled by the rule it states. A path in an SVG import was
+  seen to be filled by the even-odd rule ("Overlapping outlines cut holes",
+  above).
+- **A picture**, in an `.xcs`, is held whole in the object as a base64 PNG
+  data URL, in `base64`. In an `.xs` the object's `resourcePath` names
+  `resources/<name>.png`, and a `.meta.json` beside the picture describes
+  it. Its name is the SHA-256 of its bytes: all eight such pictures in the
+  samples matched.
+- **A picture's size.** `originWidth` and `originHeight` are its pixels.
+  `width` and `height` on the canvas are millimetres, equal to the pixels
+  times `scale`: for example 2 360 × 0.047665 = 112.49 mm. `dpi.dpiX` and
+  `dpiY` are its pixels per inch at that size. A picture also carries
+  Studio's own adjustments (`grayValue`, `sharpness`, `brightness`,
+  `contrast`, `colorInverted` and others), which were neutral in the
+  samples.
+- **Text** is stored with its glyph outlines as well as its characters.
+- **Layer colours in xTool's own files.** Black `#000000`, Blue `#2366ff`,
+  Green `#00c715`, Purple `#a958ff` and Yellow `#e1c000`, with names such
+  as `{Blue}` in the older files. Those are five of the eight. Emberline's
+  colours differ (`svg::LAYER_COLORS`), and on the owner's Studio they come
+  in on layers of their own all the same (above).
+
+### Checks Studio makes on a file (inferred)
+
+- **No signature or checksum** was found anywhere in the code that opens an
+  `.xcs`. The keys for HMAC and RSA that Studio holds belong to its
+  requests to xTool's cloud. The checksums it keeps are for its own
+  internal backups.
+- **In an `.xs`**, a resource is named by the SHA-256 of its bytes, and its
+  `.meta.json` may carry a `checksum`. Whether Studio refuses a resource
+  whose name or checksum does not match was not seen.
+- **The version gates** above.
+- **Studio repairs as it reads, rather than refusing.** It turns an unknown
+  `materialType` into `customize` and `Grayscale` into `grayscale`, and it
+  falls back to Grayscale from Passthrough. What it does with a misspelt
+  value or an unknown key elsewhere was not determined. That is exactly
+  the kind of setting that would be accepted silently and then misread.
+
+### A newer or an older format (documented and inferred)
+
+- **Documented.** Studio 1.7 and later open the old `.xcs`. Studio 1.6 asks
+  to be upgraded when given an `.xs`, and 1.5 and earlier say the file
+  cannot be opened. An `.xcs` written by Studio may lose content that only
+  the new format holds.
+- **Inferred.** A file that asks for a newer Studio, in its
+  `appMinRequiredVersion` or a canvas version, is not opened, and Studio
+  shows its "update required" message. An older `.xcs` is converted to the
+  new model on opening, with a few known old values corrected; the
+  original file is not changed until it is saved. Extensions Studio
+  reserves for formats it does not read get the "unsupported format"
+  message.
+
 ## Open: what the documentation does not say
 
 Each of these is a question about the owner's own copy of Studio that no
@@ -459,6 +756,7 @@ Studio they were found on, and move the row to "Sourced".
 | Does a shape with a hole keep the hole when engraved as a fill? It does on Studio's canvas (above). | Writes the hole as a second contour running the other way, and assumes yes. | Engrave the black square of `layers-filled.svg` as a fill. |
 | Studio has "Passthrough" for the S1 (above). Does it engrave one pixel of the file as one dot when lines per cm matches the file? | Assumes so; a dithered PNG is useless otherwise. | Burn `square-100mm.png`: its three fine patches engrave evenly if so, and show bands if the image was resampled. |
 | How is a greyscale PNG engraved when it must not be dithered again (power-modulated output)? | Nothing depends on it yet. | Workstream 2 or Phase 2, with a greyscale card. |
+| How does the owner's Studio record, in a project file, the S1 with the 20 W blue and the 2 W infrared modules, the rotary on rollers and in the chuck, and a picture in Passthrough? Which way round is artwork on the canvas in rotary mode? ("Studio's project files", above) | Writes no project file. | The sample files in `xcs-proposal.md`, section 8. |
 
 ## Assumed, not yet sourced
 

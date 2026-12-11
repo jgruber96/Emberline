@@ -10,7 +10,9 @@ sections follow Phase 2's. Five stubs the owner approved on 2026-12-11 are
 being built on the branch `owner-requests` ("The owner's requests of
 2026-12-11", below). Subject isolation for photos (brief 4.2) is built on
 the branch `subject-isolation` ("Subject isolation", below). Next is
-Phase 3, at the laser ([`docs/first-burn.md`](docs/first-burn.md)).
+Phase 3, at the laser ([`docs/first-burn.md`](docs/first-burn.md)). A
+Studio project file (`.xcs`) was approved on 2026-12-11 and waits for the
+owner's sample files ("A Studio project file", below).
 
 ---
 
@@ -283,7 +285,7 @@ else is.
 | The app's network behaviour is measured on Windows only | no smoke test on macOS or Linux | the macOS build (Phase 4) |
 | ~~A web view whose own process has ended is not started again; the window stays empty~~ | done: the app makes its window again or loads its page again, and says so (decision 29) | |
 | A web view that ends four times within a minute is not tried again: the app says so in a message box and closes; that box has not been seen | `webview::give_up` (decision 29) | nothing planned: the rule is unit-tested, and the cause would be outside the app |
-| With no box, a photo's subject is found only where it stands out from a plain background. In front of a crowded background, or one of its own colour, the guess finds part of it, takes some background with it, or finds nothing | `ember_photo::subject` (decision 34); the app and the command line say when the box was a guess and when nothing was found | a box round the subject and the brush, which are what they are for; a learned model only if the owner asks for one |
+| With no box, a photo's subject is found only where it stands out from a plain background. In front of a crowded background, or one of its own colour, the guess finds part of it, takes some background with it, or finds nothing | `ember_photo::subject` (decision 35); the app and the command line say when the box was a guess and when nothing was found | a box round the subject and the brush, which are what they are for; a learned model only if the owner asks for one |
 | Subject isolation is scored on drawn scenes only; it has not been tried on a real photograph | `ember_fixtures::subject`; no photograph may be kept in the repository | the owner's own photos, by hand ("Subject isolation", "For the owner") |
 | A search for a photo's subject cannot be stopped once begun, and reports no progress | `subject_find`; it takes about a quarter of a second for a 12-megapixel photo | nothing planned |
 | The box round a subject is drawn again to change it; it has no handles to drag | `PhotoWorkspace.tsx` | handles like the page corners', if drawing it again proves a nuisance |
@@ -659,7 +661,7 @@ Everything deliberately unfinished in this workstream. Nothing else is.
 |---|---|---|
 | A photo for an object that is not flat cannot be made from the command line: `photo convert --job` exits 3 for a cylinder or a tapered tumbler. The pipeline takes any `Warp` and is tested with one; the warp for a tumbler is `ember-geom`'s | `crates/emberline-cli/src/commands/photo.rs`, `tests/photo.rs` | Phase 2, which joins the two |
 | No progress is reported and nothing can be cancelled part of the way | `ember_photo::process` | Phase 2, when the app runs it off the interface's thread; a 45-megapixel job takes under a second here |
-| ~~Automatic subject detection~~ | done: `ember_photo::subject` finds the subject in a box, or guesses one (decision 34; "Subject isolation", below) | |
+| ~~Automatic subject detection~~ | done: `ember_photo::subject` finds the subject in a box, or guesses one (decision 35; "Subject isolation", below) | |
 | How xTool Studio engraves a greyscale PNG that must not be dithered again is not known (`docs/xtool-facts.md`, "Open") | `burn::power` makes the raster; nothing here depends on the answer | Phase 3, with a greyscale card |
 | The defaults are reasoned, not proven on the laser: Jarvis-Judice-Ninke as the dither, a sharpening radius of 0.1 mm, a 3 mm radius for local contrast, 20 per cm at 45 degrees for a halftone | `Dither::default`, `tone::SHARPEN_RADIUS_MM`, `tone::LOCAL_CONTRAST_RADIUS_MM` | Phase 3, from the dither-method card and real jobs |
 | Colour becomes grey by luminance alone; there is no mixing of channels | `Source::new` | only if real jobs ask for it |
@@ -1621,12 +1623,37 @@ Cambria's collection); set a name in one and export it. Then run
 | `fonts_list` gives the bundled fonts first, then the installed ones with what a draft records of each, and the refused files | `emberline-app` `job::tests::the_bundled_fonts_come_first_then_the_installed_ones` |
 | The text workspace lists bundled and installed fonts apart, records an installed one by family and style and a bundled one by id, says an installed one may not be elsewhere, lists the files that cannot be used; a font missing here is shown as such with the engine's problem, until another is chosen | `app/tests/adjust.test.tsx`, "the text workspace" |
 
+## A Studio project file (`.xcs`)
+
+Approved by the owner on 2026-12-11 (decision 34). The proposal is
+[`docs/xcs-proposal.md`](docs/xcs-proposal.md); the facts it rests on are in
+[`docs/xtool-facts.md`](docs/xtool-facts.md), "Studio's project files (.xcs
+and .xs)".
+
+### Done
+
+- The research and the proposal (pull request #23). No code.
+
+### Next
+
+1. **The owner** saves samples A to G on his Studio
+   (`xcs-proposal.md` section 8) and says where they are.
+2. The session checks them for a PC name, a serial number and account
+   details (section 8, "The check before they are kept"), then commits them
+   under `testdata/xtool/` and moves what they show in `xtool-facts.md` from
+   inferred to checked.
+3. The writer for flat jobs on the blue module, with its read-back, contract
+   test, golden files and `job export --xcs`, then the infrared module, then
+   the rotary, each gated on its samples (`xcs-proposal.md` section 10).
+   Each step adds its lines to a testing checklist here, with the owner's
+   check of section 5.
+
 ## Subject isolation (brief 4.2)
 
 Asked for by the owner on 2026-12-11, on the branch `subject-isolation`:
 the subject of a photo, a person, a pet or an object, separated from its
 background so that only it is engraved. It runs on the computer, with no
-network, nothing downloaded and no learned model; decision 34 has the
+network, nothing downloaded and no learned model; decision 35 has the
 method, the papers it is written from, and what changed where.
 
 ### Done
@@ -1717,7 +1744,7 @@ so; with one, the dog in outline. In the app, the same pictures: Adjust,
    person in a room, or a pet on a carpet of its own colour, will need the
    box, and often the brush. If that is too much work on the photos you
    mean to engrave, say so: the next step would be a learned model, which
-   decision 34 says the price of, and which needs your leave.
+   decision 35 says the price of, and which needs your leave.
 2. **The fixture catalog is shared** and gained a family, `subject/`.
 
 ## Phase 3 — the real-world loop (needs the laser)
@@ -1728,9 +1755,10 @@ per material family, and fix what the real world disagrees with.
 
 ## Phase 4 — later
 
-macOS build and signing, direct Studio project output if the format proves
-safe to write, more machine profiles. (Automatic subject isolation, which
-the brief lists here, is built: "Subject isolation", above.)
+macOS build and signing, more machine profiles. (Automatic subject
+isolation, which the brief lists here, is built: "Subject isolation",
+above. Direct Studio project output was listed here; it is approved and has
+a section of its own above.)
 
 With the macOS build: a smoke test there, and the measurements of decision 17
 (does the web view send a navigation's request before asking the app, and
