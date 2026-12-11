@@ -114,6 +114,15 @@ export async function findSubject(region: Rect | null): Promise<boolean> {
   }
 }
 
+/** Forgets the found subject, and calls off a search for one that is still running, so that it does not come back. */
+export function forgetSubject(): void {
+  finding?.abort();
+  finding = null;
+  editDraft((each) => {
+    if (each.photo) each.photo.subject = null;
+  });
+}
+
 /** Looks at another name of a batch. */
 export const showItem = (item: number): void => change({ item });
 

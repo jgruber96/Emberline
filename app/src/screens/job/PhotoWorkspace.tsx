@@ -20,7 +20,7 @@ import * as engine from "../../lib/engine";
 import { toEngineError, type DitherMethod, type JobDraft, type MaskStroke, type PhotoAdjust, type Point, type PreviewStage, type Rect, type Running, type View } from "../../lib/engine";
 import { degrees, number } from "../../lib/format";
 import { useLoaded } from "../../state/app";
-import { editDraft, findSubject, useJob } from "../../state/job";
+import { editDraft, findSubject, forgetSubject, useJob } from "../../state/job";
 import { LayerPanel } from "./LayerPanel";
 
 type Stage = Extract<PreviewStage, "source" | "prepared" | "output">;
@@ -257,7 +257,7 @@ export function PhotoWorkspace() {
             <Button className={mode === "box" ? "on" : undefined} aria-pressed={mode === "box"} disabled={!picture} onClick={() => chooseMode(mode === "box" ? "look" : "box")}>
               {mode === "box" ? "Drag a box over the original" : "Draw a box round it"}
             </Button>
-            <Button disabled={!subject} onClick={() => editPhoto((each) => (each.subject = null))}>
+            <Button disabled={!subject && !looking} onClick={forgetSubject}>
               Forget the subject
             </Button>
           </div>
