@@ -159,6 +159,8 @@ calibration cards (`ember-sim`), and anything with a user interface.
 emberline-cli photo convert photo.jpg -o photo.png --width 100 --material wood
 emberline-cli photo convert photo.jpg -o photo.png --job job.json --settings look.json
 emberline-cli photo preview photo.jpg -o preview.png --width 100 --sharpen 1
+emberline-cli photo convert photo.jpg -o photo.png --width 100 --material wood --isolate
+emberline-cli photo convert photo.jpg -o photo.png --width 100 --material wood --isolate --isolate-box 420,180,900,1400 --isolate-mask subject.png
 emberline-cli photo methods
 emberline-cli photo settings -o look.json
 ```

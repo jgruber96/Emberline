@@ -13,6 +13,11 @@
 //! What a job decides (size, line interval, operation, material, tone
 //! curve) comes from `--job`, or from options that stand in for one.
 //!
+//! `--isolate` on `convert` and `preview` engraves the subject of the photo
+//! alone (`ember_photo::subject`): it is found in the box `--isolate-box`
+//! gives, or in one that is guessed, and `--isolate-mask` writes what was
+//! found as a picture that `--mask` reads, to look at or to correct.
+//!
 //! **Not here yet:** a photo for an object that is not flat. The pipeline
 //! takes any warp, but the warp for a tumbler is made by `ember-geom`, which
 //! is built beside this in Phase 1; the two are joined in Phase 2. Until
@@ -29,11 +34,12 @@ use ember_core::geometry::{PixelSize, Size};
 use ember_core::job::{Job, Operation};
 use ember_core::machine::LaserKind;
 use ember_core::material::{BurnResult, Material};
-use ember_core::raster::{BurnPixels, BurnRaster};
+use ember_core::raster::{BurnPixels, BurnRaster, Picture};
 use ember_core::units::{LineInterval, Mm};
 use ember_core::warp::Identity;
 use ember_photo::burn::dot_gain_curve;
 use ember_photo::dither::Method;
+use ember_photo::subject::{Hints, Region, isolate};
 use ember_photo::{Crop, Fit, Frame, Inversion, Settings, Source, Target, mask_of};
 
 use crate::context::{Context, print_json};
@@ -98,6 +104,28 @@ struct Look {
     /// drops, and what is dropped is not engraved
     #[arg(long, value_name = "FILE")]
     mask: Option<PathBuf>,
+
+    /// Engrave only the subject of the photo, a person, a pet or an object:
+    /// it is told from what is behind it, which is left out
+    ///
+    /// It is told by colour and by where the picture changes; nothing is
+    /// downloaded and nothing leaves the computer. Without --isolate-box
+    /// the subject is looked for wherever it stands out, which finds a
+    /// subject against a plain background; in front of a busy background,
+    /// or one of its own colour, give the box. Look at what was found with
+    /// --isolate-mask.
+    #[arg(long, conflicts_with = "mask")]
+    isolate: bool,
+
+    /// A box round the subject for --isolate: left, top, width and height,
+    /// in the photo's own pixels, before it is turned or cropped
+    #[arg(long, value_name = "X,Y,W,H", value_parser = parse_box, requires = "isolate", allow_hyphen_values = true)]
+    isolate_box: Option<[f64; 4]>,
+
+    /// Write what --isolate found as a picture, white for the subject and
+    /// black for what is left out: --mask reads it
+    #[arg(long, value_name = "FILE", requires = "isolate")]
+    isolate_mask: Option<PathBuf>,
 
     /// Exposure, in stops: 1 doubles the light, -1 halves it
     #[arg(long, value_name = "STOPS", allow_negative_numbers = true)]
@@ -261,6 +289,26 @@ fn parse_crop(text: &str) -> std::result::Result<Crop, String> {
     }
 }
 
+fn parse_box(text: &str) -> std::result::Result<[f64; 4], String> {
+    let numbers: Vec<f64> = text
+        .split(',')
+        .map(|part| part.trim().parse::<f64>())
+        .collect::<std::result::Result<_, _>>()
+        .map_err(|_| format!("{text:?} is not four numbers: left,top,width,height"))?;
+    match numbers[..] {
+        [x, y, width, height] if [x, y, width, height].iter().all(|n| n.is_finite()) => {
+            if width > 0.0 && height > 0.0 {
+                Ok([x, y, width, height])
+            } else {
+                Err(format!("{text:?} is a box with no width or no height"))
+            }
+        }
+        _ => Err(format!(
+            "{text:?} is not four numbers: left,top,width,height"
+        )),
+    }
+}
+
 fn parse_fit(text: &str) -> std::result::Result<Fit, String> {
     Fit::ALL
         .into_iter()
@@ -322,19 +370,110 @@ impl Look {
         Ok(settings)
     }
 
-    /// Reads the photo, and the mask if there is one, into a source.
-    fn source(&self, file: &Path, context: &Context) -> Result<Source> {
+    /// Reads the photo into a source, with the mask if there is one, or
+    /// with its subject found if that was asked for.
+    fn source(&self, file: &Path, context: &Context) -> Result<(Source, Option<Isolated>)> {
         let image = io::read_picture(file, context)?;
         let source = Source::new(&image.picture);
+        if self.isolate {
+            let (source, isolated) = self.isolated(file, &image.picture, source, context)?;
+            return Ok((source, Some(isolated)));
+        }
         // The file's own pixels are not needed again, and may be large.
         drop(image);
         Ok(match &self.mask {
             Some(path) => {
                 let mask = io::read_picture(path, context)?;
-                source.with_mask(&mask_of(&mask.picture))
+                (source.with_mask(&mask_of(&mask.picture)), None)
             }
-            None => source,
+            None => (source, None),
         })
+    }
+
+    /// Finds the subject of `picture` and lays it over `source` as its
+    /// mask, and writes the mask where that was asked for.
+    fn isolated(
+        &self,
+        file: &Path,
+        picture: &Picture,
+        source: Source,
+        context: &Context,
+    ) -> Result<(Source, Isolated)> {
+        let size = picture.size();
+        let (width, height) = (f64::from(size.width), f64::from(size.height));
+        let hints = Hints {
+            region: self.isolate_box.map(|[x, y, w, h]| Region {
+                x: x / width,
+                y: y / height,
+                width: w / width,
+                height: h / height,
+            }),
+            marks: None,
+        };
+        let found = isolate(picture, &hints).map_err(|error| match error {
+            // The engine speaks of a region in fractions; the person gave
+            // a box in pixels.
+            Error::Invalid { .. } => Error::invalid(
+                "arguments",
+                "isolate-box",
+                format!("the box lies outside the photo, which is {size}"),
+            ),
+            other => other,
+        })?;
+        if found.is_empty() {
+            return Err(Error::invalid(
+                "photo",
+                "isolate",
+                format!(
+                    "no subject was found in {}{}",
+                    file.display(),
+                    if found.guessed {
+                        ": nothing stands out from what is round it. Say where the subject is \
+                         with --isolate-box left,top,width,height"
+                    } else {
+                        " inside the box: it is all of one kind with what is outside it. Try a \
+                         box that leaves a little room round the subject"
+                    }
+                ),
+            ));
+        }
+        let box_px = [
+            found.region.x * width,
+            found.region.y * height,
+            found.region.width * width,
+            found.region.height * height,
+        ]
+        .map(f64::round);
+        if found.guessed {
+            context.note(&format!(
+                "no box was given, so the subject was looked for wherever it stands out: it \
+                 was found in the box {},{},{},{}, and is {:.0}% of the photo. If that is not \
+                 the subject, give its box with --isolate-box",
+                box_px[0],
+                box_px[1],
+                box_px[2],
+                box_px[3],
+                found.share * 100.0
+            ));
+        }
+        let wrote = match &self.isolate_mask {
+            Some(path) => Some(io::write_picture(
+                path,
+                &Picture::Gray8(found.mask.clone()),
+            )?),
+            None => None,
+        };
+        Ok((
+            source.with_mask(&found.coverage()),
+            Isolated {
+                subject: Subject {
+                    box_px,
+                    guessed: found.guessed,
+                    share: found.share,
+                },
+                wrote,
+            },
+        ))
     }
 
     /// The size to engrave at for a picture of `source` pixels framed as
@@ -349,14 +488,64 @@ impl Look {
         })
     }
 
-    /// Refuses to write the result over the photo or the mask.
+    /// Refuses to write the result over the photo or the mask, or the
+    /// subject's mask over either of them or over the result.
     fn keep_apart(&self, file: &Path, output: &Path) -> Result<()> {
         io::keep_apart(file, output)?;
-        match &self.mask {
-            Some(mask) => io::keep_apart(mask, output),
-            None => Ok(()),
+        if let Some(mask) = &self.mask {
+            io::keep_apart(mask, output)?;
         }
+        if let Some(found) = &self.isolate_mask {
+            io::keep_apart(file, found)?;
+            // Neither need exist yet, so they are told apart by name.
+            let named = |path: &Path| std::path::absolute(path).unwrap_or(path.to_path_buf());
+            if named(found) == named(output) {
+                return Err(Error::invalid(
+                    "arguments",
+                    "isolate-mask",
+                    format!(
+                        "the subject's mask and the result would both be written to {}: give                          them different names",
+                        output.display()
+                    ),
+                ));
+            }
+        }
+        Ok(())
     }
+}
+
+/// The subject `--isolate` found, as it is reported.
+#[derive(Debug, Clone, Serialize)]
+struct Subject {
+    /// The box it was looked for in: left, top, width and height, in the
+    /// photo's pixels.
+    box_px: [f64; 4],
+    /// Whether the box was guessed, rather than given.
+    guessed: bool,
+    /// How much of the photo is subject, from 0 to 1.
+    share: f64,
+}
+
+impl Subject {
+    fn text(&self) -> String {
+        let [x, y, width, height] = self.box_px;
+        format!(
+            "{:.0}% of the photo, found in the box {x},{y},{width},{height}{}",
+            self.share * 100.0,
+            if self.guessed {
+                ", which was guessed"
+            } else {
+                ""
+            }
+        )
+    }
+}
+
+/// What `--isolate` did.
+struct Isolated {
+    subject: Subject,
+    /// The mask, where it was written.
+    wrote: Option<Written>,
 }
 
 /// What a job, or the options that stand in for one, decide.
@@ -531,6 +720,8 @@ struct Report {
     /// How much of full burn the raster asks for, all in all: the share of
     /// its pixels that are burned, or its mean power.
     burn_share: f64,
+    /// The subject that was engraved alone, where --isolate asked for it.
+    subject: Option<Subject>,
     wrote: Vec<Written>,
 }
 
@@ -598,6 +789,9 @@ impl Report {
                 ToneCurveFrom::DotGain => "made from the dot gain given".to_owned(),
             },
         );
+        if let Some(subject) = &self.subject {
+            line("Subject", subject.text());
+        }
         line(
             "Burn",
             format!("{:.1}% of full burn, all in all", self.burn_share * 100.0),
@@ -615,7 +809,7 @@ fn convert(args: &Convert, context: &Context) -> Result<()> {
     // photo is read.
     let settings = args.settings()?;
     let decided = args.decided(context)?;
-    let source = args.look.source(&args.file, context)?;
+    let (source, isolated) = args.look.source(&args.file, context)?;
     settings.validate(source.size())?;
 
     let interval = decided.target.interval;
@@ -640,6 +834,10 @@ fn convert(args: &Convert, context: &Context) -> Result<()> {
     };
     let raster = ember_photo::process(&source, &settings, &Identity::new(design), &decided.target)?;
     let written = io::write_burn(&args.output, &raster)?;
+    let (subject, mask_written) = match isolated {
+        Some(isolated) => (Some(isolated.subject), isolated.wrote),
+        None => (None, None),
+    };
     let report = Report {
         file: args.file.display().to_string(),
         source_px: source.size(),
@@ -656,7 +854,8 @@ fn convert(args: &Convert, context: &Context) -> Result<()> {
         dither: (raster.operation() == Operation::DitherEngrave).then_some(settings.dither.method),
         tone_curve: decided.tone_curve,
         burn_share: burn_share(&raster),
-        wrote: vec![written],
+        subject,
+        wrote: std::iter::once(written).chain(mask_written).collect(),
     };
     if context.json {
         print_json(&report)
@@ -674,7 +873,7 @@ const PREVIEW_WIDTH_MM: f64 = 100.0;
 fn preview(args: &Preview, context: &Context) -> Result<()> {
     args.look.keep_apart(&args.file, &args.output)?;
     let settings = args.look.settings()?;
-    let source = args.look.source(&args.file, context)?;
+    let (source, isolated) = args.look.source(&args.file, context)?;
     settings.validate(source.size())?;
     let design = match args.look.design_size(&settings.frame, source.size())? {
         Some(design) => design,
@@ -690,7 +889,10 @@ fn preview(args: &Preview, context: &Context) -> Result<()> {
     };
     let picture = ember_photo::preview(&source, &settings, &Identity::new(design), args.size)?;
     let written = io::write_picture(&args.output, &picture)?;
-    io::report(&[written], context)
+    let wrote: Vec<Written> = std::iter::once(written)
+        .chain(isolated.and_then(|isolated| isolated.wrote))
+        .collect();
+    io::report(&wrote, context)
 }
 
 /// What `photo methods` reports about one method.
@@ -820,6 +1022,7 @@ mod tests {
             dither: Some(Method::JarvisJudiceNinke),
             tone_curve: ToneCurveFrom::None,
             burn_share: 0.3721,
+            subject: None,
             wrote: vec![Written {
                 path: "out.png".to_owned(),
                 what: What::BurnPng {
@@ -866,6 +1069,50 @@ wrote out.png: 1875 x 1250 px, dithered engrave, 125 lines/cm, engraves at 150.0
             text.contains("  Tone curve  made from the dot gain given\n"),
             "{text}"
         );
+
+        let mut alone = Report {
+            subject: Some(Subject {
+                box_px: [1200.0, 300.0, 2400.0, 3600.0],
+                guessed: false,
+                share: 0.314,
+            }),
+            ..report()
+        };
+        let text = alone.text();
+        assert!(
+            text.contains("  Subject     31% of the photo, found in the box 1200,300,2400,3600\n"),
+            "{text}"
+        );
+        alone.subject.as_mut().unwrap().guessed = true;
+        assert!(
+            alone
+                .text()
+                .contains("found in the box 1200,300,2400,3600, which was guessed\n"),
+            "{}",
+            alone.text()
+        );
+    }
+
+    #[test]
+    fn a_box_for_the_subject_is_four_numbers_with_a_width_and_a_height() {
+        assert_eq!(
+            parse_box("10, 20,300,400.5"),
+            Ok([10.0, 20.0, 300.0, 400.5])
+        );
+        assert_eq!(
+            parse_box("-10,-20,300,400"),
+            Ok([-10.0, -20.0, 300.0, 400.0])
+        );
+        for (text, says) in [
+            ("1,2,3", "not four numbers"),
+            ("1,2,3,4,5", "not four numbers"),
+            ("a,2,3,4", "not four numbers"),
+            ("1,2,inf,4", "not four numbers"),
+            ("1,2,0,4", "no width or no height"),
+            ("1,2,3,-4", "no width or no height"),
+        ] {
+            assert!(parse_box(text).unwrap_err().contains(says), "{text}");
+        }
     }
 
     #[test]
