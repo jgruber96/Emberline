@@ -49,6 +49,10 @@ implementation by name; everything that ships still forbids it. A test in
 the crate fails if its lints and the workspace's drift apart in any other
 way, or if a second allowance appears.
 
+*Since decision 29 the app's shell does the same for the three calls to
+WebView2 that tell it when its web view has ended; every engine crate and
+the command line still forbid `unsafe`.*
+
 ## 3. `ember-core` holds more than the five types the brief names
 
 The brief asks for units, `MachineProfile`, `Material`, `Job` and an error
@@ -388,6 +392,7 @@ GPL-only.
 | `libm` | `ember-import` so far; any engine crate that needs it | maths that is the same on every platform (decision 10). Pure Rust; MIT | approved by the owner on 2026-12-08, and in the brief's list since |
 | `ttf-parser` | `ember-text` | reading the tables of a TrueType or OpenType font file: outlines, metrics, character map, kerning, the weight axis of a variable font. Pure Rust, no dependencies of its own, no unsafe code; MIT or Apache-2.0. Outline conversion, kerning lookup and layout are written in `ember-text` | font file parsing, plumbing in section 6; approved by the owner on 2026-12-09 |
 | `tauri`, `tauri-build` | app shell | the app framework | named by the brief |
+| `webview2-com` | app shell, on Windows | WebView2's own interface, to hear its `ProcessFailed` event and bring the window back (decision 29). MIT. Already in the build through `wry`, at the version Tauri's `wry` uses, so nothing new is compiled or shipped and the notices were already right; made a direct dependency so that the shell may name its types | approved by the owner on 2026-12-11 |
 | `tauri-plugin-dialog`, which brings `rfd` and `tauri-plugin-fs` | app shell | the system's own dialogs to pick a picture, a list of names or a folder. Tauri's official plugin; MIT or Apache-2.0, and `rfd` MIT. The dialogs are opened by the app's commands on the Rust side, and the page is given none of the plugin's permissions (decision 17) | approved by the owner on 2026-12-10, for Phase 2 |
 | `serde`, `serde_json` | everything | JSON files (brief 4.6) and Tauri commands, which require them | approved by the owner on 2026-12-08, and in the brief's list since |
 | `react`, `react-dom`, `typescript`, `vite`, `@vitejs/plugin-react`, `@tauri-apps/api`, `@tauri-apps/cli` | app | the stack the brief names, as in Marklet | named by the brief |
@@ -591,8 +596,8 @@ What it does not do:
   elevated (decision 14). And "where nothing listens" is an expectation: a
   program on the same computer could listen on `127.0.0.1:1`, and would be
   handed what the web view sends.
-- A web view that has ended is not started again. The window stays empty
-  until the app is restarted, and nothing yet tells the user so.
+- ~~A web view that has ended is not started again.~~ Since decision 29 the
+  app makes its window again, or loads its page again, and says so.
 - **On macOS and Linux none of this has been measured.** The proxy is set on
   Windows only; the page's refusal needs the Navigation API, which the web
   views there may not have, and then the app's guard stands alone; and there
@@ -1177,12 +1182,10 @@ the runtime is missing has not been seen: every PC to hand has the
 runtime. A unit test holds the settings, the hook's keys and the notices
 in place (`the_installer_fetches_nothing_and_carries_the_notices`).
 
-**A web view whose own process ends** (decision 17) is still not started
-again. WebView2 reports it through its `ProcessFailed` event, which Tauri
-does not pass on; listening for it means calling WebView2 directly, with
-`webview2-com` as a direct dependency of the shell. That crate is already
-in the build, through `wry`, but making it a dependency of the app's own is
-the owner's to allow (rule 5), so it is in `PLAN.md` as a stub.
+**A web view whose own process ends** (decision 17) was not started again
+when this was written. WebView2 reports it through its `ProcessFailed`
+event, which Tauri does not pass on. The owner allowed `webview2-com` on
+2026-12-11, and decision 29 is what was built.
 
 ## 27. Two themes, Ember and Aurora
 
@@ -1325,3 +1328,77 @@ read the same by either rule.
   Pacifico is four shapes, not thirteen: letters that join are one outline.
 - **Cost.** A layer of 600 overlapping shapes welds in 0.2 s in a release
   build; the budget, `perf_weld_a_crowded_layer`, is 3 s.
+
+## 29. The window is brought back when its web view ends
+
+The owner asked on 2026-12-11 for the window to recover when its web view's
+own process ends, rather than stay empty (decision 17 found the cause on
+the development PC: an overlay tool's hook library), and allowed
+`webview2-com` as a direct dependency of the shell (decision 15). None of
+the five guards of decision 17 was loosened.
+
+- **What WebView2 says, and what is done about it.** WebView2 raises
+  `ProcessFailed` with the kind of process that ended. What to do is
+  Microsoft's advice ("Handling process-related events in WebView2", and
+  the reference for `ICoreWebView2ProcessFailedEventArgs`, Microsoft Learn,
+  read 2026-12-11):
+  - the *browser process* (kind 0) holds every web view, and they are all
+    closed with it and have to be made again. The app closes its window
+    and makes it again;
+  - the *page's own process* (kind 1, the main frame's renderer) is put
+    back with an error page in it, and Microsoft suggests reloading. The
+    app loads its page again;
+  - the GPU's, a utility's and the other helper processes (4 to 9) are
+    started again by WebView2 itself, and a subframe's (3) does not arise:
+    the app's page has no frames. Nothing is done;
+  - an *unresponsive page* (2) is reported every few seconds for as long as
+    it lasts, and Microsoft leaves the threshold to the app. Nothing is
+    done: the app's long work runs on the Rust side, so a page that does
+    not answer is busy with something it will finish, and loading it again
+    would throw away the job.
+- **The window is made by the one function that made it**, `open_main_window`
+  in `app/src-tauri/src/lib.rs`, with the same label, title, proxy
+  arguments and data folder; the navigation guard is a plugin of the app
+  and applies to it as it did. Two windows cannot share the label that the
+  capabilities name, so the old one is closed first and the new one made
+  once it has gone, on the app's `ExitRequested` event; the closing that is
+  part of a restart is the one closing that does not end the app.
+- **The work is never done inside WebView2's call.** Microsoft asks for
+  work to be scheduled for after the handler; the handler hands it to a
+  thread, and Tauri carries it back to the window's thread in good order.
+- **The page says so.** `app_info` counts the restarts of the run, and the
+  page, which is a fresh one each time, shows a notice above the screen:
+  the window was started again, a job that was open is not there any more,
+  files already written are as they were. What the page held of a job is
+  lost; pictures the engine had opened stay open on the Rust side but are
+  no longer named by any page.
+- **Not for ever.** Three restarts within a minute are the last. A fourth
+  failure is met with the system's own message box, saying the window
+  stopped working three times within a minute and could not be shown
+  again, naming a tool that hooks into other programs as a likely cause,
+  and the app closes. A web view that ends at every start would otherwise
+  flicker without end.
+- **The three calls need `unsafe`.** Reading the event's kind, finding the
+  web view behind the controller Tauri hands over, and adding the handler
+  are COM calls, which the `windows` crate declares unsafe; there is no
+  safe way to make them. Everything that ships forbade `unsafe` (decision
+  2), and `forbid` cannot be lifted in one place. So the shell writes the
+  workspace's lints out, with `unsafe_code = "deny"`, as `ember-fixtures`
+  does, and allows the two blocks that make the calls by name, each with
+  its reason. Tests in `lib.rs` fail if the shell's lints and the
+  workspace's drift apart in any other way, or if an allowance appears
+  anywhere but those two blocks of the Windows listener. Every engine
+  crate and the command line still forbid `unsafe`.
+
+What was tried, on 2026-12-11, on this PC, in the smoke test's build:
+through the web view's debugger, the page's process was ended
+(`Page.crash`) and the app loaded the page again; then the browser process
+was ended (`Browser.crash`) and the app, the same process, made its window
+again, with a new web view started with the proxy that leads nowhere, whose
+page refused to leave as the first did, and whose close button ended the
+app. The smoke test does both on every run. The message box that gives up
+has not been seen: it needs the web view to end four times within a
+minute, and the rule that decides it is held by unit tests.
+
+On macOS and Linux nothing listens: the web views there have no such
+event in Tauri, and no fault of this kind has been seen on them.

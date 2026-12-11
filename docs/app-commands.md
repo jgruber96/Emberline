@@ -154,7 +154,10 @@ The questions this document left open, and how the code answers them:
 No arguments. Returns `AppInfo`: the product's name, the app's version and
 the engine's, and `notes`: a sentence for each file of what the app keeps
 that it could not read when it started. It started from the built-in values
-instead, and says so above the screen.
+instead, and says so above the screen. And `window_restarts`: how many times
+this run the window was made again or its page loaded again, because its web
+view's own process ended (decision 29). The page that asks is a fresh one, so
+whatever it held of a job is gone, and it says so above the screen.
 
 #### `choices`
 

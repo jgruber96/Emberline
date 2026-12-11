@@ -484,7 +484,7 @@ const refusedInThePage = (attempt) => attempt.asked?.length === 1 && attempt.ask
  * page cannot, so that the page has no say and the app itself must refuse.
  * Reports where the window is afterwards; or, if the connection was lost on
  * the way, whether that is because the web view's own process ended while
- * the app lives on.
+ * the app lives on (it then brings its window back).
  */
 async function beyondThePage(page, url) {
   let answer;
@@ -497,8 +497,46 @@ async function beyondThePage(page, url) {
   }
   const where = await whereTheWindowIs(page);
   if (!page.closed) return { answer, where, webViewEnded: false };
-  const stillListening = (await targets()).length > 0;
-  return { answer, where, webViewEnded: app.exitCode === null && !stillListening, debugger: lastAnswer, app: app.exitCode === null ? "running" : `exited with ${app.exitCode}` };
+  return { answer, where, webViewEnded: app.exitCode === null, debugger: lastAnswer, app: app.exitCode === null ? "running" : `exited with ${app.exitCode}` };
+}
+
+// ---- A web view that ends
+
+/**
+ * The app's page once more, after one of the web view's processes has ended
+ * and the app has brought the window back (src-tauri/src/webview.rs): a
+ * fresh document, without the mark the old one had, with the shell drawn,
+ * on a connection of its own. Fails if the app exits or the window does not
+ * come back in time.
+ */
+async function comeBack(timeoutMs = 60000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (app.exitCode !== null) throw new Error(`the app exited with status ${app.exitCode} instead of bringing its window back`);
+    const target = await pageTarget();
+    const page = target ? await Session.open(target.webSocketDebuggerUrl).catch(() => null) : null;
+    if (page) {
+      // A page whose process has ended answers nothing; it is not waited for.
+      const fresh = await page
+        .send("Runtime.evaluate", { expression: `window.smokeMark !== true && ${RENDERED}`, returnByValue: true }, 3000)
+        .then((answer) => answer.result.value === true, () => false);
+      if (fresh) {
+        await page.send("Page.enable");
+        await page.send("Network.enable");
+        return page;
+      }
+      page.close();
+    }
+    await sleep(300);
+  }
+  throw new Error(`the window did not come back within ${timeoutMs / 1000} s; the debugger: ${lastAnswer}`);
+}
+
+/** How many restarts the page says there have been: 0 without the notice. */
+async function restartsShown(page) {
+  const said = await page.until("document.readyState === 'complete' && (document.querySelector('.restarted')?.textContent ?? (document.querySelector('.engine-state')?.textContent.startsWith('Engine') && 'none'))", "the engine's answer");
+  if (said === "none") return 0;
+  return Number(/\((\d+) times so far\)/.exec(said)?.[1] ?? 1);
 }
 
 // ---- The test
@@ -738,8 +776,8 @@ async function main() {
     // leaves the app with a dead window. On the PC this was written on it is
     // RivaTuner, about one run in twenty; decision 17 has the counts and the
     // crash reports. The fault is not the app's, so when it happens here it
-    // is said, and the attempt is made again on a fresh start. Three times
-    // running would be news.
+    // is said; the app brings its window back (decision 29), and the attempt
+    // is made again in it. Three times running would be news.
     for (let tries = 1; stillOnTheApp; tries++) {
       const attempt = await beyondThePage(page, there("127.0.0.1", "outside"));
       if (!attempt.webViewEnded) {
@@ -754,8 +792,7 @@ async function main() {
         break;
       }
       page.close();
-      await stopApp();
-      page = await launch();
+      page = await comeBack();
     }
 
     // Time for anything that did get out to arrive.
@@ -763,6 +800,54 @@ async function main() {
     check(`nothing reached the server those attempts aimed at (it listened on ${elsewhere.addresses.join(" and ")})`, elsewhere.heard.length === 0, elsewhere.heard);
   } finally {
     elsewhere.close();
+  }
+
+  // A web view whose own process ends is brought back by the app
+  // (src-tauri/src/webview.rs, decision 29), with the same guards, and the
+  // page says that the window was started again. The debugger can end
+  // either process on purpose: the page's, which the app loads again, and
+  // the browser's, after which the app makes its window again.
+  console.log("A web view that ends");
+  if (stillOnTheApp) {
+    const before = await restartsShown(page);
+    const pid = app.pid;
+
+    await page.evaluate("window.smokeMark = true");
+    void page.send("Page.crash", {}, 5000).catch(() => {});
+    page.close();
+    page = await comeBack();
+    const afterPage = await restartsShown(page);
+    check("when the page's own process ends, the app loads it again and says so", afterPage === before + 1, { before, after: afterPage });
+
+    const oldPort = debuggingPort();
+    await page.evaluate("window.smokeMark = true");
+    const browserUrl = (await (await fetch(`http://127.0.0.1:${oldPort}/json/version`, { signal: AbortSignal.timeout(10000) })).json()).webSocketDebuggerUrl;
+    const browser = await Session.open(browserUrl);
+    void browser.send("Browser.crash", {}, 5000).catch(() => {});
+    page.close();
+    page = await comeBack();
+    browser.close();
+    const afterBrowser = await restartsShown(page);
+    const pages = (await targets()).filter((t) => t.type === "page");
+    check(
+      "when the web view's browser process ends, the app makes its window again and says so",
+      app.pid === pid && app.exitCode === null && debuggingPort() !== null && pages.length === 1 && afterBrowser === afterPage + 1,
+      { before: afterPage, after: afterBrowser, pages: pages.map((t) => t.url), port: { before: oldPort, after: debuggingPort() } },
+    );
+    // The browser process started again is given the proxy that leads
+    // nowhere, as the first was (decision 17, number 5).
+    const started = execFileSync("powershell", ["-NoProfile", "-Command", `Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'msedgewebview2.exe' -and $_.CommandLine -like '*${smokeIdentifier}*' -and $_.CommandLine -notmatch '--type=' } | ForEach-Object { $_.CommandLine }`], { encoding: "utf8", timeout: 60000 }).trim().split(/\r?\n/).filter(Boolean);
+    check("the web view started again has the proxy that leads nowhere", started.length === 1 && started[0].includes("--proxy-server=http://127.0.0.1:1") && started[0].includes("--proxy-bypass-list=<-loopback>"), started);
+    // The window made again has the guards the first one had. Its own fonts
+    // are let finish loading first, so that only the attempt is watched.
+    await page.evaluate("document.fonts.ready.then(() => true)");
+    await sleep(500);
+    await watchThePage(page);
+    const attempt = await fromThePage(page, `location.href = ${JSON.stringify("http://127.0.0.1:9/again")}`);
+    check("the window made again still refuses to leave", refusedInThePage(attempt), attempt);
+    stillOnTheApp = onTheApp(attempt.where);
+  } else {
+    console.log("  (not tried: the window no longer shows the app)");
   }
 
   // The close button is the app's own (the window has no native frame), and

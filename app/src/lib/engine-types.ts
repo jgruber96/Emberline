@@ -232,6 +232,8 @@ export interface AppInfo {
   engine_version: string;
   /** What the app could not read of what it keeps, each a sentence; it started from its built-in values. */
   notes: string[];
+  /** How many times this run the window was restarted because its web view's own process ended. */
+  window_restarts: number;
 }
 
 /**

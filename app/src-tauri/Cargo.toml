@@ -40,5 +40,28 @@ serde_json = { workspace = true }
 tauri = { workspace = true }
 tauri-plugin-dialog = { workspace = true }
 
-[lints]
-workspace = true
+# WebView2's own interface, to hear when the web view's processes end
+# (src/webview.rs; decision 29). Allowed by the owner on 2026-12-11. It is
+# the copy Tauri already builds with, through wry, so its version must be
+# the one Tauri's wry uses: `with_webview` hands over its types.
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+
+# The workspace's lints, written out instead of inherited, because one line
+# differs: `unsafe_code` is "deny" here and "forbid" everywhere else. Hearing
+# from WebView2 is three COM calls, which Rust can only make in `unsafe`
+# code; "deny" lets those be allowed by name in src/webview.rs, where
+# "forbid" allows nothing (decision 29). A test in src/lib.rs fails if these
+# tables and the workspace's drift apart in any other way, or if an
+# allowance appears anywhere else.
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
+print_stdout = "warn"
+print_stderr = "warn"

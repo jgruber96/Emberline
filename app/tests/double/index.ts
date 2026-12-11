@@ -155,7 +155,7 @@ function putInUse(profile: MachineProfile): void {
 // ---- The commands
 
 const table: Record<string, Handler> = {
-  app_info: () => ({ name: __APP_NAME__, version: "0.0.0", engine_version: "0.0.0", notes: [] }),
+  app_info: () => ({ name: __APP_NAME__, version: "0.0.0", engine_version: "0.0.0", notes: [], window_restarts: 0 }),
   choices: () => CHOICES,
 
   profile_get: () => profileReport(copy(state().profile)),

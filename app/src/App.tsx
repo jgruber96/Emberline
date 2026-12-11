@@ -94,6 +94,13 @@ export default function App() {
               </Banner>
             </div>
           )}
+          {engine.state === "ready" && engine.info.window_restarts > 0 && (
+            <div className="start-notes restarted">
+              <Banner tone="caution" title="The window was started again">
+                Its web view stopped unexpectedly{engine.info.window_restarts > 1 ? ` (${engine.info.window_restarts} times so far)` : ""}, and {__APP_NAME__} started it again. A job that was open is not here any more: start it again from its picture. Files already written are as they were.
+              </Banner>
+            </div>
+          )}
           {app.status === "ready" ? (
             <CurrentScreen route={route} />
           ) : app.status === "loading" ? (

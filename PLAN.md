@@ -6,7 +6,9 @@ are in [`CLAUDE.md`](CLAUDE.md).
 
 **Status:** Phases 0, 0.5, 1 and 2 are built and merged, and so are the
 theme picker (issue #12) and welding overlapping outlines (issue #15), whose
-sections follow Phase 2's. Next is Phase 3, at the laser
+sections follow Phase 2's. Five stubs the owner approved on 2026-12-11 are
+being built on the branch `owner-requests` ("The owner's requests of
+2026-12-11", below). Next is Phase 3, at the laser
 ([`docs/first-burn.md`](docs/first-burn.md)).
 
 ---
@@ -275,7 +277,8 @@ else is.
 | ~~Line intervals are limited to whole lines per cm from 10 to 300~~ | no longer a stand-in: Studio itself takes whole numbers up to 300 (decision 20, tried 2026-12-10) | |
 | What is left of Studio's behaviour that its documentation leaves open is assumed, not known: whether "Passthrough" engraves pixel for pixel, whether a hole stays unburned in a fill, and how a greyscale picture is engraved | `docs/xtool-facts.md`, "Open" | the first burn, Phase 3 (`docs/first-burn.md`) |
 | The app's network behaviour is measured on Windows only | no smoke test on macOS or Linux | the macOS build (Phase 4) |
-| A web view whose own process has ended is not started again; the window stays empty | nothing handles it (decisions 17 and 26) | listening for WebView2's `ProcessFailed`, once the owner allows `webview2-com` as a direct dependency of the shell |
+| ~~A web view whose own process has ended is not started again; the window stays empty~~ | done: the app makes its window again or loads its page again, and says so (decision 29) | |
+| A web view that ends four times within a minute is not tried again: the app says so in a message box and closes; that box has not been seen | `webview::give_up` (decision 29) | nothing planned: the rule is unit-tested, and the cause would be outside the app |
 | The installer is not signed, so SmartScreen warns on its first run | `npm run installer` (decision 26) | a code-signing certificate, the owner's to obtain |
 | The installer's refusal when the WebView2 runtime is missing has not been seen | `app/src-tauri/windows/hooks.nsh` | a run on a PC without the runtime, if one turns up |
 
@@ -1431,6 +1434,49 @@ holes.
 2. ~~**A follow-up in `ember-trace`.**~~ Done: the curve fitter no longer
    leaves loops at sharp corners (workstream 1, "No loops at sharp
    corners").
+
+## The owner's requests of 2026-12-11
+
+Five items of "Stubs and placeholders" the owner approved, in this order,
+each committed and pushed with its tests on the branch `owner-requests`.
+Items 1 to 4 go in one pull request; item 5, reading HEIC, waits for the
+owner's choice of decoder and goes in a pull request of its own.
+
+### Done
+
+- [x] **1. A web view that ends is brought back** (decision 29). The shell
+      listens for WebView2's `ProcessFailed` through `webview2-com`
+      (allowed by the owner): when the browser process ends, the window is
+      closed and made again by the function that made it, with the same
+      guards; when the page's own process ends, the page is loaded again.
+      The page then says the window was started again and that a job that
+      was open is gone. Three restarts within a minute are the last; then
+      a message box says so and the app closes. The three COM calls need
+      `unsafe`, allowed in two blocks of `webview.rs` alone; the shell's
+      lints are written out, with `unsafe_code = "deny"`, and held to the
+      workspace's.
+      The interface's tests had stopped reading `docs/app-commands.md`
+      whenever it was edited, on Windows (Vite refused the relative path
+      once its cache missed); `vite.config.ts` now gives Vite full paths.
+
+### How to test it
+
+```
+cargo test -p emberline-app webview     # what is done for each kind of process, and the limit
+cargo test -p emberline-app lints       # the lints, and where unsafe is allowed
+cd app && npm test && npm run smoke     # the notice; the real app, crashed twice on purpose
+```
+
+### Testing checklist
+
+| What | Tested by |
+|---|---|
+| The browser process ending makes a new window, the page's own a reload, any other nothing; each kind is WebView2's number for it | `webview::tests::the_browser_ending_makes_a_new_window_and_the_page_ending_a_reload`, `what_webview2_recovers_by_itself_is_left_to_it_and_not_counted`, `each_kind_of_process_is_named_as_webview2_numbers_it`, `the_numbers_are_webview2s_own` |
+| Three restarts within a minute are the last; restarts a minute apart go on; giving up says why | `webview::tests::three_restarts_within_a_minute_are_the_last`, `restarts_a_minute_apart_go_on_for_as_long_as_needed`, `giving_up_says_why_plainly` |
+| The shell's lints are the workspace's but for `unsafe_code`, which is allowed in the two blocks of the Windows listener alone | `lib.rs` `the_lints_are_the_workspaces_but_for_the_one_about_unsafe_code`, `unsafe_code_is_allowed_for_webview2_alone` |
+| `app_info` counts the restarts; the page says the window was started again and the job was lost, with the count past one | `lib.rs` `app_info_reports_the_engine`; `app/tests/app.test.tsx`, "says when the window was started again…" |
+| In the real app: the page's process ended is loaded again, the browser's ended makes the window again in the same process, with the proxy that leads nowhere, and the new window still refuses to leave and closes the app | `app/tests/smoke/launch.mjs`, "A web view that ends" |
+| A navigation refusal that ends the web view (decision 17) is met by the window coming back, and the attempt is made again in it | `launch.mjs`, "No way out", the last two checks |
 
 ## Phase 3 — the real-world loop (needs the laser)
 
