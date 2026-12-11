@@ -259,7 +259,7 @@ else is.
 | What | Where | Replaced by |
 |---|---|---|
 | Overlapping outlines are not welded | `ember-text` (workstream 4, "Not done") | the owner's trial in Studio says whether it is needed |
-| The app icon is a placeholder | `app/src/assets/icon.svg`, `app/src-tauri/icons/` | the owner's choice |
+| ~~The app icon is a placeholder~~ | done: each theme has an icon the owner chose (`app/src/assets/icon-ember.svg`, `icon-aurora.svg`; decision 27) | |
 | No JSON migration yet | `ember_core::json::from_json` refuses older versions | the first format change |
 | Colour profiles are reported, not converted | `ember-import` (decision 18) | only if real jobs come out wrong for it |
 | Not all damage to a JPEG is told: flipped bits often still decode, and a file cut short and given an end marker reads as whole with its lower part blank | `ember-import` (decision 18); the format has no checksums | the preview, where the picture is seen; a check inside the decoder if it ever proves needed |
