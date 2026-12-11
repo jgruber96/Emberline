@@ -180,7 +180,7 @@ export const doNotLaserList = (): Promise<DoNotLaserList> => call<DoNotLaserList
 
 // ---- Files and folders: the system's own dialogs, opened by the engine
 
-/** Lets the owner pick a PNG or a JPEG. Null if they thought better of it. */
+/** Lets the owner pick a PNG, a JPEG or a HEIC. Null if they thought better of it. */
 export const pictureChoose = (): Promise<string | null> => call<string | null>("picture_choose");
 
 /** Lets the owner pick a list of names. */

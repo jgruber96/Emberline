@@ -10,7 +10,7 @@
 //!
 //! | To read | Call | From |
 //! |---|---|---|
-//! | a photo, drawing or logo (PNG, JPEG) | [`read_picture`] | `ember-import` |
+//! | a photo, drawing or logo (PNG, JPEG, HEIC) | [`read_picture`] | `ember-import` |
 //! | vector artwork that Emberline wrote (SVG) | [`read_art`] | `ember-export` |
 //! | a raster for the laser that Emberline wrote (PNG) | [`read_burn`] | `ember-export` |
 //! | either of those two, whichever the file is | [`read_export`] | `ember-export` |
@@ -130,8 +130,8 @@ pub fn written_so_far() -> Vec<String> {
     locked(&WRITTEN).clone()
 }
 
-/// Reads a photo, a drawing or a logo: a PNG or a JPEG, whatever its name
-/// says. The picture comes back upright. If the person should know
+/// Reads a photo, a drawing or a logo: a PNG, a JPEG or a HEIC, whatever its
+/// name says. The picture comes back upright. If the person should know
 /// something about the file (its colour profile is not sRGB), they are told
 /// on standard error.
 pub fn read_picture(path: &Path, context: &Context) -> Result<Image> {

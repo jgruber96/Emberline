@@ -389,6 +389,7 @@ GPL-only.
 | `clap` | command line, fixture generator | argument parsing | plumbing, section 6 |
 | `png` | `ember-import`, `ember-export`, fixture generator | reading and writing PNG | plumbing, section 6 |
 | `zune-jpeg`, which brings `zune-core` | `ember-import` | decoding JPEG. Pure Rust; MIT, Apache-2.0 or Zlib. Built without its processor-specific code (decision 18) | plumbing, section 6; chosen in Phase 0.5 |
+| `heic-rs` | `ember-import` | decoding HEIC, an iPhone's photos: the HEIF container and HEVC. Pure Rust; MIT or Apache-2.0. Built without its default features, so with no dependencies of its own and one thread; no `unsafe` code. Its NOTICE grants no patent licence for HEVC (decision 33) | image decoding, plumbing in section 6; chosen by the owner on 2026-12-11 from three options (decision 33) |
 | `libm` | `ember-import` so far; any engine crate that needs it | maths that is the same on every platform (decision 10). Pure Rust; MIT | approved by the owner on 2026-12-08, and in the brief's list since |
 | `ttf-parser` | `ember-text` | reading the tables of a TrueType or OpenType font file: outlines, metrics, character map, kerning, the weight axis of a variable font. Pure Rust, no dependencies of its own, no unsafe code; MIT or Apache-2.0. Outline conversion, kerning lookup and layout are written in `ember-text` | font file parsing, plumbing in section 6; approved by the owner on 2026-12-09 |
 | `tauri`, `tauri-build` | app shell | the app framework | named by the brief |
@@ -746,14 +747,14 @@ time limit is generous because CI runners are several times slower and
 uneven, and a budget that fails by chance teaches nothing.
 
 **What it refuses** is in its README: other kinds of file, named where they
-can be told (HEIC, which is what an iPhone takes unless told otherwise, among
-them), and the rare kinds of JPEG (CMYK, twelve bits, arithmetic coding,
+can be told (HEIC among them, until decision 33), and the rare kinds of JPEG (CMYK, twelve bits, arithmetic coding,
 lossless, colour stored as plain RGB). Every refusal is an `Error::Format`
 worded for the person who chose the file.
 
 **Not done.** Colour management, as above. Reading at reduced size for a
 quick preview, which the decoder can do and nothing needs until the app is
-wired to the engine in Phase 2. Formats other than PNG and JPEG.
+wired to the engine in Phase 2. Formats other than PNG and JPEG, of which
+HEIC is now read (decision 33).
 
 ## 19. The files Emberline writes
 
@@ -1420,7 +1421,9 @@ navigate the web view.
   `DragDrop` events; a test in `lib.rs` fails if the window ever turns
   Tauri's handling off, or stops listening.
 - **What is judged where.** The Rust side judges what was dropped: one
-  file, not a folder, whose first 512 bytes begin as a PNG or a JPEG. Such
+  file, not a folder, whose first 512 bytes begin as a kind the reader
+  reads, as `ember_import::format_of` tells it (a PNG or a JPEG, and a
+  HEIC since decision 33). Such
   a file's path goes to the page in the event `picture_dropped`, and the
   page opens it with `source_open`, exactly as a path from the file
   dialog; whether it reads is the reader's to say. Anything else is
@@ -1593,3 +1596,94 @@ missing.
   The one file used is announced with `io::input` like `--font-file`'s
   (approved on 2026-12-09), so nothing is written over it. `job` commands
   hand the job the computer's fonts.
+
+## 33. Reading HEIC, an iPhone's own photos
+
+An iPhone saves its photos as HEIC unless it is set to "Most Compatible",
+and Phase 0.5 refused them by name ("For the owner", 4). On 2026-12-11 the
+owner asked for the options to be compared before anything was added, and
+chose the one recommended: `heic-rs`, a decoder written in Rust, in
+`ember-import`.
+
+- **The options.** A pure-Rust decoder: `heic-rs` (MIT or Apache-2.0)
+  reads the HEIF container and decodes HEVC itself, with no dependencies
+  of its own when built without its optional thread pool, no `unsafe` code
+  (`forbid(unsafe_code)`), and a `no_std` core. Windows' own decoder (WIC),
+  called from the shell: it needs Microsoft's HEVC extension, which a
+  person may not have and which is sold, and it would put platform code
+  where the engine has none, leaving the command line on macOS and Linux,
+  and CI, unable to read the files. A C library: `libheif` with `libde265`,
+  both LGPL-3.0, which brings a C build into every platform and the
+  LGPL's terms into the shipped app. Only the first reads the same on
+  every platform from the engine itself.
+- **How it is used.** Built with `default-features = false`: one thread, no
+  dependencies. `heic::decode` asks the decoder for 8-bit RGB, or 16-bit
+  for a 10-bit file (scaled to the full 16 bits, which a test holds), with
+  alpha where the file has an alpha picture. The decoder is strict: a
+  property marked essential that it cannot act on refuses the file, since
+  what is shown would depend on it. Its messages are not passed on; a file
+  is damaged or incomplete, or of a kind not read, with the kind named
+  (decision 18's rule). The size is checked against `MAX_DECODED_BYTES`
+  from the container before anything is decoded.
+- **Orientation.** A HEIC states how to show its picture in its `irot`
+  (rotate) and `imir` (mirror) properties, to be applied in the order the
+  file lists them. Their sum is always one of Exif's eight orientations; it
+  is worked out from the properties and applied by the reader as for a
+  JPEG, in the one pass that also makes the decoder's bytes into pixels. A
+  file that also crops (`clap`) has the decoder apply every property
+  instead. The Exif block an iPhone also writes carries the same turn as a
+  tag; it is not applied as well, which would turn the photo twice. The
+  orientation is reported in Exif's terms, and the command line and the
+  app say the file asked for it, not its tag.
+- **What else is in the file.** An iPhone's HEIC holds the photo in tiles
+  of 512, a thumbnail, a depth map and an HDR gain map. Only the photo is
+  read; the gain map is not applied, so an HDR photo is read as the
+  ordinary picture every other viewer shows. AVIF, built on the same
+  container with another codec, is still refused by name.
+- **Colour.** As decision 18: reported, not converted. An ICC profile is
+  judged as for any file; without one, the container's `nclx` code points
+  are, and an iPhone's say Display P3, so an iPhone's photo gets the same
+  note as an iPhone's JPEG.
+- **Test files.** None can be taken from a camera and kept in the
+  repository (brief section 7), and no encoder was to be added, so
+  `ember-fixtures` writes HEIC itself (`heic.rs`, with `hevc.rs`): the
+  container as ISO/IEC 23008-12 lays it out, in a single picture or a grid
+  of tiles, with turns, mirrors, crops, alpha, 10 bits, ICC and `nclx`,
+  Exif, a thumbnail, a depth map and a gain map; the pictures in HEVC's
+  PCM mode, which stores the samples as they are, so that a writer a few
+  hundred lines long is enough. Every kind it writes was read by Windows'
+  own decoder as well as by `heic-rs`. `heic-rs` gave back what was written
+  within one level everywhere; Windows within two on the tiled files and
+  within one at 10 bits. Windows reads an untiled 8-bit file about 26
+  levels off, because it applies BT.709's matrix where the file states
+  BT.601's, and converts a Display P3 file's colours, as it should; neither
+  is a fault of the file. `testdata/fixtures/phone/photo.heic` is one such
+  file, as an iPhone held upright writes it, written by `cargo fixtures`
+  and checked byte for byte; the command line's tests and the smoke test
+  open it.
+- **What that does not test.** PCM leaves out everything that makes HEVC
+  small: prediction, transforms, the coded residuals, and the deblocking
+  and SAO filters. Those are tested by `heic-rs`'s own suite, not here.
+  The owner's own iPhone photos are the check that remains, by hand; the
+  testing checklist in `PLAN.md` asks for portrait, landscape and a photo
+  with depth. A failure there would be `heic-rs`'s to fix, or the point to
+  reconsider.
+- **The same bytes on every platform.** HEVC decoding is defined in
+  integers, `heic-rs` converts colour in fixed point (its coefficients are
+  worked out with plain multiplication and division, which round the same
+  everywhere), and a `no_std` crate cannot reach the platform's maths
+  library, so nothing in it rounds differently by platform. A test pins
+  the fingerprints of two decoded files, and CI checks them on Windows and
+  Linux.
+- **The budget.** A 12-megapixel iPhone photo (4032 x 3024, stored on its
+  side in tiles of 512) opens within **2 seconds** and **2.5 times the
+  opened picture** in memory; `tests/budget_heic.rs` holds it to that in
+  the release build. Measured on the development PC: 0.18 s and 2.03 times.
+  The time is the reader's and the container's: the test file is PCM, so
+  the decoding a camera's file needs is not in it.
+- **For the owner: patents.** `heic-rs`'s NOTICE says that it grants no
+  patent licence for HEVC. HEVC is covered by patents that are licensed
+  through pools, which is one reason Microsoft charges for its extension;
+  shipping a decoder in a program is the kind of thing such licences
+  concern. Whether that matters for Emberline is a question for the owner,
+  not one this record answers.

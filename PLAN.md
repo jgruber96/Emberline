@@ -242,10 +242,11 @@ Nothing here blocks Phase 1. Decisions are in `docs/decisions.md`.
    - The values of the eight layer colours are Emberline's own, because
      xTool publishes none (decision 19).
    - The do-not-laser list warns and never blocks a job (decision 22).
-4. **iPhone photos.** An iPhone saves HEIC unless it is set to "Most
-   Compatible", and Phase 0.5 was asked for PNG and JPEG. A HEIC file is
-   refused by name, with advice to save it as JPEG. Reading it would need a
-   decoder of a kind the brief's plumbing rule would have to allow.
+4. **iPhone photos** are read since 2026-12-11, with the decoder you chose,
+   `heic-rs` (decision 33). Two things are yours: try a few of your own
+   iPhone photos (the tests can only use files the fixtures write, which
+   store their pictures uncompressed); and `heic-rs` says it grants no
+   patent licence for HEVC, which decision 33 sets out for you to weigh.
 5. **Rotary modes.** `Job::validate` accepts any mode the machine has for a
    cylinder or a tumbler, sphere and ring included. It was left alone,
    since the answer was that `ObjectShape` stays as it is; say if a job
@@ -274,7 +275,8 @@ else is.
 | Fonts installed outside the system's font folders are not found, such as those some design software keeps in its own folder and registers with Windows | `emberline-fonts`; `EMBERLINE_FONT_FOLDERS` names other folders | asking Windows what is registered, if the owner misses such a font |
 | ~~A photo of a burned grey ramp must be cropped to the card's outer corners before it is read back~~ | done: the card is found by its corner squares, and the person can drag its corners before it is read (decision 31) | |
 | ~~A picture dropped on the window is not opened~~ | done: the Rust side hears the drop and the page opens it with `source_open` (decision 30) | |
-| Only PNG and JPEG are read; HEIC and the rest are refused by name | `ember-import` | the owner's decision ("For the owner", 4) |
+| ~~Only PNG and JPEG are read; HEIC and the rest are refused by name~~ | done: HEIC is read with `heic-rs` (decision 33); AVIF, WebP and the rest are still refused by name | |
+| HEIC is tested only on files the fixtures write, whose pictures are stored uncompressed (HEVC's PCM mode); the decoding a camera's file needs is tested by `heic-rs`'s own suite | `ember-import`, `ember-fixtures` (decision 33) | the owner's own iPhone photos, by hand ("For the owner", 4) |
 | ~~Line intervals are limited to whole lines per cm from 10 to 300~~ | no longer a stand-in: Studio itself takes whole numbers up to 300 (decision 20, tried 2026-12-10) | |
 | What is left of Studio's behaviour that its documentation leaves open is assumed, not known: whether "Passthrough" engraves pixel for pixel, whether a hole stays unburned in a fill, and how a greyscale picture is engraved | `docs/xtool-facts.md`, "Open" | the first burn, Phase 3 (`docs/first-burn.md`) |
 | The app's network behaviour is measured on Windows only | no smoke test on macOS or Linux | the macOS build (Phase 4) |
@@ -318,9 +320,9 @@ map):
 
 Done when outline and centreline tracing pass the round-trip suite.
 
-Starts from: a `Picture` from `io::read_picture` (a PNG or a JPEG, already
-upright), with `Picture::luminance`, `alpha` and `luminance_over` for
-pictures on a transparent or non-white background; `shapes/*`, `text/*` and
+Starts from: a `Picture` from `io::read_picture` (a PNG, a JPEG or a HEIC,
+already upright), with `Picture::luminance`, `alpha` and `luminance_over`
+for pictures on a transparent or non-white background; `shapes/*`, `text/*` and
 `paper/*` fixtures with their exact artwork
 (`ember_fixtures::catalog::build`), and the reference rasterizer
 (`ember_fixtures::render::rasterize`) for the round trip;
@@ -1252,7 +1254,7 @@ cd app && npm test && npm run smoke
 npm run tauri dev
 ```
 
-In the app: start a photo job from any PNG or JPEG, choose Wood, go through
+In the app: start a photo job from any PNG, JPEG or HEIC, choose Wood, go through
 Adjust and Preview to Export, and write the files to a folder: a PNG and a
 job sheet appear. In the workshop, write the grey ramp card, read it back by
 eye, and keep the curve: the logbook lists it, and the folder chosen in
@@ -1439,8 +1441,9 @@ holes.
 
 Five items of "Stubs and placeholders" the owner approved, in this order,
 each committed and pushed with its tests on the branch `owner-requests`.
-Items 1 to 4 go in one pull request; item 5, reading HEIC, waits for the
-owner's choice of decoder and goes in a pull request of its own.
+Items 1 to 4 go in one pull request; item 5, reading HEIC, went in a pull
+request of its own, from the branch `heic`, once the owner had chosen its
+decoder.
 
 ### Done
 
@@ -1513,6 +1516,25 @@ owner's choice of decoder and goes in a pull request of its own.
       cannot be used can be opened out. On the command line `text fonts
       --installed` lists them, and `--font` takes an installed font's
       name when it is not a bundled one's.
+- [x] **5. iPhone photos (HEIC) are read** (decision 33). Three options
+      were compared and the owner chose `heic-rs`, a decoder in Rust with
+      no dependencies of its own, in `ember-import`. A HEIC is told by its
+      brands, read in one picture or in tiles, at 8 bits or 10 (which come
+      out as 16), with alpha; its turns and mirrors are applied in the
+      reader's one pass, in the file's order, and reported as an Exif
+      orientation, while its Exif tag is not applied a second time; a crop
+      is applied by the decoder. Only the photo is read, not the thumbnail,
+      depth map or gain map. An ICC profile or the `nclx` code points give
+      the colour profile, so an iPhone's photo gets the Display P3 note its
+      JPEGs get. `ember_import::format_of` tells a file's kind from its
+      first bytes, and the drop now judges files with it. The fixtures
+      write HEIC themselves, the pictures in HEVC's PCM mode
+      (`ember_fixtures::heic`, `hevc`), checked against Windows' own
+      decoder; `testdata/fixtures/phone/photo.heic` is kept as written and
+      checked byte for byte. The command line, the file dialog, the drop
+      and the page's words all name HEIC; the page says an iPhone's photo
+      was stood up "as the file asks". A 12-megapixel iPhone photo opens in
+      0.18 s and 2.03 times its size in memory.
 
 ### How to test it
 
@@ -1529,13 +1551,23 @@ cargo test -p emberline-fonts           # the folders, the search, a font read w
 cargo test -p ember-job fonts           # a draft's font, set where installed and named where not
 cargo test -p emberline-cli installed   # text fonts --installed, --font by name, a job's missing font
 cargo run -p emberline-cli -- text fonts --installed   # this computer's own fonts
+cargo test -p ember-import heic         # every kind of HEIC, the turns, colour, damage, fingerprints
+cargo test -p ember-fixtures heic       # the HEIC writer, and the HEVC beneath it
+cargo test -p emberline-cli --test import   # import of an iPhone's HEIC
+cargo test --release -p ember-import --test budget_heic -- --ignored   # 12 megapixels within 2 s
+cargo run -p emberline-cli -- import testdata/fixtures/phone/photo.heic
 cd app && npm test && npm run smoke     # the notice, the drop; the real app, crashed twice on purpose and dropped on
 ```
 
 By hand: drag a PNG or a JPEG from Explorer onto the window on any screen
-(the job opens with it), then a HEIC, a text file, two files and a folder
-(each is refused in a sentence). Write the grey ramp, burn it, photograph
-it on the desk at an angle and choose the photo under Calibration: the
+(the job opens with it), then a text file, two files and a folder (each is
+refused in a sentence). Open a few of your own iPhone photos, dropped and
+through "Choose a picture…": one taken upright, one on its side, a portrait
+with depth, and an HDR one if the phone takes them; each should open the
+right way up, say "HEIC" and "Stood upright, as the file asks" where it
+was turned, and look as it does on the phone. Write the grey ramp, burn
+it, photograph it on the desk at an angle and choose the photo under
+Calibration: the
 corners should sit on the card's, the filled handle on the larger square.
 Start a text job and open the font list: the bundled fonts, then this
 computer's (Segoe Script, Bahnschrift as a variable font, each face of
@@ -1552,7 +1584,7 @@ Cambria's collection); set a name in one and export it. Then run
 | `app_info` counts the restarts; the page says the window was started again and the job was lost, with the count past one | `lib.rs` `app_info_reports_the_engine`; `app/tests/app.test.tsx`, "says when the window was started again…" |
 | In the real app: the page's process ended is loaded again, the browser's ended makes the window again in the same process, with the proxy that leads nowhere, and the new window still refuses to leave and closes the app | `app/tests/smoke/launch.mjs`, "A web view that ends" |
 | A navigation refusal that ends the web view (decision 17) is met by the window coming back, and the attempt is made again in it | `launch.mjs`, "No way out", the last two checks |
-| A drop is judged by its first bytes: a PNG or a JPEG opens by its path whatever its name, exactly the files the reader reads; another kind is refused in the reader's words, a large one from its first bytes; one file at a time, no folders, a missing file named | `dropped::tests` (all seven) |
+| A drop is judged by its first bytes: a PNG, a JPEG or a HEIC opens by its path whatever its name, exactly the files the reader reads; another kind is refused in the reader's words, a large one from its first bytes; one file at a time, no folders, a missing file named | `dropped::tests` (all seven) |
 | The window keeps Tauri's own handling of drops, so the web view is handed none, and listens for them | `lib.rs` `a_drop_on_the_window_is_heard_here_and_never_by_the_web_view` |
 | The page opens a dropped picture in a job that starts from one; takes the owner to the job from any screen; keeps the picture until a kind that starts from a picture is chosen; shows a refusal; says files can be dropped while they are held over it; does not listen in a plain browser | `app/tests/job.test.tsx`, "a picture dropped on the window" |
 | The page itself takes any file dragged over it and loads nothing, from its first moment | `app/tests/stay.test.ts`, "a file dropped on the page" |
@@ -1569,6 +1601,18 @@ Cambria's collection); set a name in one and export it. Then run
 | A job in an installed font is checked, exported and set as a batch sheet where the font is; elsewhere the check names the font on `text.font` and nothing is made | `ember-job` `tests/whole.rs`, `a_job_in_an_installed_font_is_set_where_the_font_is_and_named_where_it_is_not` |
 | `text fonts --installed` lists the installed fonts, a collection's second face by its number, and the files refused with the reason, in words and in JSON; a computer with none says so; `--font` sets and describes an installed font by name; a name neither bundled nor installed says where to look | `emberline-cli` `tests/text.rs`, `the_fonts_installed_on_the_computer_are_listed_with_what_cannot_be_used`, `text_is_set_in_an_installed_font_by_its_name` |
 | A draft naming an installed font reports ready and exports where it is installed, and names it, exporting nothing, where it is not | `emberline-cli` `tests/job.rs`, `a_draft_set_in_an_installed_font_says_so_where_the_font_is_missing` |
+| A HEIC is read in one picture or tiles, at 8 bits and 10 (as 16, white at the top), with alpha, with no colour stated; a crop shows only what it keeps | `ember-import` `tests::heics_of_every_kind_are_read`, `ten_bits_are_read_as_sixteen`, `a_heic_that_crops_shows_only_what_it_keeps` |
+| Every turn and mirror, and orders that matter, give the picture written and report the orientation that turns the stored one into it, all eight met; an iPhone's photo is turned once, though its Exif tag says the same, and its thumbnail, depth and gain map are left alone | `ember-import` `tests::every_turn_and_mirror_is_applied_in_order_and_reported`, `an_iphone_photo_is_stood_up_once_and_the_rest_of_the_file_is_left_alone` |
+| An ICC profile wins over the code points; the code points alone are read; none, and "unspecified", are none; a profile on a grid is found | `ember-import` `tests::what_a_heic_says_of_its_colour_is_reported` |
+| A HEIC cut short, damaged at random, with an essential property not known, or claiming an enormous size is refused plainly, never a crash | `ember-import` `tests::a_damaged_heic_is_refused_plainly`, `damaged_files_are_read_or_refused_and_never_crash`, `a_heic_with_a_property_that_cannot_be_acted_on_is_refused`, `a_heic_that_claims_an_enormous_size_is_refused_before_it_is_opened` |
+| A decoded HEIC is the same bytes on every platform | `ember-import` `tests::a_decoded_heic_is_the_same_bytes_everywhere` |
+| A file's kind is told from its first bytes; AVIF and other media are not taken for HEIC, and are named | `ember-import` `tests::the_kind_of_a_file_is_told_from_its_first_bytes`, `a_file_that_is_neither_is_named_for_what_it_is` |
+| A 12-megapixel iPhone HEIC opens within 2 s and 2.5 times its size; a small one within the memory budget in every run | `ember-import` `tests/budget_heic.rs` |
+| The writer's files: the HEVC bitstream and its arithmetic coder, the container's boxes, turns undone, tiles, alpha, colour | `ember-fixtures` `hevc::tests`, `heic::tests` |
+| A file kept as a camera writes it is written and checked byte for byte, and listed in the manifest | `ember-fixtures` `store::tests` |
+| `import` reads an iPhone's HEIC upright, says the file asked for the turn, notes Display P3, and reports `heic` under `--json`; AVIF is refused by name, a HEIC cut short as damaged | `emberline-cli` `tests/import.rs`, `an_iphone_photo_is_read_upright`, `a_file_that_is_not_a_picture_is_a_failure_that_says_what_it_is` |
+| The page names HEIC, opens an iPhone's photo and says the file asked for the turn; a raw file is refused in the reader's words | `app/tests/job.test.tsx`, "opens an iPhone's own photo…", "shows the reader's refusal…" |
+| In the real app, an iPhone's HEIC dropped from the system opens upright | `launch.mjs`, "No way out", "an iPhone's HEIC dropped on the window is opened upright" |
 | `fonts_list` gives the bundled fonts first, then the installed ones with what a draft records of each, and the refused files | `emberline-app` `job::tests::the_bundled_fonts_come_first_then_the_installed_ones` |
 | The text workspace lists bundled and installed fonts apart, records an installed one by family and style and a bundled one by id, says an installed one may not be elsewhere, lists the files that cannot be used; a font missing here is shown as such with the engine's problem, until another is chosen | `app/tests/adjust.test.tsx`, "the text workspace" |
 

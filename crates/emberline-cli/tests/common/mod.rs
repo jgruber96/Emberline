@@ -118,6 +118,17 @@ impl Drop for TempDir {
     }
 }
 
+/// The path of a file in the committed fixtures folder, such as
+/// `phone/photo.heic`.
+pub fn fixture_file(name: &str) -> String {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../testdata/fixtures")
+        .join(name)
+        .to_str()
+        .expect("the fixture path is valid Unicode")
+        .to_owned()
+}
+
 /// The path of a committed fixture image, such as `shapes/star`.
 pub fn fixture(id: &str) -> String {
     Path::new(env!("CARGO_MANIFEST_DIR"))

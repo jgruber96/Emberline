@@ -20,7 +20,7 @@ use crate::io::{self, Written};
 /// The arguments of `import`.
 #[derive(Debug, clap::Args)]
 pub struct Args {
-    /// The picture to read: a PNG or a JPEG, whatever its name says
+    /// The picture to read: a PNG, a JPEG or a HEIC, whatever its name says
     file: PathBuf,
 
     /// Also write the picture as a PNG, upright, as Emberline sees it
@@ -78,6 +78,11 @@ impl Report {
             "Orientation",
             &match self.orientation {
                 Orientation::Upright => "stored upright".to_owned(),
+                // A HEIC says how to turn its picture in properties of its
+                // own, not in the Exif tag that a JPEG uses.
+                turned if self.format == ImageFormat::Heic => {
+                    format!("{}, as the file asks", turned.label())
+                }
                 turned => format!("{}, as the file's orientation tag asks", turned.label()),
             },
         );

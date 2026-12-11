@@ -17,7 +17,7 @@ import { cancelOpening, choosePicture, chooseSource, useJob } from "../../state/
 
 const KIND_ICON: Record<SourceKind, IconName> = { photo: "photo", clip_art: "shapes", text: "text", drawing: "pencil" };
 
-const FORMAT: Record<PictureSource["format"], string> = { png: "PNG", jpeg: "JPEG" };
+const FORMAT: Record<PictureSource["format"], string> = { png: "PNG", jpeg: "JPEG", heic: "HEIC" };
 
 /** The last part of a path, for showing. */
 const fileName = (path: string): string => path.split(/[\\/]/).pop() || path;
@@ -39,7 +39,7 @@ export function PictureFacts({ picture }: { picture: PictureSource }) {
           {sizePx(picture.size_px)} ({number(picture.megapixels, 1)} megapixels)
         </Fact>
         {picture.alpha && <Fact name="Transparency">{picture.opaque ? "Has an alpha channel, opaque everywhere" : "Partly see-through"}</Fact>}
-        <Fact name="Orientation">{picture.orientation === "upright" ? "Stored upright" : "Stood upright, as the file's orientation tag asks"}</Fact>
+        <Fact name="Orientation">{picture.orientation === "upright" ? "Stored upright" : picture.format === "heic" ? "Stood upright, as the file asks" : "Stood upright, as the file's orientation tag asks"}</Fact>
         <Fact name="Colour profile">{profile.profile === "none" ? "None declared; read as sRGB" : profile.profile === "srgb" ? "sRGB" : `${profile.name}; read as sRGB, not converted`}</Fact>
       </dl>
     </div>
@@ -98,7 +98,7 @@ export function SourceStep() {
               </div>
             ) : (
               <>
-                {job.picture ? <PictureFacts picture={job.picture} /> : <p className="muted">A PNG or a JPEG, whatever its name says, chosen here or dropped on the window. A camera file of 45 megapixels is fine: it is worked on at the size of the screen, and at full size only when the job is exported.</p>}
+                {job.picture ? <PictureFacts picture={job.picture} /> : <p className="muted">A PNG, a JPEG or an iPhone's HEIC, whatever its name says, chosen here or dropped on the window. A camera file of 45 megapixels is fine: it is worked on at the size of the screen, and at full size only when the job is exported.</p>}
                 <div className="row">
                   <Button primary={!job.picture} icon="folder" onClick={() => void choosePicture()}>
                     {job.picture ? "Choose another picture…" : "Choose a picture…"}

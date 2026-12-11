@@ -32,7 +32,7 @@ const THUMBNAIL_PX: u32 = 256;
 // ---------------------------------------------------------------------------
 // The system's dialogs.
 
-/// Lets the owner pick a PNG or a JPEG.
+/// Lets the owner pick a PNG, a JPEG or a HEIC.
 #[tauri::command(rename_all = "snake_case")]
 pub async fn picture_choose(app: AppHandle) -> Result<Option<String>> {
     files::choose_file(app, Wanted::Picture).await

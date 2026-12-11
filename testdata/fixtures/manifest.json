@@ -209,5 +209,13 @@
       "format": "gray8",
       "checksum": "fnv1a64:a21fc73025f5d0f0"
     }
+  ],
+  "encoded_files": [
+    {
+      "file": "phone/photo.heic",
+      "description": "A colour photo, 288 x 384 upright, as an iPhone held upright writes it: HEIC, stored on its side in tiles, with a thumbnail, a depth map and a gain map.",
+      "bytes": 264537,
+      "checksum": "fnv1a64:a6b3c8c90796f2ed"
+    }
   ]
 }

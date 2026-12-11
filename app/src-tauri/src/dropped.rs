@@ -15,9 +15,9 @@
 //!   picture may be dropped.
 //!
 //! A file is judged by its first bytes, as the reader judges it, so that a
-//! large file of another kind is refused without being read: a PNG or a
-//! JPEG goes to the page, and anything else is refused in the reader's own
-//! words, which name what it is where that can be told.
+//! large file of another kind is refused without being read: a PNG, a
+//! JPEG or a HEIC goes to the page, and anything else is refused in the
+//! reader's own words, which name what it is where that can be told.
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -34,20 +34,14 @@ pub const DROPPED: &str = "picture_dropped";
 pub const HOVER: &str = "drop_hover";
 
 /// How much of a file is read to tell what it is: enough for every kind the
-/// reader can name.
+/// reader reads or can name.
 const HEAD_BYTES: u64 = 512;
-
-/// The first bytes of a PNG file.
-const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
-
-/// The first bytes of a JPEG file.
-const JPEG_SIGNATURE: &[u8] = &[0xFF, 0xD8, 0xFF];
 
 /// What came of a drop, as the page is told it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "outcome", rename_all = "snake_case")]
 pub enum Dropped {
-    /// A PNG or a JPEG: the page opens it with `source_open`.
+    /// A PNG, a JPEG or a HEIC: the page opens it with `source_open`.
     Open {
         /// The file, as the system gave it.
         path: String,
@@ -59,12 +53,13 @@ pub enum Dropped {
     },
 }
 
-/// Judges what was dropped: one file that begins as a PNG or a JPEG does.
+/// Judges what was dropped: one file that begins as a kind the reader reads
+/// does.
 pub fn judge(paths: &[PathBuf]) -> Dropped {
     let refused = |message: String| Dropped::Refused { message };
     let [path] = paths else {
         return refused(if paths.is_empty() {
-            "Only a picture file can be dropped here: a PNG or a JPEG.".to_owned()
+            "Only a picture file can be dropped here: a PNG, a JPEG or a HEIC.".to_owned()
         } else {
             format!(
                 "That was {} files. Drop one picture at a time.",
@@ -78,14 +73,15 @@ pub fn judge(paths: &[PathBuf]) -> Dropped {
     );
     if path.is_dir() {
         return refused(format!(
-            "{name} is a folder. Drop one picture file: a PNG or a JPEG."
+            "{name} is a folder. Drop one picture file: a PNG, a JPEG or a HEIC."
         ));
     }
     let head = match head(path) {
         Ok(head) => head,
         Err(error) => return refused(error.to_string()),
     };
-    if head.starts_with(PNG_SIGNATURE) || head.starts_with(JPEG_SIGNATURE) {
+    // Told as the reader tells it, so that what is opened is what it reads.
+    if ember_import::format_of(&head).is_some() {
         return Dropped::Open {
             path: path.display().to_string(),
         };
@@ -100,9 +96,8 @@ pub fn judge(paths: &[PathBuf]) -> Dropped {
             }
             .to_string(),
         ),
-        // Nothing that does not begin as a PNG or a JPEG is read; should
-        // the reader ever read one, the page opens it and the reader
-        // decides.
+        // Nothing that `format_of` does not know is read; should the
+        // reader ever read one, the page opens it and the reader decides.
         _ => Dropped::Open {
             path: path.display().to_string(),
         },
@@ -172,7 +167,7 @@ mod tests {
     }
 
     #[test]
-    fn a_png_or_a_jpeg_is_opened_by_its_path() {
+    fn a_png_a_jpeg_or_a_heic_is_opened_by_its_path() {
         let png = fixture("ramps/photo.png");
         assert_eq!(
             judge(std::slice::from_ref(&png)),
@@ -189,6 +184,14 @@ mod tests {
             judge(std::slice::from_ref(&jpeg)),
             Dropped::Open {
                 path: jpeg.display().to_string()
+            }
+        );
+        // An iPhone's photo.
+        let heic = fixture("phone/photo.heic");
+        assert_eq!(
+            judge(std::slice::from_ref(&heic)),
+            Dropped::Open {
+                path: heic.display().to_string()
             }
         );
     }
@@ -223,22 +226,19 @@ mod tests {
     #[test]
     fn another_kind_of_file_is_refused_in_the_readers_words() {
         let folder = scratch("other");
-        let heic = folder.join("IMG_0001.HEIC");
-        std::fs::write(&heic, b"\0\0\0\x18ftypheic\0\0\0\0more of the file").unwrap();
-        let said = message(judge(std::slice::from_ref(&heic)));
-        assert!(said.contains("IMG_0001.HEIC"), "{said}");
-        assert!(
-            said.contains("a HEIC image, the kind an iPhone takes"),
-            "{said}"
-        );
+        let avif = folder.join("IMG_0001.AVIF");
+        std::fs::write(&avif, b"\0\0\0\x18ftypavif\0\0\0\0more of the file").unwrap();
+        let said = message(judge(std::slice::from_ref(&avif)));
+        assert!(said.contains("IMG_0001.AVIF"), "{said}");
+        assert!(said.contains("it is an AVIF image"), "{said}");
         // Word for word what opening it would have said.
-        assert_eq!(said, ember_import::read(&heic).unwrap_err().to_string());
+        assert_eq!(said, ember_import::read(&avif).unwrap_err().to_string());
 
         let text = folder.join("names.txt");
         std::fs::write(&text, "Ada\nGrace\n").unwrap();
         let said = message(judge(std::slice::from_ref(&text)));
         assert!(said.contains("names.txt"), "{said}");
-        assert!(said.contains("not a PNG or JPEG file"), "{said}");
+        assert!(said.contains("not a PNG, JPEG or HEIC file"), "{said}");
 
         let empty = folder.join("empty.png");
         std::fs::write(&empty, b"").unwrap();
@@ -269,14 +269,14 @@ mod tests {
         );
         assert_eq!(
             message(judge(&[])),
-            "Only a picture file can be dropped here: a PNG or a JPEG."
+            "Only a picture file can be dropped here: a PNG, a JPEG or a HEIC."
         );
         let folder = scratch("folder").join("a folder");
         std::fs::create_dir_all(&folder).unwrap();
         let said = message(judge(std::slice::from_ref(&folder)));
         assert_eq!(
             said,
-            "a folder is a folder. Drop one picture file: a PNG or a JPEG."
+            "a folder is a folder. Drop one picture file: a PNG, a JPEG or a HEIC."
         );
     }
 

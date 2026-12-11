@@ -10,7 +10,7 @@ emberline-cli [--profile <FILE>] [--json] <COMMAND>
 
 | Command | What it does | State |
 |---|---|---|
-| `import <FILE>` | read a picture (PNG or JPEG) and say what it is; `--output` writes it as a PNG, upright | works |
+| `import <FILE>` | read a picture (PNG, JPEG or HEIC) and say what it is; `--output` writes it as a PNG, upright | works |
 | `trace <FILE> -o <SVG>` | raster to clean vector: filled shapes (`--mode outline`) or single strokes down the middle of pen lines (`--mode centreline`), at the size given with `--width-mm` or `--height-mm`; `--preview` writes the threshold as a PNG | works; `--flatten`, `--straighten`, `--mode tones` and the minimum-feature check too |
 | `photo convert`, `preview`, `methods`, `settings` | photo to laser dots on the machine grid, every dither method, grayscale output, inversion from the material | works |
 | `geom flat`, `rotary`, `warp`, `fit`, `advise` | placement and margins, cylinder and taper maths, warping vector artwork, the fit check, the rotary mode advisor | works |

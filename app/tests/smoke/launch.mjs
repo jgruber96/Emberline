@@ -834,6 +834,16 @@ async function main() {
         stillOnTheApp = onTheApp(await whereTheWindowIs(page));
         check("a picture dropped on the window is opened by the engine", typeof opened === "string" && opened.includes("dropped photo.png") && stillOnTheApp, opened);
       }
+      if (stillOnTheApp) {
+        // An iPhone's photo as the iPhone saves it: a HEIC, stored on its
+        // side, that the engine stands upright.
+        const heic = join(dropFolder, "IMG_0001.HEIC");
+        writeFileSync(heic, readFileSync(join(repoRoot, "testdata", "fixtures", "phone", "photo.heic")));
+        said = await dropOnTheWindow(heic);
+        const opened = said.dropped ? await page.until("document.querySelector('.picture-facts')?.textContent.includes('IMG_0001.HEIC') && document.querySelector('.picture-facts').textContent", "the iPhone photo dropped to open").catch((error) => error.message) : said;
+        stillOnTheApp = onTheApp(await whereTheWindowIs(page));
+        check("an iPhone's HEIC dropped on the window is opened upright", typeof opened === "string" && opened.includes("HEIC, 8-bit RGB") && opened.includes("288 × 384 px") && opened.includes("Stood upright, as the file asks") && stillOnTheApp, opened);
+      }
     }
 
     // Then what a page cannot do and so cannot refuse: a navigation from

@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{TempDir, fixture, run, stderr, stdout};
+use common::{TempDir, fixture, fixture_file, run, stderr, stdout};
 use ember_core::raster::RgbImage;
 use ember_fixtures::jpeg::{self, Options};
 use ember_fixtures::png_io::Pixels;
@@ -108,6 +108,49 @@ fn a_photo_stored_on_its_side_arrives_upright() {
     assert_eq!(report["wrote"].as_array().unwrap().len(), 0);
 }
 
+/// An iPhone's photo, as the iPhone writes it: stored on its side, in
+/// tiles, with the turn that stands it up among the file's properties.
+#[test]
+fn an_iphone_photo_is_read_upright() {
+    let scratch = TempDir::new("import-heic");
+    let photo = fixture_file("phone/photo.heic");
+    let copy = scratch.file("upright.png");
+    let output = run(&["import", &photo, "--output", &copy]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    // Display P3, as an iPhone's photos are: read as sRGB, and said so, as
+    // for an iPhone's JPEG.
+    let note = stderr(&output);
+    assert!(note.starts_with("note: "), "{note}");
+    assert!(note.contains("its colour profile is Display P3"), "{note}");
+    let text = stdout(&output);
+    assert!(
+        text.contains("photo.heic: HEIC, 288 x 384 px (0.1 megapixels), 8-bit RGB\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains("  Orientation     turned a quarter turn clockwise, as the file asks\n"),
+        "{text}"
+    );
+    // What the fixture says of its colour is what an iPhone's own says
+    // without its ICC profile: Display P3's primaries, with sRGB's curve.
+    assert!(
+        text.contains("  Colour profile  Display P3; read as sRGB, not converted\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains("upright.png: 288 x 384 px, 8-bit RGB\n"),
+        "{text}"
+    );
+
+    let output = run(&["import", &photo, "--json"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let report: serde_json::Value = serde_json::from_str(&stdout(&output)).unwrap();
+    assert_eq!(report["format"], "heic");
+    assert_eq!(report["orientation"], "quarter_turn_right");
+    assert_eq!(report["size_px"]["width"], 288);
+    assert_eq!(report["size_px"]["height"], 384);
+}
+
 #[test]
 fn the_report_as_json_has_every_fact() {
     let scratch = TempDir::new("import-json");
@@ -182,16 +225,27 @@ fn a_file_that_is_not_a_picture_is_a_failure_that_says_what_it_is() {
         "{message}"
     );
     assert!(
-        message.contains("notes.txt: it is not a PNG or JPEG file"),
+        message.contains("notes.txt: it is not a PNG, JPEG or HEIC file"),
         "{message}"
     );
 
-    // An iPhone's own format, named as what it is.
-    let heic = scratch.write("IMG_0002.HEIC", b"\0\0\0\x18ftypheic\0\0\0\0mif1heic");
-    let output = run(&["import", &heic]);
+    // A format that is named, but not read.
+    let avif = scratch.write("IMG_0002.AVIF", b"\0\0\0\x18ftypavif\0\0\0\0mif1avif");
+    let output = run(&["import", &avif]);
     assert_eq!(output.status.code(), Some(1));
     assert!(
-        stderr(&output).contains("IMG_0002.HEIC: it is a HEIC image, the kind an iPhone takes"),
+        stderr(&output).contains("IMG_0002.AVIF: it is an AVIF image"),
+        "{}",
+        stderr(&output)
+    );
+
+    // An iPhone's photo cut short.
+    let heic = std::fs::read(fixture_file("phone/photo.heic")).unwrap();
+    let cut = scratch.write("IMG_0003.HEIC", &heic[..heic.len() / 3]);
+    let output = run(&["import", &cut]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(
+        stderr(&output).contains("IMG_0003.HEIC: it is a damaged or incomplete HEIC file"),
         "{}",
         stderr(&output)
     );

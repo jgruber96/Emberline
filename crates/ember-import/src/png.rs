@@ -182,7 +182,10 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<(Picture, ImageInfo)> {
 /// chromaticities.
 fn color_profile(info: &png::Info<'_>) -> ColorProfile {
     if let Some(points) = info.coding_independent_code_points {
-        return color::from_code_points(points.color_primaries, points.transfer_function);
+        return color::from_code_points(
+            u16::from(points.color_primaries),
+            u16::from(points.transfer_function),
+        );
     }
     if let Some(profile) = &info.icc_profile {
         return color::from_icc(profile);

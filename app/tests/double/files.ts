@@ -18,7 +18,7 @@ export interface SamplePicture {
   /** What it is, for the double's file dialog. */
   about: string;
   scene: Scene;
-  format: "png" | "jpeg";
+  format: "png" | "jpeg" | "heic";
   /** Its size once upright. */
   size_px: PixelSize;
   layout: string;
@@ -164,7 +164,22 @@ export const SAMPLE_FILES: SampleFile[] = [
     orientation: "upright",
     color_profile: { profile: "srgb" },
   },
-  refused(`${PICTURES}\\IMG_2041.HEIC`, "An iPhone photo that was not saved as JPEG (refused)", `it is a HEIC image, the kind an iPhone takes, and ${__APP_NAME__} reads PNG and JPEG; save it as one of those first`),
+  {
+    kind: "picture",
+    path: `${PICTURES}\\IMG_2041.HEIC`,
+    about: "An iPhone photo as the iPhone saves it: HEIC, on its side, in Display P3",
+    scene: portraitPhoto,
+    format: "heic",
+    size_px: { width: 3024, height: 4032 },
+    layout: "8-bit RGB",
+    bit_depth: 8,
+    color: true,
+    alpha: false,
+    opaque: true,
+    orientation: "quarter_turn_right",
+    color_profile: { profile: "other", name: "Display P3" },
+  },
+  refused(`${PICTURES}\\DSC_0042.NEF`, "A camera's raw file (refused)", `it is a TIFF image or a camera's raw file, and ${__APP_NAME__} reads PNG, JPEG and HEIC; save it as one of those first`),
   refused(`${PICTURES}\\scan-cut-short.jpg`, "A JPEG that stops half way (refused)", "it is a damaged or incomplete JPEG file (it ends before the picture does)"),
   {
     kind: "names",

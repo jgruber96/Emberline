@@ -108,7 +108,7 @@ async function sourceOpen(path: string, task: string | undefined, progress: (pro
   const file = sampleFile(path);
   if (!file) throw { kind: "unsupported", message: `${path}: the engine is not connected in this build, so only the sample pictures can be opened`, problems: [] } satisfies EngineErrorData;
   if (file.kind === "refused") throw file.error;
-  if (file.kind === "names") throw { kind: "format", message: `cannot read image: ${path}: it is not a PNG or JPEG file, which are what ${__APP_NAME__} reads`, problems: [] } satisfies EngineErrorData;
+  if (file.kind === "names") throw { kind: "format", message: `cannot read image: ${path}: it is not a PNG, JPEG or HEIC file, which are what ${__APP_NAME__} reads`, problems: [] } satisfies EngineErrorData;
   const megapixels = (file.size_px.width * file.size_px.height) / 1e6;
   // A large photo takes a moment to open, and says how far it has got.
   await work(task, progress, `Opening ${fileName(path)}`, megapixels > 20 ? 8 : 2, megapixels > 20 ? 900 : 120);

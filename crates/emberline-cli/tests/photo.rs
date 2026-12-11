@@ -635,7 +635,7 @@ fn what_cannot_be_done_is_said_plainly_and_nothing_is_written() {
     ]);
     assert_eq!(output.status.code(), Some(1));
     assert!(
-        stderr(&output).contains("it is not a PNG or JPEG file"),
+        stderr(&output).contains("it is not a PNG, JPEG or HEIC file"),
         "{}",
         stderr(&output)
     );

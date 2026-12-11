@@ -1,14 +1,14 @@
 # ember-import
 
-Reading image files: a PNG or a JPEG in, an `ember_core::raster::Picture`
-out, the right way up.
+Reading image files: a PNG, a JPEG or a HEIC in, an
+`ember_core::raster::Picture` out, the right way up.
 
 **Status: built in Phase 0.5.** This is a shared crate, like `ember-core`:
 the Phase 1 workstreams use it and do not change it. If it lacks something,
 stop and describe what.
 
 ```rust,no_run
-let image = ember_import::read("photo.jpg").expect("a PNG or JPEG that can be read");
+let image = ember_import::read("photo.jpg").expect("a PNG, JPEG or HEIC that can be read");
 let luminance = image.picture.luminance(); // linear light, upright, 0 to 1
 if let Some(warning) = image.info.color_profile.warning() {
     eprintln!("photo.jpg: {warning}");
@@ -23,9 +23,15 @@ if let Some(warning) = image.info.color_profile.warning() {
   the picture a viewer that knows nothing of animations would show.
 - **JPEG**, grey or colour, eight bits a sample, baseline or progressive:
   what cameras, phones and nearly all software write.
-- **The orientation tag is applied**, in both formats, so a photo taken with
-  the phone on its side arrives upright. `info.orientation` says what was
-  done.
+- **HEIC**, as an iPhone writes it: one picture or tiles, 8 or 10 bits
+  (10 come out as 16), with alpha where the file has it. Of an iPhone's
+  file only the photo is read: not its thumbnail, depth map or HDR gain
+  map (decision 33).
+- **The orientation is applied**, in every format, so a photo taken with
+  the phone on its side arrives upright: a PNG's or a JPEG's Exif tag, or
+  a HEIC's own turns and mirrors, applied in the order the file lists them
+  (its Exif tag says the same and is not applied twice). `info.orientation`
+  says what was done.
 - The kind of file is told from its contents, never from its name.
 
 What comes out is one of the eight layouts of `Picture`: grey, grey with
@@ -37,8 +43,8 @@ there (`luminance`, `alpha`, `luminance_over`, `to_rgba8`).
 Everything it cannot read is an `Error::Format` whose message is meant for
 the person who chose the file:
 
-- another kind of file, named where it can be told: HEIC (an iPhone's own
-  format), WebP, GIF, TIFF and cameras' raw files, BMP, PDF, SVG;
+- another kind of file, named where it can be told: AVIF, WebP, GIF, TIFF
+  and cameras' raw files, BMP, PDF, SVG;
 - a file that is plainly damaged or incomplete. The JPEG decoder runs in
   its strict mode: in its tolerant mode a file cut short comes back with the
   missing part filled in grey and no word said. **Not all damage can be
@@ -49,6 +55,8 @@ the person who chose the file:
 - the rare kinds of JPEG: CMYK, twelve bits a sample, arithmetic coding,
   lossless, colour stored as plain RGB (or whose components are named R, G
   and B, which the decoder takes as plain RGB whatever else the file says);
+- a HEIC with a property marked essential that the decoder cannot act on,
+  since what is shown would depend on it;
 - a picture that would take more than a gibibyte to open
   (`MAX_DECODED_BYTES`), refused from its header, before any memory is asked
   for. A 45-megapixel photo is a seventh of that as 8-bit RGB. Opening a
@@ -56,7 +64,9 @@ the person who chose the file:
   that is ever held;
 - a file far too short for the picture it claims to hold (a JPEG cannot
   hold more than 512 pixels a byte, nor a PNG more than 1032 bytes of
-  picture a byte), also before any memory is asked for.
+  picture a byte), also before any memory is asked for. HEVC has no such
+  bound, since it can hold a flat picture in a few bytes, so a HEIC is held
+  to the gibibyte alone.
 
 Where a file has two Exif blocks, the last is the one read, as the decoder
 does; other software reads the first. No camera writes two.
@@ -64,7 +74,8 @@ does; other software reads the first. No camera writes two.
 ## Colour profiles
 
 **Nothing is converted. Every file's values are read as sRGB.** What the file
-declares is found and reported in `info.color_profile`:
+declares (an ICC profile, or in a HEIC without one, its `nclx` code
+points) is found and reported in `info.color_profile`:
 
 | Value | Meaning |
 |---|---|
@@ -90,8 +101,10 @@ the maths it needs, the same on every platform.
 A decoded photo is the start of everything made from it, so it must not
 depend on the processor. The JPEG decoder is built without its
 processor-specific code and told not to use any; its plain code is integer
-arithmetic. A test pins the fingerprints of four decoded photos, and CI
-checks them on Windows and Linux.
+arithmetic. HEVC is defined in integers, and the HEIC decoder is a `no_std`
+crate that cannot reach the platform's maths library. Tests pin the
+fingerprints of four decoded JPEGs and two decoded HEICs, and CI checks
+them on Windows and Linux.
 
 ## Budget
 
@@ -101,6 +114,12 @@ picture** in memory (282 MB for 134 MB of pixels). `tests/budget.rs` holds it
 to that in the release build. On the development PC it takes about a third of
 a second and exactly two copies of the picture: the decoder's output, and the
 upright picture made from it.
+
+A 12-megapixel iPhone HEIC (4032 x 3024, on its side in tiles of 512) opens
+within **2 seconds** and **2.5 times the opened picture**;
+`tests/budget_heic.rs` holds it. On the development PC: 0.18 s and 2.03
+times. The test file is the fixtures', whose pictures are stored
+uncompressed, so the time is the reader's and not HEVC decoding's.
 
 ## Interfaces
 
@@ -113,9 +132,11 @@ upright picture made from it.
 
 ## Dependencies
 
-`png` and `zune-jpeg` (with its `zune-core`) do the decoding, which is
-plumbing under brief section 6; both are pure Rust and MIT or Apache-2.0
-licensed. `libm` evaluates a profile's tone curve. Reading the orientation
+`png`, `zune-jpeg` (with its `zune-core`) and `heic-rs` do the decoding,
+which is plumbing under brief section 6; all are pure Rust and MIT or
+Apache-2.0 licensed. `heic-rs` is built without its default features, so
+with no dependencies of its own; its NOTICE grants no patent licence for
+HEVC (decision 33). `libm` evaluates a profile's tone curve. Reading the orientation
 and colour tags, judging a profile, and turning the picture are written here.
 
 ## Not here

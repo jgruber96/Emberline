@@ -29,7 +29,7 @@ pub struct Cli {
 /// The subcommands: one per engine crate, and three for the shared types.
 #[derive(Debug, Subcommand)]
 pub enum Command {
-    /// Read a picture file (PNG or JPEG) and say what it is
+    /// Read a picture file (PNG, JPEG or HEIC) and say what it is
     Import(commands::import::Args),
     /// Raster to clean vector: outline, centreline and multi-tone tracing
     Trace(commands::trace::Args),

@@ -77,6 +77,11 @@ png = "0.18"
 # arithmetic on every platform, which is what makes a decoded photo, and
 # everything made from it, reproducible (decision 18).
 zune-jpeg = { version = "0.5", default-features = false, features = ["std"] }
+# HEIC decoding, for ember-import (decision 33). Without its default
+# features, which add a thread pool (`rayon`): built so, it brings in nothing
+# else. HEVC is decoded in integers and colour converted in fixed point, so a
+# decoded photo is the same on every platform.
+heic-rs = { version = "0.1.5", default-features = false }
 serde = { version = "1", features = ["derive"] }
 # float_roundtrip: without it a number read back from a file can differ from
 # the one written by one unit in the last place, and saved settings and tone

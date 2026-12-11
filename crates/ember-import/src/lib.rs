@@ -2,6 +2,7 @@
 
 mod color;
 mod exif;
+mod heic;
 mod jpeg;
 mod orient;
 mod png;
@@ -34,7 +35,7 @@ pub use orient::Orientation;
 /// megabytes, not of bytes.
 pub const MAX_DECODED_BYTES: u64 = 1 << 30;
 
-/// The largest file that is read at all. No PNG or JPEG of a picture within
+/// The largest file that is read at all. No picture file of a picture within
 /// [`MAX_DECODED_BYTES`] comes near it.
 const MAX_FILE_BYTES: u64 = 2 * MAX_DECODED_BYTES;
 
@@ -46,6 +47,8 @@ pub enum ImageFormat {
     Png,
     /// JPEG, as cameras and phones write it.
     Jpeg,
+    /// HEIC: HEIF with HEVC pictures, as an iPhone writes it.
+    Heic,
 }
 
 impl ImageFormat {
@@ -54,6 +57,7 @@ impl ImageFormat {
         match self {
             ImageFormat::Png => "PNG",
             ImageFormat::Jpeg => "JPEG",
+            ImageFormat::Heic => "HEIC",
         }
     }
 }
@@ -81,14 +85,14 @@ pub struct Image {
     pub info: ImageInfo,
 }
 
-/// Reads the PNG or JPEG file at `path`.
+/// Reads the PNG, JPEG or HEIC file at `path`.
 ///
 /// The kind of file is told from its contents, not its name. Fails with
 /// [`Error::Io`] if the file cannot be opened, and with [`Error::Format`],
 /// in words meant for the person who chose the file, for anything that is
-/// not a PNG or JPEG that can be read: another kind of image, a damaged or
-/// incomplete file, a rare kind of JPEG, or a picture larger than
-/// [`MAX_DECODED_BYTES`].
+/// not a PNG, JPEG or HEIC that can be read: another kind of image, a
+/// damaged or incomplete file, a rare kind of JPEG or HEIC, or a picture
+/// larger than [`MAX_DECODED_BYTES`].
 pub fn read(path: impl AsRef<Path>) -> Result<Image> {
     let path = path.as_ref();
     let name_the_file = |error: Error| match error {
@@ -112,17 +116,34 @@ pub fn read(path: impl AsRef<Path>) -> Result<Image> {
     decode(&bytes).map_err(name_the_file)
 }
 
-/// Reads a PNG or JPEG file that is already in memory. Fails as [`read`]
-/// does, without a file name to give.
+/// Reads a PNG, JPEG or HEIC file that is already in memory. Fails as
+/// [`read`] does, without a file name to give.
 pub fn decode(bytes: &[u8]) -> Result<Image> {
-    let (picture, info) = if bytes.starts_with(png::SIGNATURE) {
-        png::decode(bytes)?
-    } else if bytes.starts_with(jpeg::SIGNATURE) {
-        jpeg::decode(bytes)?
-    } else {
-        return Err(not_read(not_an_image(bytes)));
+    let (picture, info) = match format_of(bytes) {
+        Some(ImageFormat::Png) => png::decode(bytes)?,
+        Some(ImageFormat::Jpeg) => jpeg::decode(bytes)?,
+        Some(ImageFormat::Heic) => heic::decode(bytes)?,
+        None => return Err(not_read(not_an_image(bytes))),
     };
     Ok(Image { picture, info })
+}
+
+/// The kind of file `head`, the first bytes of a file, begins, if it is a
+/// kind this crate reads. The first 512 bytes are enough for any of them.
+///
+/// This is how [`decode`] tells what it has been given, so a file this
+/// says is a PNG, a JPEG or a HEIC is read as one; whether the rest of it
+/// is sound is not known until it is.
+pub fn format_of(head: &[u8]) -> Option<ImageFormat> {
+    if head.starts_with(png::SIGNATURE) {
+        Some(ImageFormat::Png)
+    } else if head.starts_with(jpeg::SIGNATURE) {
+        Some(ImageFormat::Jpeg)
+    } else if heic::is_heic(head) {
+        Some(ImageFormat::Heic)
+    } else {
+        None
+    }
 }
 
 /// An error for a file that is not one this crate reads. `detail` is a
@@ -167,9 +188,9 @@ pub(crate) fn check_size(width: u32, height: u32, bytes_per_pixel: u64) -> Resul
     )))
 }
 
-/// What to say of a file that is neither a PNG nor a JPEG: what it is, where
-/// that can be told from its first bytes, so that the person knows what to
-/// convert.
+/// What to say of a file that is not a PNG, a JPEG or a HEIC: what it is,
+/// where that can be told from its first bytes, so that the person knows
+/// what to convert.
 fn not_an_image(bytes: &[u8]) -> String {
     let name = ember_core::APP_NAME;
     if bytes.is_empty() {
@@ -178,9 +199,11 @@ fn not_an_image(bytes: &[u8]) -> String {
     let kind = recognize(bytes);
     match kind {
         Some(kind) => {
-            format!("it is {kind}, and {name} reads PNG and JPEG; save it as one of those first")
+            format!(
+                "it is {kind}, and {name} reads PNG, JPEG and HEIC; save it as one of those first"
+            )
         }
-        None => format!("it is not a PNG or JPEG file, which are what {name} reads"),
+        None => format!("it is not a PNG, JPEG or HEIC file, which are what {name} reads"),
     }
 }
 
@@ -197,16 +220,16 @@ fn recognize(bytes: &[u8]) -> Option<&'static str> {
     if starts(b"RIFF") && at(8, b"WEBP") {
         return Some("a WebP image");
     }
-    // The container that HEIC, AVIF and some cameras' raw files share: a box
-    // named "ftyp" whose first four bytes say which it is.
+    // The container that HEIC, AVIF, videos and some cameras' raw files
+    // share: a box named "ftyp" whose brands say which it is. A HEIC is
+    // read, and does not come here.
     if at(4, b"ftyp") {
-        return Some(match bytes.get(8..12) {
-            Some(b"heic" | b"heix" | b"heim" | b"heis" | b"hevc" | b"hevx" | b"mif1" | b"msf1") => {
-                "a HEIC image, the kind an iPhone takes"
-            }
-            Some(b"avif" | b"avis") => "an AVIF image",
-            Some(b"crx ") => "a camera's raw file",
-            _ => "a video or another kind of media file",
+        return Some(if heic::is_avif(bytes) {
+            "an AVIF image"
+        } else if bytes.get(8..12) == Some(b"crx ") {
+            "a camera's raw file"
+        } else {
+            "a video or another kind of media file"
         });
     }
     // TIFF, which is also what most cameras' raw files are built on.
