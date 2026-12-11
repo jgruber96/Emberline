@@ -24,7 +24,7 @@
 // every run is a first run and leaves nothing behind. The test needs nothing
 // beyond Node itself.
 
-import { execFileSync, execSync, spawn } from "node:child_process";
+import { execFile, execFileSync, execSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, join, resolve } from "node:path";
@@ -457,6 +457,14 @@ const onTheApp = (where) => where.marked === true && typeof where.at === "string
  * refused, what was begun all the same, and where the window is afterwards.
  */
 async function fromThePage(page, script) {
+  return watched(page, () => page.evaluate(`${script}; true`, { asUser: true }));
+}
+
+/**
+ * Does `act` to the page and reports, as `fromThePage` does, what the page
+ * was asked, what was begun and where the window is afterwards.
+ */
+async function watched(page, act) {
   const begun = [];
   const stop = page.on(({ method, params }) => {
     if (method === "Network.requestWillBeSent") begun.push(`a request for ${params.request.url}`);
@@ -464,7 +472,8 @@ async function fromThePage(page, script) {
     else if (method === "Page.frameNavigated") begun.push(`a page from ${params.frame.url}`);
   });
   try {
-    await page.evaluate(`window.smokeAsked.length = 0; ${script}; true`, { asUser: true });
+    await page.evaluate("window.smokeAsked.length = 0; true");
+    await act();
     // Anything let through begins within moments; if something did begin,
     // it is given time to run its course before the window is looked at.
     await sleep(400);
@@ -498,6 +507,26 @@ async function beyondThePage(page, url) {
   const where = await whereTheWindowIs(page);
   if (!page.closed) return { answer, where, webViewEnded: false };
   return { answer, where, webViewEnded: app.exitCode === null, debugger: lastAnswer, app: app.exitCode === null ? "running" : `exited with ${app.exitCode}` };
+}
+
+/**
+ * Drops `file` on the app's window from the system, as from Explorer, with
+ * tests/smoke/drop.ps1. Resolves to what that said: `{ dropped, why }`.
+ */
+function dropOnTheWindow(file) {
+  const script = join(here, "drop.ps1").replaceAll("'", "''");
+  // The script is read and run as a block, so that no execution policy has
+  // to be set aside for it.
+  const command = `& ([scriptblock]::Create((Get-Content -Raw -LiteralPath '${script}'))) -ProcessId ${app.pid} -Path '${file.replaceAll("'", "''")}'`;
+  return new Promise((done) => {
+    execFile("powershell", ["-NoProfile", "-NonInteractive", "-Command", command], { encoding: "utf8", timeout: 60000 }, (error, stdout, stderr) => {
+      try {
+        done(JSON.parse(stdout.trim().split(/\r?\n/).pop()));
+      } catch {
+        done({ dropped: false, why: (stderr || error?.message || stdout || "no answer").trim() });
+      }
+    });
+  });
 }
 
 // ---- A web view that ends
@@ -764,6 +793,47 @@ async function main() {
       const pages = (await targets()).filter((t) => t.type === "page").map((t) => t.url);
       stillOnTheApp = onTheApp(attempt.where);
       check("a script cannot open another window", pages.length === 1 && attempt.begun.length === 0 && stillOnTheApp, { pages: pages.length > 0 ? pages : lastAnswer, ...attempt });
+    }
+    if (stillOnTheApp) {
+      // Files dropped on the window from the system, as from Explorer
+      // (tests/smoke/drop.ps1, which moves the mouse for a moment). Tauri
+      // takes a drop on the Rust side (src-tauri/src/dropped.rs), and the web
+      // view must never load the file as a page: first a page, which would
+      // ask the server above for a picture if it were ever loaded, and then
+      // a picture, which the app opens.
+      const dropFolder = join(dataFolder, "Dropped");
+      mkdirSync(dropFolder, { recursive: true });
+      const html = join(dropFolder, "a page.html");
+      writeFileSync(html, `<!doctype html><title>Dropped</title><img src="${there("127.0.0.1", "dropped")}">`);
+      const photo = join(dropFolder, "dropped photo.png");
+      writeFileSync(photo, readFileSync(join(repoRoot, "testdata", "fixtures", "ramps", "photo.png")));
+
+      // On the step a drop opens, so that nothing at all is loaded while it
+      // is dropped: not even another of the app's own screens.
+      await page.evaluate("location.hash = '#/job/source'; true");
+      await page.until("document.querySelector('.screen-head h1')?.textContent === 'What are you starting from?'", "the job's first step");
+      await watchThePage(page);
+      await page.evaluate("window.smokeHinted = false; window.smokeHint = setInterval(() => { if (document.querySelector('.drop-hint')) window.smokeHinted = true; }, 20); true");
+      let said;
+      const attempt = await watched(page, async () => {
+        said = await dropOnTheWindow(html);
+      });
+      const refusal = said.dropped ? await page.until("document.querySelector('.banner.danger')?.textContent", "the refusal of the page dropped").catch((error) => error.message) : null;
+      const hinted = await page.evaluate("clearInterval(window.smokeHint); window.smokeHinted");
+      // The app's own requests (its commands, its pictures) are not leaving.
+      const own = ["http://ipc.localhost/", `${APP_ORIGIN}/`, "data:"].map((start) => `a request for ${start}`);
+      const loaded = attempt.begun.filter((each) => !own.some((start) => each.startsWith(start)));
+      const asked = (attempt.asked ?? []).filter((each) => !each.to.startsWith(`${APP_ORIGIN}/`));
+      stillOnTheApp = onTheApp(attempt.where);
+      check("a file dropped on the window is not loaded as a page, nor anything it asks for", said.dropped && loaded.length === 0 && asked.length === 0 && stillOnTheApp, { said, loaded, asked, where: attempt.where });
+      check("a file that is not a picture is refused, by its name", typeof refusal === "string" && refusal.includes("a page.html") && refusal.includes("could not be opened"), refusal ?? said);
+      check("while files are held over the window, it says a picture can be dropped", hinted === true, hinted);
+      if (stillOnTheApp) {
+        said = await dropOnTheWindow(photo);
+        const opened = said.dropped ? await page.until("document.querySelector('.picture-facts')?.textContent.includes('dropped photo.png') && document.querySelector('.picture-facts').textContent", "the picture dropped to open").catch((error) => error.message) : said;
+        stillOnTheApp = onTheApp(await whereTheWindowIs(page));
+        check("a picture dropped on the window is opened by the engine", typeof opened === "string" && opened.includes("dropped photo.png") && stillOnTheApp, opened);
+      }
     }
 
     // Then what a page cannot do and so cannot refuse: a navigation from

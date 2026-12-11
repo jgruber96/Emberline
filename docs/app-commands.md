@@ -117,7 +117,7 @@ The questions this document left open, and how the code answers them:
 | The measurements the fit check needs (`FitMeasurements`) | `ember_job::check::FitMeasurements`, the same that `job report` reads on the command line. |
 | The default limit for the focus error | None. No figure is published for the S1's depth of focus, so the field starts empty and the owner sets one. |
 | The parameters of each workspace | `ember_job::draft`: the draft the interface keeps is the one `ember-job` reads, field for field. |
-| A picture dropped on the window | Still not listened for. `source_open` takes a path, so it is the interface's alone to add. |
+| A picture dropped on the window | Heard on the Rust side, which tells the page in an event (below); the page opens it with `source_open` (decision 30). |
 | The job sheet | `ember-export` writes it; `job_export` reports it with its number of pages. |
 
 ## The commands
@@ -530,3 +530,20 @@ entry.
 `task`: the name given to a long command. Asks it to stop. Returns null at
 once; the command itself fails when it has stopped. `engine.ts` sends this
 when the `AbortSignal` a long command was given is aborted.
+
+## Events
+
+The Rust side tells the page two things the page did not ask for, as
+Tauri events. `engine.ts` listens for them (`onPictureDropped`,
+`onDropHover`), in the real window only. Tests fail if this list and the
+code differ: `app/tests/commands.test.ts` for the interface, and
+`the_events_are_the_documented_ones` in `dropped.rs` for the Rust side.
+
+- **`picture_dropped`**: files were dropped on the window (decision 30).
+  `{ outcome: "open", path }` for one file that begins as a PNG or a JPEG,
+  which the page opens with `source_open`; or
+  `{ outcome: "refused", message }`, a sentence to show: for a file of
+  another kind, the reader's own refusal, as `source_open` would fail with
+  it.
+- **`drop_hover`**: `true` while files are held over the window, `false`
+  once they leave or are dropped.

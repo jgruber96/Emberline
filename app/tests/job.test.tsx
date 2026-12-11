@@ -2,9 +2,13 @@
  * The first two steps of a job, worked as a person would: what it starts
  * from, then the material, the laser module and the object.
  */
+import { emit } from "@tauri-apps/api/event";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { act } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { standIn } from "./double";
-import { all, button, click, close, field, fill, go, page, says, show, text, tick, under } from "./helpers/app";
+import { SAMPLE_FILES } from "./double/files";
+import { all, button, click, close, field, fill, go, page, says, settle, show, text, tick, under } from "./helpers/app";
 import { dialog, material, sidebar, start } from "./helpers/job";
 
 afterEach(close);
@@ -96,6 +100,93 @@ describe("the source", () => {
     expect(all(".kind-card.active")).toHaveLength(0);
     expect(all(".side-job")).toHaveLength(0);
     expect(button("Material and object", sidebar()).disabled).toBe(true);
+  });
+});
+
+describe("a picture dropped on the window", () => {
+  /** The app as it runs in the real window, where the Rust side tells it of drops. */
+  async function inTheWindow(hash?: string): Promise<void> {
+    (globalThis as { isTauri?: boolean }).isTauri = true;
+    mockIPC((command, payload) => standIn.answer(command, payload as Record<string, unknown> | undefined), { shouldMockEvents: true });
+    await show(hash);
+  }
+
+  /** What the Rust side says once files are let go over the window. */
+  async function hear(event: string, payload: unknown): Promise<void> {
+    await act(async () => {
+      await emit(event, payload);
+    });
+    await settle();
+  }
+
+  const lighthouse = SAMPLE_FILES.find((file) => file.path.endsWith("lighthouse-45mp.jpg"))!.path;
+
+  afterEach(async () => {
+    // The app stops listening as it closes, a moment later, and that needs
+    // the mocks still in place.
+    close();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    (globalThis as { isTauri?: boolean }).isTauri = undefined;
+    clearMocks();
+  });
+
+  it("is opened in a job that starts from a picture, as if it had been chosen", async () => {
+    await inTheWindow();
+    await start("Photo");
+    await hear("picture_dropped", { outcome: "open", path: lighthouse });
+    expect(says()).toContain("lighthouse-45mp.jpg");
+    expect(says()).toContain("8192 × 5464 px");
+    expect(standIn.calls().filter((call) => call.command === "source_open").map((call) => call.args?.path)).toEqual([lighthouse]);
+    expect(button("Next: material and object").disabled).toBe(false);
+  });
+
+  it("takes the owner to the job from any screen, and waits to be told what kind of picture it is", async () => {
+    await inTheWindow("#/settings");
+    await hear("picture_dropped", { outcome: "open", path: lighthouse });
+    expect(heading()).toBe("What are you starting from?");
+    expect(says()).toContain("lighthouse-45mp.jpg is ready to open");
+    expect(standIn.calls().some((call) => call.command === "source_open")).toBe(false);
+    await start("Hand drawing");
+    expect(says()).not.toContain("is ready to open");
+    expect(says()).toContain("8192 × 5464 px");
+    expect(text(".side-job small")).toBe("Hand drawing");
+  });
+
+  it("waits while the job is text, which starts from no picture", async () => {
+    await inTheWindow();
+    await start("Name or text");
+    await hear("picture_dropped", { outcome: "open", path: lighthouse });
+    expect(says()).toContain("lighthouse-45mp.jpg is ready to open");
+    await start("Photo");
+    expect(says()).toContain("8192 × 5464 px");
+  });
+
+  it("shows why what was dropped is not opened, in the engine's words", async () => {
+    await inTheWindow("#/calibration");
+    const message = "cannot read image: C:\\Users\\you\\Pictures\\IMG_2041.HEIC: it is a HEIC image, the kind an iPhone takes, and Emberline reads PNG and JPEG; save it as one of those first";
+    await hear("picture_dropped", { outcome: "refused", message });
+    expect(heading()).toBe("What are you starting from?");
+    expect(says()).toContain("That file could not be opened");
+    expect(says()).toContain("it is a HEIC image, the kind an iPhone takes");
+    await hear("picture_dropped", { outcome: "refused", message: "That was 2 files. Drop one picture at a time." });
+    expect(says()).toContain("That was 2 files. Drop one picture at a time.");
+    expect(says()).not.toContain("HEIC");
+  });
+
+  it("says a picture can be dropped while files are held over the window", async () => {
+    await inTheWindow();
+    expect(all(".drop-hint")).toHaveLength(0);
+    await hear("drop_hover", true);
+    expect(text(".drop-hint")).toContain("Drop a picture to open it");
+    expect(all(".app.dropping")).toHaveLength(1);
+    await hear("drop_hover", false);
+    expect(all(".drop-hint")).toHaveLength(0);
+    expect(all(".app.dropping")).toHaveLength(0);
+  });
+
+  it("is not listened for in a plain browser, where nothing can be dropped on the engine", async () => {
+    await show();
+    expect(standIn.calls().some((call) => call.command.startsWith("plugin:event"))).toBe(false);
   });
 });
 

@@ -4,11 +4,17 @@
  * holds the document and the code to each other.
  */
 
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import document from "../../docs/app-commands.md?raw";
 import engineSource from "../src/lib/engine.ts?raw";
 import typesSource from "../src/lib/engine-types.ts?raw";
 import { doubleCommands } from "./double";
+
+// Read from the disk, not imported: the document is outside the app's
+// folder, and Vite serves nothing from outside it. By a path, not a URL:
+// in the test page `URL` is the page's own, which Node's reader refuses.
+const here = (import.meta as ImportMeta & { dirname: string }).dirname;
+const document = readFileSync(`${here}/../../docs/app-commands.md`, "utf8");
 
 /** Every call in engine.ts: the command, and whether it is made as one that takes a while. */
 const calls = [...engineSource.matchAll(/\bcall<[^(]*>\(\s*"([a-z_]+)"([^;]*);/g)].map((match) => ({ command: match[1], long: /,\s*running\s*\)\s*$/.test(match[2]) }));
@@ -22,7 +28,18 @@ const rows = document
   .filter((line) => /^\| \[`/.test(line))
   .map((line) => ({ commands: [...line.matchAll(/\[`([a-z_]+)`\]\(#([a-z_]+)\)/g)].map((match) => [match[1], match[2]]), long: line.split("|")[2].trim() === "yes" }));
 
+/** The events the document lists: the items of its section "Events". */
+const documentedEvents = [...(document.split("\n## Events\n")[1] ?? "").matchAll(/^- \*\*`([a-z_]+)`\*\*/gm)].map((match) => match[1]);
+
+/** The events engine.ts listens for. */
+const heardEvents = [...engineSource.matchAll(/\bhear<[^(]*>\(\s*"([a-z_]+)"/g)].map((match) => match[1]);
+
 describe("docs/app-commands.md", () => {
+  it("lists every event the interface listens for, and no other", () => {
+    expect(heardEvents.length).toBeGreaterThan(0);
+    expect([...documentedEvents].sort()).toEqual([...heardEvents].sort());
+  });
+
   it("describes every command the interface calls, and no other", () => {
     expect(calls.length).toBeGreaterThan(30);
     // `task_cancel` is not a typed function: engine.ts sends it itself.

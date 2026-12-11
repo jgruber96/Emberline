@@ -51,3 +51,29 @@ export function stayOnTheApp(
   });
   return true;
 }
+
+/** The part of a drag event used here. */
+interface DragEventLike extends Event {
+  readonly dataTransfer: { dropEffect: string } | null;
+}
+
+/**
+ * Keeps a file dropped on the page from being loaded as a page, which is
+ * what a browser does with a file dropped on a page that does not take it.
+ * In the app a drop never reaches the page: Tauri hears it from the system
+ * on the Rust side (src-tauri/src/dropped.rs), which opens a picture through
+ * `source_open`, and WebView2 is told to take no drop from outside. This is
+ * a backstop for a drop that reaches the page all the same: it is taken
+ * here and nothing is done with it. No way was found to make the app's web
+ * view load a dropped file even without it (decision 30), so it is held to
+ * its job by tests/stay.test.ts alone.
+ */
+export function refuseDrops(target: Pick<EventTarget, "addEventListener"> = window): void {
+  const refuse = (event: Event): void => {
+    event.preventDefault();
+    const transfer = (event as DragEventLike).dataTransfer;
+    if (transfer) transfer.dropEffect = "none";
+  };
+  target.addEventListener("dragover", refuse);
+  target.addEventListener("drop", refuse);
+}

@@ -1,5 +1,4 @@
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
@@ -32,12 +31,6 @@ export default defineConfig({
     host: host || false,
     hmr: host ? { protocol: "ws", host, port: 1431 } : undefined,
     watch: { ignored: ["**/src-tauri/**"] },
-    // tests/commands.test.ts reads docs/app-commands.md, which is outside
-    // this folder; Vite serves nothing outside it unless told. In tests
-    // only, and that one file only. Given as full paths: on Windows Vite 8
-    // matched the relative one only while the file sat unchanged in its
-    // cache, and refused it once the document was edited.
-    fs: process.env.VITEST ? { allow: [fileURLToPath(new URL(".", import.meta.url)), fileURLToPath(new URL("../docs/app-commands.md", import.meta.url))] } : undefined,
   },
   build: {
     target: ["es2022", "chrome111", "safari16"],

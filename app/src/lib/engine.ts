@@ -11,11 +11,13 @@
  */
 
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import type {
   AppInfo,
   CalibrationCard,
   CardSetup,
   Choices,
+  Dropped,
   DoNotLaserList,
   EngineErrorData,
   ErrorKind,
@@ -189,6 +191,23 @@ export const folderChoose = (start: string | null): Promise<string | null> => ca
 
 /** Reads a picture file and keeps it for the commands that follow. */
 export const sourceOpen = (path: string, running: Running = {}): Promise<PictureSource> => call<PictureSource>("source_open", { path }, running);
+
+/** Hears `event` from the Rust side until the returned function is called. */
+function hear<T>(event: string, handler: (payload: T) => void): () => void {
+  // Should the listening fail, nothing is heard: the window works as before.
+  const stopping = listen<T>(event, (heard) => handler(heard.payload)).catch(() => null);
+  return () => void stopping.then((stop) => stop?.());
+}
+
+/**
+ * Hears what is dropped on the window. The Rust side hears the drop from the
+ * system and judges it; the page is told a path to open with `sourceOpen`, or
+ * why not (docs/app-commands.md, "Events").
+ */
+export const onPictureDropped = (handler: (dropped: Dropped) => void): (() => void) => hear<Dropped>("picture_dropped", handler);
+
+/** Hears whether files are being held over the window, ready to be dropped. */
+export const onDropHover = (handler: (over: boolean) => void): (() => void) => hear<boolean>("drop_hover", handler);
 
 /** Lets go of an opened picture. */
 export const sourceClose = (id: string): Promise<null> => call<null>("source_close", { id });

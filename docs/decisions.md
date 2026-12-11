@@ -1402,3 +1402,65 @@ minute, and the rule that decides it is held by unit tests.
 
 On macOS and Linux nothing listens: the web views there have no such
 event in Tauri, and no fault of this kind has been seen on them.
+
+## 30. A picture dropped on the window
+
+The owner asked on 2026-12-11 for a picture dropped on the window to be
+opened, through Tauri's own drag-and-drop event handled on the Rust side,
+with its path passed to `source_open`, and for a dropped file never to
+navigate the web view.
+
+- **Who hears the drop.** Tauri's handling of drops is on by default. While
+  it is, wry tells WebView2 to take no drop from outside
+  (`ICoreWebView2Controller4::SetAllowExternalDrop(false)`, in wry 0.58's
+  `webview2/mod.rs`) and registers the window's own drop target, so the
+  system hands every drop to the Rust side and the web view is handed
+  nothing. `app/src-tauri/src/dropped.rs` listens for the window's
+  `DragDrop` events; a test in `lib.rs` fails if the window ever turns
+  Tauri's handling off, or stops listening.
+- **What is judged where.** The Rust side judges what was dropped: one
+  file, not a folder, whose first 512 bytes begin as a PNG or a JPEG. Such
+  a file's path goes to the page in the event `picture_dropped`, and the
+  page opens it with `source_open`, exactly as a path from the file
+  dialog; whether it reads is the reader's to say. Anything else is
+  refused in the event with a sentence: for a file of another kind, the
+  reader's own refusal (`ember_import::decode` of those first bytes, with
+  the path put in front as `ember_import::read` puts it), word for word
+  what opening it would have said, without reading the rest of a large
+  file. Nothing in `ember-import` changed. `drop_hover` tells the page
+  while files are held over the window, and the page says a picture may be
+  dropped.
+- **Which job it goes to.** A drop takes the owner to the job's first
+  step. If the job's kind of source starts from a picture, the picture is
+  opened there; if not, or if no kind is chosen yet, it is kept and opened
+  as soon as one that starts from a picture is chosen. Whether a picture is
+  a photo, clip art or a drawing is the owner's to say, so the app does
+  not guess it.
+- **The page refuses a drop too** (`refuseDrops` in `app/src/lib/stay.ts`):
+  it takes any file dragged over it and does nothing with it, which keeps
+  a browser from loading the file. It is a backstop, not a sixth guard:
+  no drop from the system reaches the page while Tauri hears drops, and on
+  this PC, with Tauri's handling turned off and the backstop left out
+  together, a real drop of an HTML file still loaded nothing and the app's
+  navigation guard was asked about nothing. It is held to its job by unit
+  tests alone.
+
+What was tried, on 2026-12-11, on this PC, in the smoke test's build. The
+smoke test drops two files on the window from the system, as from
+Explorer: `app/tests/smoke/drop.ps1` begins an OLE drag in a window of its
+own and moves the mouse onto the app's, after making the app's window
+topmost and checking that every point the drag crosses is the app's or its
+own, and puts the mouse back. An HTML page that would ask the test's
+listening server for a picture is refused by name, nothing is loaded or
+asked for, and the server hears nothing; the page says a picture can be
+dropped while the file is held over it; then a PNG is opened by the engine.
+With Tauri's handling turned off, the refusal, the notice and the opening
+all fail, so the checks do hold the drop to the Rust side. The check that
+nothing is loaded could not be made to fail in any setting tried. Before
+that, a drop through the web view's debugger (`Input.dispatchDragEvent`)
+was tried; it reaches the page behind the system's drop handling, and
+loaded nothing whatever was turned off, so it tested nothing and was
+dropped.
+
+On macOS and Linux Tauri hears drops the same way; it has not been tried
+there.

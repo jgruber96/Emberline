@@ -222,6 +222,9 @@ export type Written =
 // What the app's commands add
 // ---------------------------------------------------------------------------
 
+/** What was dropped on the window, as the Rust side judged it: a picture to open, or why not. */
+export type Dropped = { outcome: "open"; path: string } | { outcome: "refused"; message: string };
+
 /** What `app_info` returns. */
 export interface AppInfo {
   /** The product's display name. */

@@ -272,7 +272,7 @@ else is.
 | Pictures are always read at full size | `ember-import` has no reduced-size read; the app keeps the picture open and draws each preview to order from it (`ember_job::render`) | a reduced read, if opening the owner's largest photos proves slow |
 | The fonts installed on the computer are not offered; only those bundled with the engine are | `fonts_list` in `app/src-tauri/src/job.rs`; `ember-text` reads a font file it is handed | a dependency-free search of the system's font folders, when the owner wants it |
 | A photo of a burned grey ramp must be cropped to the card's outer corners before it is read back | `calibration_read_photo`; `ember_sim::calibration::read_ramp` is given no corners | finding the card's corners in a photo, as `ember-trace` finds a page's |
-| A picture dropped on the window is not opened | the interface does not listen for it (`docs/app-commands.md`) | the interface, when the owner wants it; `source_open` already takes a path |
+| ~~A picture dropped on the window is not opened~~ | done: the Rust side hears the drop and the page opens it with `source_open` (decision 30) | |
 | Only PNG and JPEG are read; HEIC and the rest are refused by name | `ember-import` | the owner's decision ("For the owner", 4) |
 | ~~Line intervals are limited to whole lines per cm from 10 to 300~~ | no longer a stand-in: Studio itself takes whole numbers up to 300 (decision 20, tried 2026-12-10) | |
 | What is left of Studio's behaviour that its documentation leaves open is assumed, not known: whether "Passthrough" engraves pixel for pixel, whether a hole stays unburned in a fill, and how a greyscale picture is engraved | `docs/xtool-facts.md`, "Open" | the first burn, Phase 3 (`docs/first-burn.md`) |
@@ -1456,16 +1456,35 @@ owner's choice of decoder and goes in a pull request of its own.
       lints are written out, with `unsafe_code = "deny"`, and held to the
       workspace's.
       The interface's tests had stopped reading `docs/app-commands.md`
-      whenever it was edited, on Windows (Vite refused the relative path
-      once its cache missed); `vite.config.ts` now gives Vite full paths.
+      whenever it was edited: Vite checks an import's address with its
+      `?raw` still on, which an allowance for one file never matches, and
+      only its cache had hidden that. `tests/commands.test.ts` now reads the
+      document from the disk, and Vite is allowed nothing outside `app/`.
+- [x] **2. A picture dropped on the window is opened** (decision 30). Tauri
+      hears the drop on the Rust side (`app/src-tauri/src/dropped.rs`),
+      which judges it by its first bytes: one PNG or JPEG goes to the page,
+      which opens it with `source_open` as if it had been chosen; anything
+      else is refused in a sentence, the reader's own for a file of another
+      kind. A drop takes the owner to the job's first step, and waits there
+      for a kind of source that starts from a picture if the job has none.
+      While files are held over the window, it says a picture can be
+      dropped. The page also refuses any drop that reaches it, as a
+      backstop. The smoke test drops real files on the window from the
+      system (`tests/smoke/drop.ps1`, which moves the mouse for a moment
+      and puts it back).
 
 ### How to test it
 
 ```
 cargo test -p emberline-app webview     # what is done for each kind of process, and the limit
 cargo test -p emberline-app lints       # the lints, and where unsafe is allowed
-cd app && npm test && npm run smoke     # the notice; the real app, crashed twice on purpose
+cargo test -p emberline-app drop        # what a drop opens and what it refuses
+cd app && npm test && npm run smoke     # the notice, the drop; the real app, crashed twice on purpose and dropped on
 ```
+
+By hand: drag a PNG or a JPEG from Explorer onto the window on any screen
+(the job opens with it), then a HEIC, a text file, two files and a folder
+(each is refused in a sentence).
 
 ### Testing checklist
 
@@ -1477,6 +1496,11 @@ cd app && npm test && npm run smoke     # the notice; the real app, crashed twic
 | `app_info` counts the restarts; the page says the window was started again and the job was lost, with the count past one | `lib.rs` `app_info_reports_the_engine`; `app/tests/app.test.tsx`, "says when the window was started again…" |
 | In the real app: the page's process ended is loaded again, the browser's ended makes the window again in the same process, with the proxy that leads nowhere, and the new window still refuses to leave and closes the app | `app/tests/smoke/launch.mjs`, "A web view that ends" |
 | A navigation refusal that ends the web view (decision 17) is met by the window coming back, and the attempt is made again in it | `launch.mjs`, "No way out", the last two checks |
+| A drop is judged by its first bytes: a PNG or a JPEG opens by its path whatever its name, exactly the files the reader reads; another kind is refused in the reader's words, a large one from its first bytes; one file at a time, no folders, a missing file named | `dropped::tests` (all seven) |
+| The window keeps Tauri's own handling of drops, so the web view is handed none, and listens for them | `lib.rs` `a_drop_on_the_window_is_heard_here_and_never_by_the_web_view` |
+| The page opens a dropped picture in a job that starts from one; takes the owner to the job from any screen; keeps the picture until a kind that starts from a picture is chosen; shows a refusal; says files can be dropped while they are held over it; does not listen in a plain browser | `app/tests/job.test.tsx`, "a picture dropped on the window" |
+| The page itself takes any file dragged over it and loads nothing, from its first moment | `app/tests/stay.test.ts`, "a file dropped on the page" |
+| In the real app, files dropped from the system: an HTML page is refused by name and nothing is loaded or asked for; the notice shows while it is held; a PNG is opened by the engine | `launch.mjs`, "No way out", the four checks after the window |
 
 ## Phase 3 — the real-world loop (needs the laser)
 

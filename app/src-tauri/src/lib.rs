@@ -16,7 +16,8 @@
 //! - [`kept`] and [`files`]: what is kept, where, and how files are
 //!   written;
 //! - [`webview`]: the window brought back when its web view's own process
-//!   ends.
+//!   ends;
+//! - [`dropped`]: a picture dropped on the window.
 //!
 //! The app makes no network calls (brief section 9). Five things stand in
 //! the way of one being made by mistake, three of them here:
@@ -45,6 +46,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager, RunEvent, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 pub mod calibration;
+pub mod dropped;
 pub mod files;
 pub mod job;
 pub mod kept;
@@ -324,6 +326,10 @@ fn open_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         .title_bar_style(tauri::TitleBarStyle::Overlay)
         .hidden_title(true);
     let window = window.build()?;
+    // Tauri's own handling of a drop is left on, as it is by default: the
+    // system's drop reaches this side, and never the web view, which would
+    // load a dropped file as a page.
+    dropped::listen(&window);
     // Without the listener the app runs as it did before there was one, so
     // failing to attach it is no reason not to start.
     #[cfg(target_os = "windows")]
@@ -844,6 +850,19 @@ mod tests {
 
     /// The allowance is for the calls to WebView2 and nothing else: two
     /// `unsafe` blocks, in `webview.rs`, in its Windows listener.
+    #[test]
+    fn a_drop_on_the_window_is_heard_here_and_never_by_the_web_view() {
+        // Tauri's own handling of a drop is what keeps a dropped file from
+        // the web view: with it on, wry tells WebView2 to take no drop from
+        // outside (`SetAllowExternalDrop(false)`) and the system hands every
+        // drop to this side. Turning it off would give drops to the web view.
+        let source = include_str!("lib.rs");
+        let code = &source[..source.find("#[cfg(test)]").expect("the tests")];
+        assert!(!code.contains(concat!("disable_", "drag_drop_handler")));
+        let opening = &code[code.find("fn open_main_window").expect("the window")..];
+        assert!(opening.contains("dropped::listen(&window);"));
+    }
+
     #[test]
     fn unsafe_code_is_allowed_for_webview2_alone() {
         let source = crate_folder().join("src");
