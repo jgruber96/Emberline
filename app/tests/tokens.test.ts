@@ -3,85 +3,247 @@ import iconSvg from "../src/assets/icon.svg?raw";
 import appCss from "../src/styles/app.css?raw";
 import themeCss from "../src/styles/theme.css?raw";
 
-/** The declarations of the first rule whose selector line contains `selector`, as a name → value map. */
-function declarations(css: string, selector: string): Map<string, string> {
-  const start = css.indexOf(selector);
-  if (start < 0) throw new Error(`no rule for ${selector}`);
-  const open = css.indexOf("{", start);
-  let depth = 0;
-  let end = open;
-  for (let i = open; i < css.length; i++) {
-    if (css[i] === "{") depth++;
-    if (css[i] === "}" && --depth === 0) {
-      end = i;
-      break;
-    }
-  }
-  const body = css.slice(open + 1, end).replace(/\/\*[\s\S]*?\*\//g, "");
-  const map = new Map<string, string>();
-  for (const part of body.split(";")) {
-    const colon = part.indexOf(":");
-    if (colon < 0) continue;
-    map.set(part.slice(0, colon).trim(), part.slice(colon + 1).trim().replace(/\s+/g, " "));
-  }
-  return map;
+/*
+ * styles/theme.css holds every colour: two themes, each in light and dark.
+ * These tests read it as the browser does, by applying its rules in order,
+ * and then check what each theme gives in each mode: that the parts fit
+ * together, that the values are the ones chosen, and that every pair of
+ * colours that carries text meets WCAG AA.
+ */
+
+interface Rule {
+  selector: string;
+  declarations: Map<string, string>;
 }
 
-const light = declarations(themeCss, ":root {");
-const darkBySystem = declarations(themeCss, ':root:not([data-theme="light"])');
-const darkByChoice = declarations(themeCss, ':root[data-theme="dark"]');
+/** Every rule of `css` that holds declarations, in order, with its selector; rules inside @media included. */
+function rules(css: string): Rule[] {
+  const found: Rule[] = [];
+  const text = withoutComments(css);
+  for (const match of text.matchAll(/([^{};]+)\{([^{}]*)\}/g)) {
+    const selector = match[1].trim().replace(/\s+/g, " ");
+    if (selector.startsWith("@")) continue;
+    const declarations = new Map<string, string>();
+    for (const part of match[2].split(";")) {
+      const colon = part.indexOf(":");
+      if (colon < 0) continue;
+      declarations.set(part.slice(0, colon).trim(), part.slice(colon + 1).trim().replace(/\s+/g, " "));
+    }
+    found.push({ selector, declarations });
+  }
+  return found;
+}
+
+const all = rules(themeCss);
+/** The declarations of the rules whose selector is exactly `selector`, merged in order. */
+function rule(selector: string): Map<string, string> {
+  const matching = all.filter((each) => each.selector === selector);
+  if (matching.length === 0) throw new Error(`theme.css has no rule for ${selector}`);
+  return new Map(matching.flatMap((each) => [...each.declarations]));
+}
+
+const SELECTORS = {
+  root: ":root",
+  emberDarkBySystem: ':root:not([data-mode="light"])',
+  emberDarkByChoice: ':root[data-mode="dark"]',
+  auroraLight: ':root[data-theme="aurora"]',
+  auroraDarkBySystem: ':root[data-theme="aurora"]:not([data-mode="light"])',
+  auroraDarkByChoice: ':root[data-theme="aurora"][data-mode="dark"]',
+};
+
+/** The two :root rules: what every theme shares, then Ember light. */
+const [shared, emberLight] = all.filter((each) => each.selector === ":root").map((each) => each.declarations);
+
+const THEMES = ["ember", "aurora"] as const;
+const MODES = ["light", "dark"] as const;
+type Theme = (typeof THEMES)[number];
+type Mode = (typeof MODES)[number];
+
+/**
+ * Every token as it stands on <html> for a theme and a mode forced by the
+ * owner, by the cascade: the rules that apply, from least specific to most
+ * and, at the same weight, in the order they are written.
+ */
+function tokens(theme: Theme, mode: Mode): Map<string, string> {
+  const applying = [SELECTORS.root];
+  if (mode === "dark") applying.push(SELECTORS.emberDarkByChoice);
+  if (theme === "aurora") applying.push(SELECTORS.auroraLight);
+  if (theme === "aurora" && mode === "dark") applying.push(SELECTORS.auroraDarkByChoice);
+  return new Map(applying.flatMap((selector) => [...rule(selector)]));
+}
+
+/** A token's colour as #rrggbb, following var() references. */
+function colour(set: Map<string, string>, name: string): string {
+  const value = set.get(name);
+  if (value === undefined) throw new Error(`${name} is not defined`);
+  const reference = /^var\((--[a-z0-9-]+)\)$/.exec(value);
+  if (reference) return colour(set, reference[1]);
+  if (!/^#[0-9a-f]{6}$/.test(value)) throw new Error(`${name} is ${value}, not a colour this test can read`);
+  return value;
+}
+
+/** WCAG 2 relative luminance of #rrggbb. */
+function luminance(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** WCAG 2 contrast ratio of two colours. */
+function contrast(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/** `color-mix(in srgb, top p%, transparent)` laid over the opaque `under`. */
+function over(top: string, percent: number, under: string): string {
+  const p = percent / 100;
+  return `#${[1, 3, 5].map((i) => Math.round(parseInt(top.slice(i, i + 2), 16) * p + parseInt(under.slice(i, i + 2), 16) * (1 - p)).toString(16).padStart(2, "0")).join("")}`;
+}
+
+/** The tint behind a chip and a done step's badge (ui.css .chip, .nav-badge; screens.css), in per cent. */
+const TINT = 10;
+/** The tint behind a banner (ui.css .banner), in per cent. */
+const BANNER_TINT = 9;
+
+/**
+ * Every pair of colours that carries text, or that must be seen, for a
+ * theme in a mode: [what, foreground, background, the least contrast]. The
+ * text is small (11 to 13 px), so AA asks 4.5 of all of it; what is not text
+ * (a focus ring, an outline, a banner's icon) needs 3.
+ */
+function pairs(set: Map<string, string>): [string, string, string, number][] {
+  const c = (name: string) => colour(set, name);
+  const list: [string, string, string, number][] = [];
+  for (const surface of ["--bg", "--bar"]) {
+    for (const ink of ["--text", "--muted", "--accent", "--pop-pink"]) list.push([`${ink} on ${surface}`, c(ink), c(surface), 4.5]);
+    for (const tone of ["--muted", "--accent", "--pop-pink", "--pop-amber", "--ok"]) list.push([`a ${tone} chip on ${surface}`, c(tone), over(c(tone), TINT, c(surface)), 4.5]);
+    for (const tone of ["--pop-cyan", "--pop-pink", "--pop-amber", "--ok"]) list.push([`--text in a ${tone} banner on ${surface}`, c("--text"), over(c(tone), BANNER_TINT, c(surface)), 4.5]);
+    for (const tone of ["--accent", "--pop-cyan", "--pop-pink", "--pop-amber", "--ok"]) list.push([`${tone}, not text, on ${surface}`, c(tone), c(surface), 3]);
+  }
+  list.push(["--text on --selected", c("--text"), c("--selected"), 4.5]);
+  list.push(["--text on --code-bg", c("--text"), c("--code-bg"), 4.5]);
+  list.push(["--muted in a segmented control", c("--muted"), over(c("--code-bg"), 80, c("--bar")), 4.5]);
+  for (const stop of ["--glow-1", "--glow-2", "--glow-3"]) list.push([`--on-glow on ${stop}`, c("--on-glow"), c(stop), 4.5]);
+  return list;
+}
 
 describe("theme tokens", () => {
-  it("has light and dark and no other theme", () => {
+  it("has the themes Ember and Aurora, each light and dark, and nothing else to choose", () => {
     expect(themeCss).not.toContain("data-accent");
     expect(appCss).not.toContain("data-accent");
     expect(appCss).not.toContain("swatch");
-    const selectors = [...themeCss.matchAll(/\[data-theme="([^"]+)"\]/g)].map((m) => m[1]);
-    expect(new Set(selectors)).toEqual(new Set(["light", "dark"]));
+    // Ember is what applies without the attribute, so only Aurora is named.
+    expect(new Set([...themeCss.matchAll(/\[data-theme="([^"]+)"\]/g)].map((m) => m[1]))).toEqual(new Set(["aurora"]));
+    expect(new Set([...themeCss.matchAll(/\[data-mode="([^"]+)"\]/g)].map((m) => m[1]))).toEqual(new Set(["light", "dark"]));
+    const selectors = new Set(all.map((each) => each.selector));
+    expect(selectors).toEqual(new Set(Object.values(SELECTORS)));
   });
 
-  it("gives the same dark theme whether the system or the owner chose it", () => {
-    expect(darkBySystem.size).toBeGreaterThan(10);
-    expect([...darkByChoice]).toEqual([...darkBySystem]);
+  it("gives the same dark whether the system or the owner chose it", () => {
+    expect(rule(SELECTORS.emberDarkBySystem).size).toBeGreaterThan(10);
+    expect([...rule(SELECTORS.emberDarkByChoice)]).toEqual([...rule(SELECTORS.emberDarkBySystem)]);
+    expect([...rule(SELECTORS.auroraDarkByChoice)]).toEqual([...rule(SELECTORS.auroraDarkBySystem)]);
   });
 
-  it("re-colours in dark only what light defines", () => {
-    for (const name of darkByChoice.keys()) {
-      expect(light.has(name), `${name} is set in dark but not in light`).toBe(true);
+  it("defines the same tokens in every theme", () => {
+    // Aurora sets all that Ember sets, so that nothing of Ember shows through it.
+    expect(new Set(rule(SELECTORS.auroraLight).keys())).toEqual(new Set(emberLight.keys()));
+    const emberDark = [...rule(SELECTORS.emberDarkByChoice).keys()];
+    const auroraDark = new Set(rule(SELECTORS.auroraDarkByChoice).keys());
+    for (const name of emberDark) expect(auroraDark.has(name), `Ember's dark sets ${name}, Aurora's does not`).toBe(true);
+    // What the themes share, no theme sets.
+    for (const name of shared.keys()) {
+      if (name === "color-scheme") continue;
+      expect(emberLight.has(name), `${name} is shared and set by Ember too`).toBe(false);
     }
   });
 
-  // The values are Marklet's; docs/aurora-theme.md records the revision they
-  // were copied from. These pin the ones the shell is recognized by.
+  it("re-colours in dark only what light defines", () => {
+    for (const theme of THEMES) {
+      const light = tokens(theme, "light");
+      const dark = theme === "ember" ? rule(SELECTORS.emberDarkByChoice) : rule(SELECTORS.auroraDarkByChoice);
+      for (const name of dark.keys()) expect(light.has(name), `${theme}: ${name} is set in dark but not in light`).toBe(true);
+    }
+  });
+
+  // The owner chose these from the mockup on 2026-12-10 (decision 27).
+  it("is the Ember palette by default", () => {
+    const light = tokens("ember", "light");
+    const dark = tokens("ember", "dark");
+    expect(colour(light, "--bg")).toBe("#ffffff");
+    expect(colour(light, "--bar")).toBe("#f4f4f5");
+    expect(colour(light, "--text")).toBe("#18181b");
+    expect(colour(light, "--glow-1")).toBe("#f97316");
+    expect(colour(light, "--accent")).toBe("#b63d0b");
+    expect(colour(dark, "--bg")).toBe("#1c1c1f");
+    expect(colour(dark, "--bar")).toBe("#242428");
+    expect(colour(dark, "--text")).toBe("#ededf0");
+    expect(colour(dark, "--accent")).toBe("#fb923c");
+    expect(light.get("--wash-strength")).toBe("0%");
+  });
+
+  // Marklet's values (docs/aurora-theme.md has the revision), but for the
+  // five deepened to pass AA, which that file also lists.
   it("is the Aurora palette", () => {
-    expect(light.get("--bg")).toBe("#fdfcff");
-    expect(light.get("--bar")).toBe("#f1eefb");
-    expect(light.get("--text")).toBe("#221f33");
-    expect(light.get("--accent-light")).toBe("#8b3dff");
-    expect(light.get("--accent-dark")).toBe("#c792ff");
-    expect(light.get("--glow-1")).toBe("#ff5fa2");
-    expect(light.get("--glow-2")).toBe("#a66bff");
-    expect(light.get("--glow-3")).toBe("#4cc9f0");
-    expect(darkByChoice.get("--bg")).toBe("#1c1b29");
-    expect(darkByChoice.get("--bar")).toBe("#232233");
-    expect(darkByChoice.get("--text")).toBe("#ecebf7");
-    expect(darkByChoice.get("--accent")).toBe("var(--accent-dark)");
+    const light = tokens("aurora", "light");
+    const dark = tokens("aurora", "dark");
+    expect(colour(light, "--bg")).toBe("#fdfcff");
+    expect(colour(light, "--bar")).toBe("#f1eefb");
+    expect(colour(light, "--text")).toBe("#221f33");
+    expect(colour(light, "--glow-1")).toBe("#ff5fa2");
+    expect(colour(light, "--glow-2")).toBe("#a66bff");
+    expect(colour(light, "--glow-3")).toBe("#4cc9f0");
+    expect(colour(dark, "--bg")).toBe("#1c1b29");
+    expect(colour(dark, "--bar")).toBe("#232233");
+    expect(colour(dark, "--text")).toBe("#ecebf7");
+    expect(colour(dark, "--accent")).toBe("#c792ff");
+    const deepened = { "--muted": "#66617e", "--accent-light": "#7c36e3", "--pop-pink": "#ba1f6a", "--pop-amber": "#975300", "--ok": "#0e7149" };
+    for (const [name, value] of Object.entries(deepened)) expect(colour(light, name), name).toBe(value);
+  });
+
+  for (const theme of THEMES) {
+    for (const mode of MODES) {
+      it(`meets WCAG AA in ${theme}, ${mode}`, () => {
+        const short = pairs(tokens(theme, mode))
+          .filter(([, fg, bg, least]) => contrast(fg, bg) < least)
+          .map(([what, fg, bg, least]) => `${what}: ${contrast(fg, bg).toFixed(2)} < ${least}`);
+        expect(short).toEqual([]);
+      });
+    }
+  }
+
+  it("would notice text that falls short", () => {
+    expect(contrast("#000000", "#ffffff")).toBeCloseTo(21, 5);
+    expect(contrast("#777777", "#ffffff")).toBeCloseTo(4.48, 2);
+    expect(over("#ff0000", 10, "#ffffff")).toBe("#ffe6e6");
+    const grey = new Map([...tokens("ember", "light"), ["--muted", "#999999"]]);
+    expect(pairs(grey).some(([what, fg, bg, least]) => what === "--muted on --bg" && contrast(fg, bg) < least)).toBe(true);
   });
 
   it("uses the bundled fonts first", () => {
-    expect(light.get("--font-ui")).toMatch(/^"Inter",/);
-    expect(light.get("--font-mono")).toMatch(/^"JetBrains Mono",/);
+    expect(shared.get("--font-ui")).toMatch(/^"Inter",/);
+    expect(shared.get("--font-mono")).toMatch(/^"JetBrains Mono",/);
   });
 
-  it("defines every token the layout uses", () => {
-    for (const [, name] of withoutComments(appCss).matchAll(/var\((--[a-z0-9-]+)/g)) {
-      expect(light.has(name), `app.css uses ${name}, which theme.css does not define`).toBe(true);
+  it("defines every token the stylesheets use", () => {
+    const sheets = Object.entries(import.meta.glob<string>("../src/**/*.css", { query: "?raw", import: "default", eager: true })).filter(([file]) => !file.endsWith("/theme.css"));
+    expect(sheets.length).toBeGreaterThan(2);
+    for (const theme of THEMES) {
+      const defined = tokens(theme, "light");
+      for (const [file, css] of sheets) {
+        // A token a stylesheet sets for itself, such as a banner's tone, is its own.
+        const own = new Set([...withoutComments(css).matchAll(/(--[a-z0-9-]+)\s*:/g)].map((m) => m[1]));
+        for (const [, name] of withoutComments(css).matchAll(/var\((--[a-z0-9-]+)/g)) {
+          if (own.has(name)) continue;
+          expect(defined.has(name), `${file} uses ${name}, which ${theme} does not define`).toBe(true);
+        }
+      }
     }
   });
 });
 
 /*
- * Colours are Aurora's and live in theme.css; nothing else may write one out
+ * Colours live in theme.css; nothing else may write one out
  * (CLAUDE.md, "Appearance"). "Written out" means a hex value, a colour
  * function such as rgb() or hsl(), or a colour's name. Not colours of the
  * app's own, and so allowed: tokens, mixes of tokens with color-mix(), the
@@ -128,7 +290,7 @@ describe("colours outside the theme file", () => {
   it("draws the icon in the theme's colours and no others", () => {
     const inIcon = writtenColours(iconSvg);
     expect(inIcon.length).toBeGreaterThan(0);
-    const inTheme = new Set([...light.values(), ...darkByChoice.values()]);
+    const inTheme = new Set(all.flatMap((each) => [...each.declarations.values()]));
     for (const colour of inIcon) {
       expect(inTheme.has(colour), `the icon uses ${colour}, which is not in theme.css`).toBe(true);
     }

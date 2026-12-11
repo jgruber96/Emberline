@@ -16,13 +16,14 @@ import { toEngineError, type LaserKind, type LaserModule, type MachineProfile, t
 import { mm, sizeMm } from "../lib/format";
 import { useDebounced } from "../lib/hooks";
 import { navigate } from "../lib/route";
-import { THEMES, THEME_LABELS, applyTheme, storedTheme, type ThemeSetting } from "../lib/theme";
+import { MODES, MODE_LABELS, THEMES, THEME_LABELS, applyMode, applyTheme, storedMode, storedTheme, type Mode, type Theme } from "../lib/theme";
 import { timing } from "../lib/timing";
 import { resetProfile, saveProfile, savePreferences, useAppInfo, useLoaded } from "../state/app";
 import { useAutosaved } from "../state/autosave";
 
 function Appearance() {
-  const [theme, setTheme] = useState<ThemeSetting>(storedTheme);
+  const [theme, setTheme] = useState<Theme>(storedTheme);
+  const [mode, setMode] = useState<Mode>(storedMode);
   return (
     <Section title="Appearance">
       <div className="row">
@@ -35,6 +36,18 @@ function Appearance() {
             applyTheme(next);
           }}
           options={THEMES.map((value) => ({ value, label: THEME_LABELS[value] }))}
+        />
+      </div>
+      <div className="row">
+        <span className="grow">Light or dark</span>
+        <Segmented
+          label="Light or dark"
+          value={mode}
+          onChange={(next) => {
+            setMode(next);
+            applyMode(next);
+          }}
+          options={MODES.map((value) => ({ value, label: MODE_LABELS[value] }))}
         />
       </div>
     </Section>

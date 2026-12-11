@@ -11,13 +11,16 @@ import "./styles/ui.css";
 import "./styles/screens.css";
 import App from "./App";
 import { stayOnTheApp } from "./lib/stay";
-import { applyTheme, storedTheme } from "./lib/theme";
+import { applyMode, applyTheme, storedMode, storedTheme } from "./lib/theme";
 
 // Before anything else can run: from here on the page cannot be taken
 // anywhere but the app.
 stayOnTheApp();
 
-// Before the first paint, so the window never flashes the wrong theme.
+// Before the first paint, so the window never flashes the wrong look. The
+// mode first: before there were themes it was kept under the theme's key,
+// which applying the theme then takes over.
+applyMode(storedMode());
 applyTheme(storedTheme());
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(

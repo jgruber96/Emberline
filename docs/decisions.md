@@ -256,7 +256,9 @@ fixture reads ENGRAVING.
 
 - **Dark and light only.** The owner decided on 2026-12-08: no accent presets
   or other theme options. The shell follows the system and offers Light and
-  Dark as overrides. See [`aurora-theme.md`](aurora-theme.md).
+  Dark as overrides. See [`aurora-theme.md`](aurora-theme.md). *Replaced on
+  2026-12-10 by decision 27: two themes, Ember and Aurora, and light or dark
+  as a choice of its own.*
 - **No plugins.** The shell needs none yet; the theme choice is kept in the
   web view's own storage.
 - **The window is made in code**, not in `tauri.conf.json`, so its title
@@ -1175,3 +1177,52 @@ does not pass on; listening for it means calling WebView2 directly, with
 `webview2-com` as a direct dependency of the shell. That crate is already
 in the build, through `wry`, but making it a dependency of the app's own is
 the owner's to allow (rule 5), so it is in `PLAN.md` as a stub.
+
+## 27. Two themes, Ember and Aurora
+
+On 2026-12-10 the owner asked for a theme picker (issue #12), with a new
+neutral theme as the default and Aurora kept as a choice. This reverses the
+2026-12-08 decision in decision 13 and brief section 6.
+
+- **Two choices, apart.** Settings, Appearance, has *Theme* (Ember or
+  Aurora) and *Light or dark* (System, Light or Dark). Every theme has both
+  modes. On `<html>`, `data-theme` names the theme (Ember also applies
+  without it) and `data-mode` forces a mode (none: the system decides).
+  Before there were themes, `data-theme` and the stored key `theme` held the
+  mode. A stored mode found under that key is still read as the mode, so the
+  owner's earlier choice of light or dark survives the change. The native
+  window is told the mode only, since its chrome knows nothing of themes
+  (`app/src/lib/theme.ts`).
+- **Ember, the default.** Neutral zinc greys and one warm ember orange,
+  `#f97316`, for buttons, the active choice, selection and focus. Dark text
+  sits on the orange (6.2:1). Orange as text is deeper: `#b63d0b` on
+  light, `#fb923c` on dark. There is no wash of colour behind the window
+  chrome. Caution is yellow and danger red, kept apart from the orange so a
+  warning never looks like something to press. The owner chose the orange
+  and the greys (A and 1) from a mockup of the real screens, side by side
+  with Aurora. The smaller choices were left as the mockup proposed them:
+  the name, no wash, orange section headings, and yellow and red.
+- **Aurora, kept.** Marklet's values, but five in light deepened to pass AA
+  (below). [`aurora-theme.md`](aurora-theme.md) lists them with Marklet's
+  originals.
+- **Every pair that carries text meets WCAG AA, in every theme and mode.**
+  The text is small (11 to 13 px), so that is 4.5:1; what is seen but is
+  not text (focus rings, outlines, a banner's icon) needs 3:1.
+  `app/tests/tokens.test.ts` works out each theme in each mode the way the
+  cascade does and checks the pairs: text, secondary text, orange or accent
+  text and danger text on the sheet and the bar; each coloured chip on its
+  tint; text in each kind of banner; text on the selection and behind
+  pictures; secondary text in a segmented control; and the text on each
+  stop of the glow. Checked first on 2026-12-10, Aurora's light theme fell
+  short in about twenty places, the small coloured chips worst (2.9:1), and
+  so did a few of Ember's first values. The owner chose to fix Aurora rather
+  than keep it unchanged. Each failing colour was darkened by mixing in
+  black, in steps of one per cent, until it passed: Aurora's `--muted`
+  (5 %), accent (11 %), pink (13 %), amber and green (22 %); Ember's orange
+  text (6 %), red (11 %), amber (9 %) and green (8 %). Hues are unchanged.
+- **The chips' tint is lighter.** A chip, and a done step's badge, put
+  coloured text on a tint of the same colour. The tint went from 16 % (22 %
+  for badges) to 10 %, which the owner allowed, so that the colours
+  themselves needed less darkening.
+- **The icon stays as it is**, drawn in Aurora's glow (decision 13). An icon
+  in Ember's orange is the owner's to ask for.

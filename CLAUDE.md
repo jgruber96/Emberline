@@ -57,11 +57,15 @@ next.
   makes this the only thing that can be expressed.
 - **No third-party artwork in the repository** (section 7). Test images are
   drawn by `ember-fixtures`.
-- **Appearance: dark and light only.** The owner decided on 2026-12-08 that
-  there are no accent presets or other theme options, which overrides the
-  "accent presets" wording in brief section 6. Colours are Aurora's, copied
-  from Marklet (`docs/aurora-theme.md`); never invent one, and write none
-  outside `app/src/styles/theme.css`.
+- **Appearance: two themes, each light and dark.** On 2026-12-10 the owner
+  asked for a theme picker (issue #12), reversing the 2026-12-08 decision
+  that there would be no theme options. Ember, neutral greys with one ember
+  orange, is the default, with colours the owner chose from a mockup.
+  Aurora, copied from Marklet (`docs/aurora-theme.md`), is the other
+  choice. Light or dark is a separate choice. There are no accent presets
+  (decision 27). Never invent a colour, write none outside
+  `app/src/styles/theme.css`, and keep text at WCAG AA in every theme and
+  mode; `app/tests/tokens.test.ts` checks it.
 - **The app is kept off the network by five guards, and each is tested**
   (decision 17 in `docs/decisions.md`). Do not loosen the content security
   policy, the capabilities, the page's or the app's navigation guard, or the
