@@ -1687,3 +1687,40 @@ chose the one recommended: `heic-rs`, a decoder written in Rust, in
   shipping a decoder in a program is the kind of thing such licences
   concern. Whether that matters for Emberline is a question for the owner,
   not one this record answers.
+
+## 34. A Studio project file, beside the other files
+
+The owner asked on 2026-12-11 whether Emberline could write an xTool Studio
+project with every layer's settings filled in, so that nothing has to be
+typed in from the job sheet. The research is in
+[`xtool-facts.md`](xtool-facts.md), "Studio's project files (.xcs and .xs)",
+and the proposal in [`xcs-proposal.md`](xcs-proposal.md). The owner accepted
+the proposal the same day, answering its six questions:
+
+1. **Build it**, as an extra file beside the SVG, the PNG and the job
+   sheet, never in their place. The job sheet stays the record of where
+   each setting came from, which the project file cannot carry.
+2. **Write `.xcs`**, Studio's legacy format: one JSON file, simpler to
+   write and to check than `.xs`, which Studio has saved by default since
+   1.7. If Studio ever stops opening `.xcs`, the design moves to `.xs`.
+3. **The changes to shared code are approved**: a module `xcs` in
+   `ember-export`, a writer `io::write_project`, and a reader for
+   Emberline's own `.xcs`, for the read-back. No other session is working
+   on that code.
+4. **The refusals are approved.** No `.xcs` is written unless every layer
+   has a power, a speed and a number of passes. Studio's defaults and the
+   values in xTool's own files are never used in their place, so the rule
+   never to ship an invented power or speed holds (brief section 5).
+   Greyscale pictures, two modules in one job and rotary jobs are refused
+   until the owner's samples, and for the rotary the burn of
+   `docs/geometry.md` section 15, have settled them.
+5. **The owner's sample files go into the repository**, under
+   `testdata/xtool/`, after the session has checked them for a PC name, a
+   serial number and account details, as `xcs-proposal.md` section 8 says.
+6. **The app does not read which Studio version is installed.** Reading
+   another program's installation is fragile platform code. The owner
+   checks again after each Studio update, and the job sheet names the
+   Studio version the `.xcs` was checked against.
+
+Nothing is built yet. The order of work is `xcs-proposal.md` section 10; it
+starts with the owner's sample files.
