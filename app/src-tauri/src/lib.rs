@@ -232,6 +232,7 @@ pub fn run() {
             job::job_preview,
             job::trace_inspect,
             job::trace_find_page,
+            job::subject_find,
             job::fonts_list,
             job::names_import,
             job::job_export_plan,

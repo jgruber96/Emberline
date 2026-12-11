@@ -50,9 +50,11 @@ pub(crate) enum Known {
     Subject,
     /// It is background.
     Background,
-    /// It is background, and there is nothing there: a place where the
-    /// picture is clear. Whatever colour the file gives it means nothing,
-    /// so neither side learns its colours from it.
+    /// It is background, and neither side learns its colours from it. A
+    /// place where the picture is clear, where whatever colour the file
+    /// gives it means nothing; and the sliver below a box drawn nearly to
+    /// the bottom of the picture, which may well be subject that the box
+    /// left out (`below_the_box` in `mod.rs`).
     Clear,
 }
 

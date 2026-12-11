@@ -156,6 +156,33 @@
       "checksum": "fnv1a64:f2e912a1fc7d807f"
     },
     {
+      "id": "subject/figure",
+      "file": "subject/figure.png",
+      "description": "A figure in a jacket in front of shelves of clutter, some of it in the figure's own colours (subject::figure, seed 1).",
+      "width": 384,
+      "height": 512,
+      "format": "rgb8",
+      "checksum": "fnv1a64:be0dff58924518fe"
+    },
+    {
+      "id": "subject/portrait",
+      "file": "subject/portrait.png",
+      "description": "A head and shoulders with strands of hair standing clear, against an out-of-focus background (subject::portrait, seed 1).",
+      "width": 384,
+      "height": 512,
+      "format": "rgb8",
+      "checksum": "fnv1a64:b105b071cbf40978"
+    },
+    {
+      "id": "subject/pale-dog",
+      "file": "subject/pale-dog.png",
+      "description": "A pale dog on pale sand: little contrast between the subject and what is behind it (subject::pale_dog, seed 1).",
+      "width": 512,
+      "height": 384,
+      "format": "rgb8",
+      "checksum": "fnv1a64:50d07123883ba032"
+    },
+    {
       "id": "text/block-caps",
       "file": "text/block-caps.png",
       "description": "ENGRAVING in 6.6 mm capitals drawn with a 1.2 mm pen.",

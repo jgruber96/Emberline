@@ -359,6 +359,9 @@ export function jobCheck(draft: JobDraft): JobReport {
 
   // The artwork.
   if (draft.source !== "text" && !opened) problems.push({ field: "picture", message: "choose a picture" });
+  // A subject that was looked for and not found leaves nothing to engrave, unless the brush has kept something since.
+  if (draft.source === "photo" && draft.photo?.subject?.share === 0 && !draft.photo.mask.some((stroke) => stroke.keep))
+    problems.push({ field: "photo.subject", message: "no subject was found in the picture, so nothing of it would be engraved: draw a box round the subject, brush over it to keep it, or use the whole picture" });
   if (draft.source === "text" && draft.text) {
     const text = draft.text;
     if (text.mode === "batch") {

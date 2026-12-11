@@ -157,11 +157,20 @@ impl Region {
         Ok(())
     }
 
-    /// The pixels of the box in a picture of `width` by `height`.
+    /// The pixels of the box in a picture of `width` by `height`: every
+    /// pixel the box touches.
+    ///
+    /// An edge that lies on a pixel's edge to within [`ON_AN_EDGE`] of a
+    /// pixel is taken to lie on it. A box that was found is reported in
+    /// fractions of the picture ([`Region::of`]) and may be handed back to
+    /// look again, after a stroke of the brush; without this the rounding
+    /// of those fractions could move an edge out by a pixel each time.
     fn frame(&self, width: usize, height: usize) -> Frame {
         let side = |from: f64, length: f64, pixels: usize| {
-            let first = ((from.clamp(0.0, 1.0) * pixels as f64).floor() as usize).min(pixels - 1);
-            let end = ((from + length).clamp(0.0, 1.0) * pixels as f64).ceil() as usize;
+            let first = ((from.clamp(0.0, 1.0) * pixels as f64 + ON_AN_EDGE).floor() as usize)
+                .min(pixels - 1);
+            let end =
+                ((from + length).clamp(0.0, 1.0) * pixels as f64 - ON_AN_EDGE).ceil() as usize;
             (first, end.clamp(first + 1, pixels))
         };
         let (left, right) = side(self.x, self.width, width);
@@ -182,6 +191,46 @@ impl Region {
             height: (frame.bottom - frame.top) as f64 / height as f64,
         }
     }
+}
+
+/// How near a pixel's edge, in pixels, an edge of a box counts as on it.
+const ON_AN_EDGE: f64 = 1e-6;
+
+/// How near the bottom of the picture the bottom of a box that was given
+/// may lie for what is below it to be left out of what the background is
+/// learnt from, as a share of the picture's height.
+const NEAR_THE_BOTTOM: f64 = 0.05;
+
+/// Whether pixel `(x, y)` is in the sliver below `frame`, a box that was
+/// given, where that box stops within [`NEAR_THE_BOTTOM`] of the bottom of a
+/// picture `height` tall.
+///
+/// A subject often runs off the bottom of a photograph, as the shoulders
+/// of a portrait do, and a box drawn round it by hand is rarely drawn all
+/// the way down. The sliver left below the box is then subject. Everything
+/// outside the box is background, and what the background looks like is
+/// learnt from it; learnt from that sliver, it is that the subject's
+/// colours are the background's. A box that stopped a fiftieth of the
+/// picture short of its bottom lost a portrait its whole jacket that way.
+///
+/// So the sliver stays outside the subject, as the person drew it, and
+/// teaches nothing. Where it was background after all, the floor a figure
+/// stands on, the same floor to the left and right of the box still says
+/// so.
+///
+/// Only the bottom is treated so, for the reason the first guess leaves the
+/// bottom out of what it takes for surroundings (`guess.rs`): it is where
+/// subjects leave the picture. This is a choice made here, not part of
+/// GrabCut. (Moving the box down to the picture's edge instead, and its
+/// other sides out likewise, was tried: the strips it gave up are most of
+/// what the cut is told of the background, and the scored scenes were all
+/// the worse for it.)
+fn below_the_box(frame: &Frame, x: usize, y: usize, height: usize) -> bool {
+    let near = (height as f64 * NEAR_THE_BOTTOM).floor() as usize;
+    frame.bottom < height
+        && height - frame.bottom <= near
+        && y >= frame.bottom
+        && (frame.left..frame.right).contains(&x)
 }
 
 /// What a person has marked a place as.
@@ -325,6 +374,11 @@ fn isolate_on(picture: &Picture, hints: &Hints<'_>, threads: usize) -> Result<Fo
             _ if clear(i) => Known::Clear,
             Mark::Keep => Known::Subject,
             Mark::Remove => Known::Background,
+            // Nor is anything learnt from the sliver below a box drawn
+            // nearly to the bottom of the picture.
+            Mark::None if !guessed && below_the_box(&frame, i % width, i / width, height) => {
+                Known::Clear
+            }
             Mark::None if !frame.holds(i % width, i / width) => Known::Background,
             Mark::None => Known::Open,
         })

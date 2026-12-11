@@ -275,6 +275,77 @@ fn a_portrait_is_found_with_no_box_at_all() {
     }
 }
 
+/// A box drawn by hand round a head and shoulders stops a little short of
+/// the bottom of the picture, where the shoulders run off it. The sliver
+/// of jacket below the box must not be taken for what the background looks
+/// like and cost the portrait its jacket, which is what it did: at 0.02
+/// short, 13% of the picture was found where the subject is 40% of it.
+#[test]
+fn a_box_drawn_just_short_of_the_pictures_bottom_does_not_cost_the_subject_its_colours() {
+    for (width, height, seed) in [(768, 1024, 1), (1024, 768, 2)] {
+        let scene = portrait(width, height, seed).unwrap();
+        let [x, y, w, _] = scene.region;
+        for short in [0.02, 0.045] {
+            let drawn = Region {
+                x,
+                y,
+                width: w,
+                height: 1.0 - short - y,
+            };
+            let hints = Hints {
+                region: Some(drawn),
+                marks: None,
+            };
+            let found = isolate(&picture_of(&scene), &hints).unwrap();
+            assert!(!found.guessed);
+            // The box is the limit it always is: scored on what is inside
+            // it, the subject is whole, and below it there is none.
+            let (w_px, h_px) = (found.mask.width(), found.mask.height());
+            let rows = ((1.0 - short) * f64::from(h_px)).floor() as u32 - 2;
+            let truth = scene.truth();
+            let (mut both, mut either, mut below) = (0u32, 0u32, 0u32);
+            for row in 0..h_px {
+                for column in 0..w_px {
+                    let said = found.mask[(column, row)] >= 128;
+                    let is = truth[(column, row)] >= 128;
+                    if row < rows {
+                        both += u32::from(said && is);
+                        either += u32::from(said || is);
+                    } else if row > rows + 4 {
+                        below += u32::from(said);
+                    }
+                }
+            }
+            let overlap = f64::from(both) / f64::from(either);
+            assert!(
+                overlap > 0.97,
+                "{width} x {height}, {short} short: {overlap}"
+            );
+            assert_eq!(below, 0, "{width} x {height}, {short} short");
+        }
+    }
+}
+
+#[test]
+fn only_what_is_under_a_box_that_stops_near_the_pictures_bottom_teaches_nothing() {
+    let frame = |bottom| Frame {
+        left: 100,
+        top: 50,
+        right: 300,
+        bottom,
+    };
+    // 5% of 384 is 19 pixels.
+    assert!(below_the_box(&frame(365), 100, 365, 384));
+    assert!(below_the_box(&frame(365), 299, 383, 384));
+    // Beside the box, above its bottom, or under a box that stops well
+    // short of the picture's bottom, the picture teaches as it always did.
+    assert!(!below_the_box(&frame(365), 99, 370, 384));
+    assert!(!below_the_box(&frame(365), 300, 370, 384));
+    assert!(!below_the_box(&frame(365), 200, 364, 384));
+    assert!(!below_the_box(&frame(364), 200, 370, 384));
+    assert!(!below_the_box(&frame(384), 200, 383, 384));
+}
+
 #[test]
 fn a_guess_on_a_hard_picture_is_a_start_or_nothing() {
     // With no box, how much is found depends on the picture. A subject
@@ -358,6 +429,45 @@ fn marks_are_kept_exactly_and_a_mark_outside_the_box_makes_the_box_larger() {
         }
     }
     assert!(with.share > without.share);
+}
+
+/// The app looks again after each stroke of the brush, in the box the last
+/// look reported. That box is in fractions of the picture, which do not
+/// all round back to the pixel they were made from; an edge must not move
+/// out by a pixel each time for that.
+#[test]
+fn a_box_that_was_found_is_the_same_box_when_handed_back() {
+    for (width, height) in [(512, 384), (384, 512), (341, 512), (512, 289), (97, 61)] {
+        for left in (0..width - 1).step_by(7) {
+            for top in (0..height - 1).step_by(11) {
+                let frame = Frame {
+                    left,
+                    top,
+                    right: (left + 1 + (left * 5 + top) % (width - left)).min(width),
+                    bottom: (top + 1 + (top * 3 + left) % (height - top)).min(height),
+                };
+                let region = Region::of(&frame, width, height);
+                assert_eq!(region.frame(width, height), frame, "{width}x{height}");
+                region.check().unwrap();
+            }
+        }
+    }
+    // A box drawn by hand still takes in every pixel it touches.
+    let drawn = Region {
+        x: 0.1,
+        y: 0.1,
+        width: 0.8,
+        height: 0.8,
+    };
+    assert_eq!(
+        drawn.frame(512, 384),
+        Frame {
+            left: 51,
+            top: 38,
+            right: 461,
+            bottom: 346
+        }
+    );
 }
 
 #[test]

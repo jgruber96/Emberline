@@ -422,6 +422,21 @@ export interface MaskStroke {
   points: Point[];
 }
 
+/**
+ * The subject of a photo as the engine found it (`subject_find`), kept in
+ * the draft so that it is saved with the job and not looked for again.
+ */
+export interface Subject {
+  /** The box it was looked for in, in fractions of the picture as it was opened. */
+  region: Rect;
+  /** Whether the box was the engine's guess, rather than drawn by hand. */
+  guessed: boolean;
+  /** How much of the picture is subject, 0 to 1; 0 where none was found. */
+  share: number;
+  /** The mask, laid over the whole picture: a PNG of 8-bit grey in base64. The interface never reads it. */
+  mask_png: string;
+}
+
 /** What the photo workspace offers (brief section 4.2). */
 export interface PhotoAdjust {
   /** The part of the upright picture to use, in fractions of it; null for all of it. */
@@ -430,8 +445,10 @@ export interface PhotoAdjust {
   quarter_turns: number;
   /** A fine turn, clockwise. */
   straighten_deg: number;
-  /** Subject isolation by hand; empty for none. */
+  /** Strokes of the brush, in the order they were made; empty for none. Alone, they are the subject; with a found `subject`, they correct it. */
   mask: MaskStroke[];
+  /** The subject the engine found; absent or null when none has been looked for, and the whole picture is used. */
+  subject?: Subject | null;
   /** In stops. */
   exposure: number;
   /** -1 to 1. */
@@ -653,6 +670,8 @@ export interface JobReport {
 export type PreviewStage =
   /** The picture as it was opened; its page is measured in the picture's pixels. */
   | "source"
+  /** A photo's subject alone, clear where the picture is left out; on the page of `source`. */
+  | "subject"
   /** After the adjustments, before it is made into dots or paths. */
   | "prepared"
   /** What goes to the laser: the dots, or the paths. */

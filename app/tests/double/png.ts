@@ -9,15 +9,15 @@
 
 import type { Picture } from "../../src/lib/engine-types";
 
-/** Pixel values, row by row: one byte a pixel for grey, three for colour. */
+/** Pixel values, row by row: one byte a pixel for grey, three for colour, four for colour that can be clear. */
 export interface Pixels {
   width: number;
   height: number;
-  channels: 1 | 3;
+  channels: 1 | 3 | 4;
   data: Uint8Array;
 }
 
-export const pixels = (width: number, height: number, channels: 1 | 3): Pixels => ({ width, height, channels, data: new Uint8Array(width * height * channels) });
+export const pixels = (width: number, height: number, channels: 1 | 3 | 4): Pixels => ({ width, height, channels, data: new Uint8Array(width * height * channels) });
 
 const crcTable = (() => {
   const table = new Uint32Array(256);
@@ -99,7 +99,7 @@ export function encodePng(image: Pixels): Uint8Array {
   headerView.setUint32(0, width);
   headerView.setUint32(4, height);
   header[8] = 8;
-  header[9] = channels === 1 ? 0 : 2;
+  header[9] = channels === 1 ? 0 : channels === 3 ? 2 : 6;
   chunk("IHDR", header);
   chunk("IDAT", zlib);
   chunk("IEND", new Uint8Array(0));
