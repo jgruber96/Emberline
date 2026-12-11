@@ -131,7 +131,7 @@ pub(crate) fn plain_closed(points: &[Point], options: &FitOptions, every: bool) 
     };
     if !every {
         let thinned = polygon(&points, true, &options);
-        if crossing::crossings(&thinned).is_empty() {
+        if crossing::crossings(&thinned, crossing::flatness(options.tolerance)).is_empty() {
             return Some(thinned);
         }
     }
@@ -1574,7 +1574,7 @@ fn closed_path(points: &mut Vec<Point>, options: &FitOptions) -> Option<Contour>
                 from: nodes[0],
                 to: nodes[nodes.len() - 1],
                 pieces: stretch(&ring, &nodes, tolerance),
-                plain: false,
+                plain: Plain::Fitted,
             });
             nodes.clear();
             // The next stretch begins past any blunted tip that was left
@@ -1589,13 +1589,51 @@ fn closed_path(points: &mut Vec<Point>, options: &FitOptions) -> Option<Contour>
     Some(uncrossed(&ring, stretches, tolerance))
 }
 
+/// How plainly a contour, or a stretch of one, is drawn: each is plainer
+/// than the one before, and closer to its points.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Plain {
+    /// Fitted with lines and curves.
+    Fitted,
+    /// Straight lines that keep closer to the points than the tolerance.
+    Thinned,
+    /// A straight line from each point to the next.
+    Every,
+}
+
+impl Plain {
+    /// The next plainer way, or this one if there is none.
+    pub(crate) fn plainer(self) -> Self {
+        match self {
+            Plain::Fitted => Plain::Thinned,
+            Plain::Thinned | Plain::Every => Plain::Every,
+        }
+    }
+}
+
 /// The path between two corners: where it begins and ends, the pieces
-/// fitted to it, and whether they are straight lines through its points.
+/// fitted to it, and how plainly they are drawn.
 struct Stretch {
     from: Node,
     to: Node,
     pieces: Vec<Piece>,
-    plain: bool,
+    plain: Plain,
+}
+
+/// Where segment `index` of `contour` begins and ends; the closing line of
+/// a contour that does not end where it began is segment
+/// `contour.segments.len()`.
+fn segment_ends(contour: &Contour, index: usize) -> (Point, Point) {
+    let begin = if index == 0 {
+        contour.start
+    } else {
+        contour.segments[index - 1].end()
+    };
+    let end = contour
+        .segments
+        .get(index)
+        .map_or(contour.start, Segment::end);
+    (begin, end)
 }
 
 /// The closed contour the stretches make, beginning with the first, with
@@ -1608,20 +1646,25 @@ struct Stretch {
 /// check of a curve at so many places can miss a small loop; and the lines
 /// of two sides can cross inside the tip of a spike, so that the corner
 /// put there lies behind the points that lead to it. So the contour is
-/// checked as a whole, and mended in two steps, a stretch at a time:
+/// checked as a whole, and mended a stretch at a time, as little as will
+/// do:
 ///
-/// 1. A stretch that takes part in a crossing is drawn again as straight
-///    lines through its points (see [`plain_stretch`]).
-/// 2. If it still crosses something, a corner is where the trouble is:
-///    the one between the two stretches that cross, if they meet at one,
-///    and otherwise the one at the end of the first. The stretches either
-///    side of it are joined, and the lines run through the points round
-///    the corner instead.
+/// 1. A stretch that takes part in a crossing is drawn as straight lines
+///    through its points (see [`plain_stretch`]), first thinned, then, if it
+///    still crosses, through every one of them. Lines through every point
+///    of two stretches cannot cross each other, since the points do not;
+///    only the lines that lead to a corner can.
+/// 2. If two such stretches still cross, the trouble is a corner: of the
+///    corners at the ends of the two, the one nearest where they cross. The
+///    stretches either side of it are joined, and the lines run through the
+///    points round the corner instead. Every other corner stays, and so do
+///    the curves of every stretch that crosses nothing.
 ///
 /// That goes on until nothing crosses, or one stretch is left that still
 /// does, which is for [`simple`].
 fn uncrossed(ring: &Ring, mut stretches: Vec<Stretch>, tolerance: f64) -> Contour {
     let count = ring.points.len();
+    let flatness = crossing::flatness(tolerance);
     loop {
         // Which stretch each segment of the contour comes from.
         let mut contour = Contour::new(stretches[0].from.at);
@@ -1634,38 +1677,42 @@ fn uncrossed(ring: &Ring, mut stretches: Vec<Stretch>, tolerance: f64) -> Contou
         let total = stretches.len();
         // The closing line, if there is one, is the last stretch's.
         let of = |segment: usize| owner.get(segment).copied().unwrap_or(total - 1);
-        let crossed: Vec<(usize, usize)> = crossing::crossings(&contour)
-            .into_iter()
-            .map(|(first, second)| (of(first), of(second)))
-            .collect();
-        let Some(&(first, second)) = crossed.first() else {
+        let crossed = crossing::crossings(&contour, flatness);
+        let Some(&(one, other)) = crossed.first() else {
             return contour;
         };
-        let mut fitted: Vec<usize> = crossed
+        let mut plainer: Vec<usize> = crossed
             .iter()
-            .flat_map(|&(first, second)| [first, second])
-            .filter(|&index| !stretches[index].plain)
+            .flat_map(|&(one, other)| [of(one), of(other)])
+            .filter(|&index| stretches[index].plain != Plain::Every)
             .collect();
-        if !fitted.is_empty() {
-            fitted.sort_unstable();
-            fitted.dedup();
-            for index in fitted {
-                let pieces = plain_stretch(ring, &stretches[index], tolerance);
-                stretches[index].pieces = pieces;
-                stretches[index].plain = true;
+        if !plainer.is_empty() {
+            plainer.sort_unstable();
+            plainer.dedup();
+            for index in plainer {
+                stretches[index].plain = stretches[index].plain.plainer();
+                stretches[index].pieces = plain_stretch(ring, &stretches[index], tolerance);
             }
             continue;
         }
         if total == 1 {
             return contour;
         }
-        // The corner to give up: the one the two stretches share, or the
-        // one at the end of the first.
-        let index = if first == 0 && second == total - 1 {
-            total - 1
-        } else {
-            first
-        };
+        // The corner to give up: of those at the ends of the two stretches
+        // (corner `k` ends stretch `k`), the nearest to both segments that
+        // cross.
+        let (first, second) = (of(one), of(other));
+        let (a, b) = (segment_ends(&contour, one), segment_ends(&contour, other));
+        let before = |index: usize| (index + total - 1) % total;
+        let mut nearest = (f64::INFINITY, first);
+        for corner in [before(first), first, before(second), second] {
+            let at = stretches[corner].to.at;
+            let away = distance_to_segment(at, a.0, a.1) + distance_to_segment(at, b.0, b.1);
+            if away < nearest.0 {
+                nearest = (away, corner);
+            }
+        }
+        let index = nearest.1;
         let next = (index + 1) % total;
         let mut to = stretches[next].to;
         if next == 0 {
@@ -1674,14 +1721,14 @@ fn uncrossed(ring: &Ring, mut stretches: Vec<Stretch>, tolerance: f64) -> Contou
         stretches[index].to = to;
         stretches.remove(next);
         let index = if next == 0 { index - 1 } else { index };
-        let pieces = plain_stretch(ring, &stretches[index], tolerance);
-        stretches[index].pieces = pieces;
-        stretches[index].plain = true;
+        stretches[index].plain = Plain::Every;
+        stretches[index].pieces = plain_stretch(ring, &stretches[index], tolerance);
     }
 }
 
 /// `stretch` as straight lines from its first corner through its points to
-/// its last.
+/// its last, as plainly as it says: thinned as [`polygon`] thins them, or
+/// through every one.
 ///
 /// A stretch's points can reach a little way round the corner at either
 /// end: the runs of points either side of a corner each take in some of
@@ -1690,8 +1737,7 @@ fn uncrossed(ring: &Ring, mut stretches: Vec<Stretch>, tolerance: f64) -> Contou
 /// the corner would double back. So the points at the start that are not
 /// yet past the first corner, along the side that leaves it, are left out,
 /// and so are the points at the end that are already past the last corner,
-/// along the side that arrives there. What is left is thinned as
-/// [`polygon`] thins it.
+/// along the side that arrives there.
 fn plain_stretch(ring: &Ring, stretch: &Stretch, tolerance: f64) -> Vec<Piece> {
     let (a, b) = (&stretch.from, &stretch.to);
     let mut first = a.cut;
@@ -1705,6 +1751,11 @@ fn plain_stretch(ring: &Ring, stretch: &Stretch, tolerance: f64) -> Vec<Piece> {
     let mut points = vec![a.at];
     points.extend((first..last).map(|index| ring.get(index)));
     points.push(b.at);
+    let tolerance = if stretch.plain == Plain::Every {
+        0.0
+    } else {
+        tolerance
+    };
     let line = polygon(&points, false, &FitOptions::new(tolerance));
     line.segments
         .into_iter()
@@ -1726,11 +1777,12 @@ fn plain_stretch(ring: &Ring, stretch: &Stretch, tolerance: f64) -> Vec<Piece> {
 /// not cross itself, unless it was given points that do, when it gives the
 /// contour back as it is: there is nothing better to be had.
 fn simple(contour: Contour, points: &[Point], options: &FitOptions) -> Contour {
-    if crossing::crossings(&contour).is_empty() {
+    let flatness = crossing::flatness(options.tolerance);
+    if crossing::crossings(&contour, flatness).is_empty() {
         return contour;
     }
     let thinned = polygon(points, true, options);
-    if crossing::crossings(&thinned).is_empty() {
+    if crossing::crossings(&thinned, flatness).is_empty() {
         return thinned;
     }
     let every = polygon(
@@ -1741,7 +1793,7 @@ fn simple(contour: Contour, points: &[Point], options: &FitOptions) -> Contour {
             ..*options
         },
     );
-    if crossing::crossings(&every).is_empty() {
+    if crossing::crossings(&every, flatness).is_empty() {
         every
     } else {
         contour
@@ -1881,6 +1933,9 @@ mod tests {
     fn pt(x: f64, y: f64) -> Point {
         Point::new(x, y)
     }
+
+    /// The flatness the tests look for crossings with.
+    const FLAT: f64 = 0.005;
 
     const SOFT: FitOptions = FitOptions {
         tolerance: 0.25,
@@ -2210,9 +2265,9 @@ mod tests {
             .line_to(pt(0.0, 20.0))
             .line_to(pt(20.0, 20.0))
             .close();
-        assert!(!crossing::crossings(&bow).is_empty());
+        assert!(!crossing::crossings(&bow, FLAT).is_empty());
         let mended = simple(bow, &points, &SOFT);
-        assert!(crossing::crossings(&mended).is_empty());
+        assert!(crossing::crossings(&mended, FLAT).is_empty());
         assert!((mended.signed_area() - 400.0).abs() < 1e-9, "{mended:?}");
         // One that does not cross is left as it is.
         let square = fit_closed(&points, &SOFT).unwrap();
@@ -2224,6 +2279,54 @@ mod tests {
         let every = plain_closed(&points, &SOFT, true).unwrap();
         assert!((every.signed_area() - 400.0).abs() < 1e-9);
         assert!(plain_closed(&points[..2], &SOFT, true).is_none());
+    }
+
+    #[test]
+    fn a_crossing_gives_up_the_corner_nearest_it_and_no_other() {
+        // A square of points 20 across, with stretches between corners at
+        // its own corners but for the fourth, put at (24, 10), beyond the
+        // side opposite. The line from it to the left side crosses the
+        // right side, two stretches away.
+        let points = along_polygon(&[pt(0.0, 0.0), pt(20.0, 0.0), pt(20.0, 20.0), pt(0.0, 20.0)]);
+        let ring = Ring { points: &points };
+        let (right, down, left, up) = (pt(1.0, 0.0), pt(0.0, 1.0), pt(-1.0, 0.0), pt(0.0, -1.0));
+        let astray = pt(24.0, 10.0);
+        let ends = [
+            (
+                corner(pt(0.0, 0.0), right, 0),
+                corner(pt(20.0, 0.0), right, 20),
+            ),
+            (
+                corner(pt(20.0, 0.0), down, 20),
+                corner(pt(20.0, 20.0), down, 40),
+            ),
+            (corner(pt(20.0, 20.0), left, 40), corner(astray, left, 60)),
+            (corner(astray, up, 60), corner(pt(0.0, 0.0), up, 80)),
+        ];
+        let stretches: Vec<Stretch> = ends
+            .into_iter()
+            .map(|(from, to)| {
+                let mut stretch = Stretch {
+                    from,
+                    to,
+                    pieces: Vec::new(),
+                    plain: Plain::Every,
+                };
+                stretch.pieces = plain_stretch(&ring, &stretch, 0.25);
+                stretch
+            })
+            .collect();
+        let mended = uncrossed(&ring, stretches, 0.25);
+        assert!(crossing::crossings(&mended, FLAT).is_empty(), "{mended:?}");
+        // The corner astray is given up, and the other three are kept.
+        let found = corners_of(&mended);
+        for kept in [pt(0.0, 0.0), pt(20.0, 0.0), pt(20.0, 20.0)] {
+            assert!(
+                found.iter().any(|at| at.distance(kept) < 1e-9),
+                "{kept:?} was lost: {found:?}"
+            );
+        }
+        assert!(found.iter().all(|at| at.distance(astray) > 1.0));
     }
 
     #[test]
@@ -2250,7 +2353,7 @@ mod tests {
                     let options = FitOptions::new(tolerance);
                     let contour = fit_closed(&points, &options).unwrap();
                     assert!(
-                        crossing::crossings(&contour).is_empty(),
+                        crossing::crossings(&contour, crossing::flatness(tolerance)).is_empty(),
                         "{degrees} degrees, tolerance {tolerance}: {contour:?}"
                     );
                 }

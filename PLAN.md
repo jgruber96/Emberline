@@ -399,10 +399,25 @@ hid them in the golden drawings as islands).
 - [x] A corner of an outline lies on the ink, or no further from it than
       the tolerance and what a picture loses of a point that sharp
       (`fit::corner_at`). A pen stroke that ended in a round tip a few
-      pixels wide used to end in a spike over a millimetre long, where the lines
-      of its nearly parallel sides crossed; the rounding and the fading of
-      a lost point were also counted twice. The golden drawing SVGs changed
+      pixels wide used to end in a spike over a millimetre long, where the
+      lines of its nearly parallel sides crossed; the rounding and the
+      fading of a lost point were also counted twice. The golden drawing SVGs changed
       again: the spikes at their stroke ends are gone.
+- [x] Review of the pull request, fixed: no outline wraps a neighbour's speck
+      and no hole is left outside its outline, as well as none crossing
+      (`outline::apart`); a contour that passes through another exactly at
+      a corner of its own is told from one that touches it
+      (`crossing::crossing_each_other`); the contours are compared through
+      a grid of cells, not sorted along `x` only, which grew with the
+      square of their number on a page standing on end; the flattening the
+      check looks with is a share of the tolerance, in any units; a
+      crossing gives up the corner nearest it and no other
+      (`fit::uncrossed`), after drawing the stretches through every point;
+      and outlines running the wrong way are left out before they can
+      push a neighbour about. A busy page of 5760 stars on a strip 1200 mm
+      long now traces in 1.5 s standing on end and lying down; before, it
+      took 5.1 s standing and 1.4 s lying. The golden files did not
+      change.
 
 #### Not built
 
@@ -492,6 +507,10 @@ xTool Studio: the badge should measure 51.2 mm across.
 | Every corner of the drawings traced in even light, in shadow and at an angle, at four tolerances, lies within twice the tolerance and a pixel of the traced points, more only by what a point that sharp loses | `ember-trace` `tests/corners.rs` |
 | A curve that loops over its points, reaches its corner from beyond it or leaves it across its side is refused; a path that crosses itself is drawn through its points; a thin bar and a sharp spike, turned three ways, never cross themselves at five tolerances | `fit::tests` |
 | A figure of eight, a loop in one curve, a hook, a cusp at a corner and a fold are found; a square, a circle and a sharp spike are not | `crossing::tests` |
+| Contours that cross are told from those that touch: at a corner, along a side, from inside, and passing through exactly at corners of their own; a point is inside, outside or on; long edges among many short ones are all looked at, and boxes found overlapping are those a pairwise search finds | `crossing::tests` |
+| A speck a letter's fitted outline wrapped is let out, a hole left outside its outline is taken back in, contours as they should be are left alone, and an outline running the wrong way pushes nothing about | `outline::tests` |
+| A crossing gives up the corner nearest it and keeps the other three | `fit::tests`, `a_crossing_gives_up_the_corner_nearest_it_and_no_other` |
+| A busy strip of stars traces as fast standing on end as lying down, within twice; measured 1.5 s each way for 5760 stars | `tests/budget.rs`, `perf_a_busy_page_standing_on_end_is_traced_as_fast_as_lying_down` (release build), and a short strip in every run |
 | A stroke comes back down its middle, crossing strokes end at one point, a ring is one loop, a thick stroke grows no whiskers | `centreline::tests` |
 | A pen drawing in shadow traces with the automatic threshold once flattened, at the bar of the drawing in even light less half a point (97.5%); as it is, the shadow is traced | `tests/roundtrip.rs`, `a_drawing_in_shadow_traces_once_it_is_flattened` |
 | A faint pencil drawing in grain does too: overlap 94%, the same strokes, at most two and a half times its lines and curves, the pencil measured within 0.2 mm | `tests/roundtrip.rs`, `a_faint_pencil_drawing_traces_once_it_is_flattened` |
