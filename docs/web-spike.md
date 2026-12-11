@@ -450,7 +450,14 @@ computer or a tablet, and that is not yet a need anyone has stated.
 What I would do now, cheaply, is keep the door open. Add a CI job that
 builds the engine for `wasm32-unknown-unknown` and checks a golden job's
 bytes there, so that nothing that would close it lands unnoticed. That is
-a change to CI, so it is the owner's call. Revisit the web app after
+a change to CI, so it is the owner's call.
+
+*Since then:* the owner asked for the build half of that. CI's `wasm` job
+builds the engine crates for `wasm32-unknown-unknown` whenever one of them
+or the workspace's manifests change, and is part of "CI result" (decision
+36). It does not check bytes in WebAssembly.
+
+Revisit the web app after
 Phase 3, if someone asks for it. Start with the smaller first version,
 and only after the HEVC question is settled or HEIC is left out.
 

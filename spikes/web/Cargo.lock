@@ -197,6 +197,7 @@ dependencies = [
  "ember-core",
  "ember-export",
  "ember-geom",
+ "ember-import",
  "ember-photo",
  "ember-sim",
  "ember-text",
