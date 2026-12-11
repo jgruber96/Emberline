@@ -1,0 +1,6 @@
+# Built and generated; none of it is committed.
+/target/
+/page/pkg/
+/photos/
+/out/
+/bench/node_modules/

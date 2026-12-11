@@ -1,0 +1,78 @@
+/* The spike's page uses the system's own colours only (Canvas, CanvasText
+   and their kin): the app's rule is that no colour is written outside its
+   theme file, and this page is not the app. */
+:root {
+  color-scheme: light dark;
+  font: 14px/1.45 system-ui, sans-serif;
+}
+body {
+  margin: 0 auto;
+  max-width: 1200px;
+  padding: 16px 24px 48px;
+}
+h1 {
+  font-size: 20px;
+  margin: 0 0 4px;
+}
+h2 {
+  font-size: 14px;
+  margin: 16px 0 4px;
+}
+.muted {
+  opacity: 0.7;
+}
+.drop {
+  border: 2px dashed GrayText;
+  border-radius: 8px;
+  padding: 16px;
+  text-align: center;
+  margin: 16px 0;
+}
+.drop.over {
+  border-style: solid;
+  border-color: Highlight;
+}
+.drop p {
+  margin: 4px 0;
+}
+.pick input {
+  display: block;
+  margin: 6px auto 0;
+}
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  align-items: end;
+}
+.controls label {
+  display: grid;
+  gap: 2px;
+}
+#problems {
+  border-left: 3px solid Mark;
+  padding: 4px 12px;
+  margin: 12px 0;
+}
+.result {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 24px;
+  margin-top: 16px;
+}
+figure {
+  margin: 0;
+}
+#preview {
+  max-width: 100%;
+  border: 1px solid GrayText;
+}
+pre {
+  white-space: pre-wrap;
+  font-size: 12px;
+}
+@media (max-width: 760px) {
+  .result {
+    grid-template-columns: 1fr;
+  }
+}

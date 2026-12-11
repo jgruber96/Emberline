@@ -1,0 +1,13 @@
+{
+  "name": "emberline-web-spike-bench",
+  "private": true,
+  "description": "Drives Chrome, Firefox and WebKit through the web spike's measurements and checks (docs/web-spike.md). Development only; never part of the page.",
+  "type": "module",
+  "scripts": {
+    "bench": "node run.mjs",
+    "check": "node check.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.66.0"
+  }
+}

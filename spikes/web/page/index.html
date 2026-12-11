@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!--
+      The first of the app's five guards, as a browser has it: the page may
+      load and ask for nothing outside its own origin. The server sends the
+      same policy as a header, which also covers the worker.
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; img-src 'self' blob:; style-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Emberline web spike</title>
+    <link rel="stylesheet" href="./style.css" />
+    <script type="module" src="./main.js"></script>
+  </head>
+  <body>
+    <header>
+      <h1>Emberline web spike</h1>
+      <p>
+        The engine compiled to WebAssembly, in a worker. Nothing you open leaves this page: the picture is read in
+        the browser, and the files are made in the browser and handed to it to save.
+      </p>
+    </header>
+
+    <main>
+      <section id="drop" class="drop" tabindex="0">
+        <p><strong>Drop a photo here</strong>, or <label class="pick">choose one <input id="file" type="file" accept=".png,.jpg,.jpeg,.heic,.heif,image/png,image/jpeg,image/heic" /></label></p>
+        <p class="muted">PNG, JPEG or HEIC.</p>
+      </section>
+
+      <section class="controls">
+        <label>Source
+          <select id="source">
+            <option value="photo" selected>Photo</option>
+            <option value="clip_art">Clip art (traced to an SVG)</option>
+            <option value="drawing">Drawing (traced to an SVG)</option>
+          </select>
+        </label>
+        <label>Material <select id="material"></select></label>
+        <label>Preview
+          <select id="stage">
+            <option value="source">Source</option>
+            <option value="prepared">Prepared</option>
+            <option value="output">Output</option>
+            <option value="burn" selected>Burn</option>
+          </select>
+        </label>
+        <button id="run" disabled>Make the job</button>
+      </section>
+
+      <section id="problems" hidden></section>
+
+      <section class="result">
+        <figure>
+          <img id="preview" alt="" hidden />
+          <figcaption id="caption"></figcaption>
+        </figure>
+        <div>
+          <h2>Files</h2>
+          <ul id="files"><li class="muted">None yet.</li></ul>
+          <h2>Log</h2>
+          <pre id="log"></pre>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>
