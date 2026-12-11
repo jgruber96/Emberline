@@ -13,8 +13,9 @@ use ember_core::job::Operation;
 use ember_core::vector::{Contour, Path, Point, VectorArt, VectorLayer};
 
 use crate::contour::{Contours, follow};
+use crate::crossing;
 use crate::field::Field;
-use crate::fit::{FitOptions, fit_closed};
+use crate::fit::{FitOptions, fit_closed, plain_closed};
 use crate::region::{Cleaned, clean};
 use crate::source::Source;
 use crate::threshold::{Threshold, threshold};
@@ -197,6 +198,12 @@ pub(crate) fn onto_page(contour: Contour, pixel_mm: [f64; 2], page: Size) -> Con
 
 /// Fits a path to each shape of `contours`, and puts every contour through
 /// `place`, which takes it from pixels to where it belongs.
+///
+/// Each contour is fitted on its own, and does not cross itself (see
+/// [`fit_closed`]). Two contours closer together than the tolerance can
+/// still be fitted across each other: two shapes a hair apart, or a hole
+/// near its outline. So the layer is then checked as a whole, and kept
+/// apart as [`apart`] says.
 pub(crate) fn fit_shapes(
     contours: &Contours,
     tolerance_px: f64,
@@ -206,29 +213,115 @@ pub(crate) fn fit_shapes(
         tolerance: tolerance_px,
         corner_radius: CORNER_RADIUS_PX,
     };
-    let mut paths = Vec::with_capacity(contours.shapes.len());
-    for shape in &contours.shapes {
-        // The outline runs clockwise and encloses something, or the shape
-        // is nothing a laser could show.
-        let Some(outline) = fit_closed(&shape.outline, &fit)
-            .map(&place)
-            .filter(|contour| contour.signed_area() > 0.0)
-        else {
-            continue;
-        };
-        let mut contours = vec![outline];
-        for hole in &shape.holes {
-            // A hole runs the other way.
-            if let Some(hole) = fit_closed(hole, &fit)
-                .map(&place)
-                .filter(|contour| contour.signed_area() < 0.0)
-            {
-                contours.push(hole);
+    // Every contour that can be fitted, in order: each shape's outline,
+    // then its holes.
+    let mut fitted = Vec::new();
+    for (index, shape) in contours.shapes.iter().enumerate() {
+        for (order, points) in std::iter::once(&shape.outline)
+            .chain(&shape.holes)
+            .enumerate()
+        {
+            if let Some(contour) = fit_closed(points, &fit) {
+                fitted.push(Fitted {
+                    shape: index,
+                    hole: order > 0,
+                    points,
+                    contour,
+                    plain: Plain::Fitted,
+                });
             }
         }
-        paths.push(Path::new(contours));
+    }
+    apart(&mut fitted, &fit);
+
+    let mut paths: Vec<Path> = Vec::with_capacity(contours.shapes.len());
+    let mut current = None;
+    for each in fitted {
+        let placed = place(each.contour);
+        if !each.hole {
+            // The outline runs clockwise and encloses something, or the
+            // shape is nothing a laser could show.
+            current = (placed.signed_area() > 0.0).then_some(each.shape);
+            if current.is_some() {
+                paths.push(Path::new(vec![placed]));
+            }
+        } else if current == Some(each.shape) && placed.signed_area() < 0.0 {
+            // A hole runs the other way.
+            paths.last_mut().expect("its outline").contours.push(placed);
+        }
     }
     paths
+}
+
+/// How plainly a contour is drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Plain {
+    /// Fitted with lines and curves.
+    Fitted,
+    /// Straight lines that keep closer to the points than the tolerance.
+    Thinned,
+    /// A straight line from each point to the next.
+    Every,
+}
+
+/// One contour of a layer as it is being fitted.
+struct Fitted<'a> {
+    /// The shape it belongs to, and whether it is one of the shape's holes.
+    shape: usize,
+    hole: bool,
+    /// The points it was traced from, and the contour so far.
+    points: &'a [Point],
+    contour: Contour,
+    plain: Plain,
+}
+
+/// Mends the contours of a layer that cross each other.
+///
+/// Of two contours that cross, the one with more left to give gives way:
+/// it is drawn more plainly, as straight lines that keep closer to its
+/// points (see [`plain_closed`]); between two that have as much, the
+/// smaller, since a speck beside a letter matters less than the letter.
+/// That goes on until nothing crosses. It must end: the points of two
+/// contours never cross, being traced from different edges, and once every
+/// contour that crosses another is drawn through every one of its points,
+/// none does.
+fn apart(fitted: &mut [Fitted], fit: &FitOptions) {
+    loop {
+        let contours: Vec<&Contour> = fitted.iter().map(|each| &each.contour).collect();
+        let mut gives_way = vec![false; fitted.len()];
+        for (a, b) in crossing::crossing_each_other(&contours) {
+            let give = |index: usize| {
+                (
+                    fitted[index].plain,
+                    fitted[index].contour.signed_area().abs(),
+                )
+            };
+            let (first, second) = (give(a), give(b));
+            let index = if first.0 != second.0 {
+                if first.0 < second.0 { a } else { b }
+            } else if first.1 <= second.1 {
+                a
+            } else {
+                b
+            };
+            if fitted[index].plain != Plain::Every {
+                gives_way[index] = true;
+            }
+        }
+        if !gives_way.contains(&true) {
+            return;
+        }
+        for (each, _) in fitted.iter_mut().zip(gives_way).filter(|(_, give)| *give) {
+            each.plain = if each.plain == Plain::Fitted {
+                Plain::Thinned
+            } else {
+                Plain::Every
+            };
+            if let Some(contour) = plain_closed(each.points, fit, each.plain == Plain::Every) {
+                each.contour = contour;
+            }
+        }
+    }
 }
 
 #[cfg(test)]

@@ -21,7 +21,14 @@
 //!    for joints, each with the direction the path has there. A search over
 //!    them finds the fewest lines and cubic Béziers that pass through
 //!    joints, keep their directions, and stay within the tolerance of every
-//!    point between.
+//!    point between. The tolerance holds both ways: no curve strays further
+//!    than it from the points, and none sets off from a corner, or arrives
+//!    at one, turned back against the side it belongs to.
+//! 4. **No crossings.** A closed path is checked for crossing itself. A
+//!    stretch between two corners that crosses something is drawn again as
+//!    straight lines through its points, and if that still crosses, the
+//!    corner where the trouble is gives way to the points round it. The
+//!    points of a traced outline never cross, so in the end nothing does.
 //!
 //! # Where the methods come from
 //!
@@ -37,6 +44,7 @@
 
 use ember_core::vector::{Contour, Point, Segment};
 
+use crate::crossing;
 use crate::geom::{Line, best_line, distance_to_segment, right_of, turn, unit, unit_or};
 
 /// How closely and how sharply a path is fitted.
@@ -80,13 +88,46 @@ impl FitOptions {
 /// Fits a closed path to `points`, a closed string in which the last point
 /// joins back to the first. Returns `None` if there are fewer than three
 /// distinct points.
+///
+/// The path does not cross itself unless the points do: where the best fit
+/// would, the stretches it would cross in are drawn as straight lines
+/// instead, and failing that the whole path is.
 pub fn fit_closed(points: &[Point], options: &FitOptions) -> Option<Contour> {
     let options = options.sane();
     let mut points = distinct(points, true);
     if points.len() < 3 {
         return None;
     }
-    Some(closed_path(&mut points, &options).unwrap_or_else(|| polygon(&points, true, &options)))
+    let fitted =
+        closed_path(&mut points, &options).unwrap_or_else(|| polygon(&points, true, &options));
+    Some(simple(fitted, &points, &options))
+}
+
+/// A closed path through `points` of straight lines only: with `every`,
+/// through every one of the points; otherwise thinned to keep closer to
+/// them than the tolerance, unless that would make it cross itself.
+/// Returns `None` where [`fit_closed`] does.
+///
+/// It is what is left when a fitted path comes too close to another for
+/// the two to be told apart: points traced from two edges never cross,
+/// so lines through every one of them cannot cross either.
+pub(crate) fn plain_closed(points: &[Point], options: &FitOptions, every: bool) -> Option<Contour> {
+    let options = options.sane();
+    let points = distinct(points, true);
+    if points.len() < 3 {
+        return None;
+    }
+    let all = FitOptions {
+        tolerance: 0.0,
+        ..options
+    };
+    if !every {
+        let thinned = polygon(&points, true, &options);
+        if crossing::crossings(&thinned).is_empty() {
+            return Some(thinned);
+        }
+    }
+    Some(polygon(&points, true, &all))
 }
 
 /// Fits an open path to `points`, from the first to the last. Returns
@@ -983,7 +1024,7 @@ fn piece_between(
     // timed to fall, both of which can flatter it slightly.
     let allowed = CURVE_SHARE * tolerance;
     let (cubic, error) = fit_cubic(scratch, a.at, a.tangent, b.at, b.tangent, allowed, false);
-    (error <= allowed).then_some(Piece {
+    (error <= allowed && well_behaved(ring, a, b, &cubic, tolerance)).then_some(Piece {
         segment: Segment::Cubic {
             ctrl1: cubic[1],
             ctrl2: cubic[2],
@@ -994,6 +1035,79 @@ fn piece_between(
         forced: false,
     })
 }
+
+/// Whether a cubic fitted from node `a` to node `b` keeps to the path the
+/// points between them describe: it sets off from a corner, and arrives at
+/// one, going the way the path does there, and no part of it strays further
+/// than `tolerance` from the path.
+///
+/// The fit itself only asks the other question, how far each point is from
+/// the curve. A curve can answer that well and still swing out in a loop
+/// between two points, or reach a corner turned back on itself, and either
+/// makes the outline cross itself: a speck of ink outside the shape, and a
+/// place covered twice.
+fn well_behaved(ring: &Ring, a: &Node, b: &Node, cubic: &[Point; 4], tolerance: f64) -> bool {
+    // A free end leaves or arrives along its first control point that is
+    // not on it. At a corner, or the end of an open path, that has to be
+    // about the way of the side it belongs to: a curve that arrives at a
+    // corner from across it, or from beyond it, makes a hook there, and
+    // the curve on the other side of the corner can cross it.
+    let leaves = [cubic[1], cubic[2], cubic[3]]
+        .into_iter()
+        .map(|point| point - cubic[0])
+        .find(|v| v.length() > 1e-9);
+    let arrives = [cubic[2], cubic[1], cubic[0]]
+        .into_iter()
+        .map(|point| cubic[3] - point)
+        .find(|v| v.length() > 1e-9);
+    let along = |direction: Option<Point>, heading: Point| {
+        direction.is_some_and(|direction| unit(direction).dot(heading) >= CORNER_LEAN)
+    };
+    if (a.tangent.is_none() && !along(leaves, a.heading))
+        || (b.tangent.is_none() && !along(arrives, b.heading))
+    {
+        return false;
+    }
+
+    // The path: from `a`, through the points, to `b`. The curve is looked
+    // at every so often along it, closely enough that a loop big enough
+    // to matter cannot fall between two looks.
+    let mut path = Vec::with_capacity(b.cut.saturating_sub(a.cut) + 2);
+    path.push(a.at);
+    path.extend((a.cut..b.cut).map(|index| ring.get(index)));
+    path.push(b.at);
+    let sides = path.len() - 1;
+    let reach: f64 = cubic.windows(2).map(|pair| pair[0].distance(pair[1])).sum();
+    let looks = ((reach / STRAY_STEP).ceil() as usize).clamp(8, MOST_LOOKS);
+    (1..looks).all(|step| {
+        let u = step as f64 / looks as f64;
+        let point = cubic_at(cubic, u);
+        // A curve that keeps to the path is near the same share of it as
+        // of the curve: look there first, and further off after.
+        let guess = ((u * sides as f64) as usize).min(sides - 1);
+        (0..sides).any(|offset| {
+            [guess + offset, guess.wrapping_sub(offset)]
+                .into_iter()
+                .take(if offset == 0 { 1 } else { 2 })
+                .filter(|&side| side < sides)
+                .any(|side| distance_to_segment(point, path[side], path[side + 1]) <= tolerance)
+        })
+    })
+}
+
+/// How far a curve may set off from a corner, or arrive at one, from the
+/// way of the side it belongs to: the cosine of thirty degrees. Within it
+/// a curve can follow the rounding a picture gives every corner; past it,
+/// the curves either side of a right angle can both set off along the
+/// diagonal and cross there.
+const CORNER_LEAN: f64 = 0.866;
+
+/// The longest step, in the points' units, between two looks at a curve
+/// for whether it strays from its points.
+const STRAY_STEP: f64 = 0.5;
+
+/// The most looks at one curve for whether it strays.
+const MOST_LOOKS: usize = 96;
 
 /// The fewest lines and curves that lead from the first of `nodes` to the
 /// last through some of the others, each within the tolerance of the points
@@ -1064,7 +1178,7 @@ fn fewest_pieces(ring: &Ring, nodes: &[Node], tolerance: f64) -> Vec<Piece> {
             ring.sample(a.cut, b.cut, &mut scratch);
             let (cubic, error) =
                 fit_cubic(&scratch, a.at, a.tangent, b.at, b.tangent, tolerance, true);
-            if error < piece.error {
+            if error < piece.error && well_behaved(ring, a, b, &cubic, tolerance) {
                 piece.segment = Segment::Cubic {
                     ctrl1: cubic[1],
                     ctrl2: cubic[2],
@@ -1371,7 +1485,6 @@ fn closed_path(points: &mut Vec<Point>, options: &FitOptions) -> Option<Contour>
 
     // Go round from the first corner, a stretch at a time.
     let start = joints[first_corner].at;
-    let mut contour = Contour::new(start);
     let corner_node = |at: Point, heading: Point, cut: usize| Node {
         at,
         tangent: None,
@@ -1384,6 +1497,7 @@ fn closed_path(points: &mut Vec<Point>, options: &FitOptions) -> Option<Contour>
         runs[first_corner].line.dir,
         runs[first_corner].first,
     )];
+    let mut stretches = Vec::new();
     for step in 0..runs.len() {
         let index = (first_corner + step) % runs.len();
         // Runs met after going round the end of the points count on.
@@ -1395,7 +1509,12 @@ fn closed_path(points: &mut Vec<Point>, options: &FitOptions) -> Option<Contour>
             let at = joints[next].at;
             let cut = run.last + 1 + shift;
             nodes.push(corner_node(at, run.line.dir, cut));
-            contour = extend(contour, &stretch(&ring, &nodes, tolerance));
+            stretches.push(Stretch {
+                from: nodes[0],
+                to: nodes[nodes.len() - 1],
+                pieces: stretch(&ring, &nodes, tolerance),
+                plain: false,
+            });
             nodes.clear();
             // The next stretch begins past any blunted tip that was left
             // out, which may be round the end of the points.
@@ -1406,7 +1525,166 @@ fn closed_path(points: &mut Vec<Point>, options: &FitOptions) -> Option<Contour>
             nodes.push(corner_node(at, runs[next].line.dir, resume));
         }
     }
-    Some(contour.close())
+    Some(uncrossed(&ring, stretches, tolerance))
+}
+
+/// The path between two corners: where it begins and ends, the pieces
+/// fitted to it, and whether they are straight lines through its points.
+struct Stretch {
+    from: Node,
+    to: Node,
+    pieces: Vec<Piece>,
+    plain: bool,
+}
+
+/// The closed contour the stretches make, beginning with the first, with
+/// no part of it crossing another, as far as that can be had by drawing
+/// stretches as straight lines through their points.
+///
+/// Every piece is held to the points it was fitted to, and the points do
+/// not cross. But two pieces can each keep to their own points and still
+/// cross each other where the shape is narrower than the tolerance; the
+/// check of a curve at so many places can miss a small loop; and the lines
+/// of two sides can cross inside the tip of a spike, so that the corner
+/// put there lies behind the points that lead to it. So the contour is
+/// checked as a whole, and mended in two steps, a stretch at a time:
+///
+/// 1. A stretch that takes part in a crossing is drawn again as straight
+///    lines through its points (see [`plain_stretch`]).
+/// 2. If it still crosses something, a corner is where the trouble is:
+///    the one between the two stretches that cross, if they meet at one,
+///    and otherwise the one at the end of the first. The stretches either
+///    side of it are joined, and the lines run through the points round
+///    the corner instead.
+///
+/// That goes on until nothing crosses, or one stretch is left that still
+/// does, which is for [`simple`].
+fn uncrossed(ring: &Ring, mut stretches: Vec<Stretch>, tolerance: f64) -> Contour {
+    let count = ring.points.len();
+    loop {
+        // Which stretch each segment of the contour comes from.
+        let mut contour = Contour::new(stretches[0].from.at);
+        let mut owner = Vec::new();
+        for (index, stretch) in stretches.iter().enumerate() {
+            contour = extend(contour, &stretch.pieces);
+            owner.extend(std::iter::repeat_n(index, stretch.pieces.len()));
+        }
+        let contour = contour.close();
+        let total = stretches.len();
+        // The closing line, if there is one, is the last stretch's.
+        let of = |segment: usize| owner.get(segment).copied().unwrap_or(total - 1);
+        let crossed: Vec<(usize, usize)> = crossing::crossings(&contour)
+            .into_iter()
+            .map(|(first, second)| (of(first), of(second)))
+            .collect();
+        let Some(&(first, second)) = crossed.first() else {
+            return contour;
+        };
+        let mut fitted: Vec<usize> = crossed
+            .iter()
+            .flat_map(|&(first, second)| [first, second])
+            .filter(|&index| !stretches[index].plain)
+            .collect();
+        if !fitted.is_empty() {
+            fitted.sort_unstable();
+            fitted.dedup();
+            for index in fitted {
+                let pieces = plain_stretch(ring, &stretches[index], tolerance);
+                stretches[index].pieces = pieces;
+                stretches[index].plain = true;
+            }
+            continue;
+        }
+        if total == 1 {
+            return contour;
+        }
+        // The corner to give up: the one the two stretches share, or the
+        // one at the end of the first.
+        let index = if first == 0 && second == total - 1 {
+            total - 1
+        } else {
+            first
+        };
+        let next = (index + 1) % total;
+        let mut to = stretches[next].to;
+        if next == 0 {
+            to.cut += count;
+        }
+        stretches[index].to = to;
+        stretches.remove(next);
+        let index = if next == 0 { index - 1 } else { index };
+        let pieces = plain_stretch(ring, &stretches[index], tolerance);
+        stretches[index].pieces = pieces;
+        stretches[index].plain = true;
+    }
+}
+
+/// `stretch` as straight lines from its first corner through its points to
+/// its last.
+///
+/// A stretch's points can reach a little way round the corner at either
+/// end: the runs of points either side of a corner each take in some of
+/// its rounding, and which run a point falls in says little about which
+/// side of the corner it is on. Lines through those points and then to
+/// the corner would double back. So the points at the start that are not
+/// yet past the first corner, along the side that leaves it, are left out,
+/// and so are the points at the end that are already past the last corner,
+/// along the side that arrives there. What is left is thinned as
+/// [`polygon`] thins it.
+fn plain_stretch(ring: &Ring, stretch: &Stretch, tolerance: f64) -> Vec<Piece> {
+    let (a, b) = (&stretch.from, &stretch.to);
+    let mut first = a.cut;
+    while first < b.cut && (ring.get(first) - a.at).dot(a.heading) <= 0.0 {
+        first += 1;
+    }
+    let mut last = b.cut;
+    while last > first && (ring.get(last - 1) - b.at).dot(b.heading) >= 0.0 {
+        last -= 1;
+    }
+    let mut points = vec![a.at];
+    points.extend((first..last).map(|index| ring.get(index)));
+    points.push(b.at);
+    let line = polygon(&points, false, &FitOptions::new(tolerance));
+    line.segments
+        .into_iter()
+        .map(|segment| Piece {
+            segment,
+            error: 0.0,
+            cubic: false,
+            forced: false,
+        })
+        .collect()
+}
+
+/// `contour`, fitted to the closed string `points`, if it does not cross
+/// itself; otherwise the polygon through the points, thinned, or failing
+/// that every one of them.
+///
+/// The points do not cross themselves: a traced outline follows the edge
+/// of a shape, which does not. So this always ends in a contour that does
+/// not cross itself, unless it was given points that do, when it gives the
+/// contour back as it is: there is nothing better to be had.
+fn simple(contour: Contour, points: &[Point], options: &FitOptions) -> Contour {
+    if crossing::crossings(&contour).is_empty() {
+        return contour;
+    }
+    let thinned = polygon(points, true, options);
+    if crossing::crossings(&thinned).is_empty() {
+        return thinned;
+    }
+    let every = polygon(
+        points,
+        true,
+        &FitOptions {
+            tolerance: 0.0,
+            ..*options
+        },
+    );
+    if crossing::crossings(&every).is_empty() {
+        every
+    } else {
+        contour
+    }
 }
 
 /// A closed path with no corners in it: smooth all the way round.
@@ -1818,6 +2096,103 @@ mod tests {
         let (free, error) = fit_cubic(&data, pt(1.0, 0.0), None, pt(0.0, 1.0), None, 1e-3, true);
         assert!(error < 2.5e-3, "{error}");
         assert!(free[1].distance(cubic[1]) < 0.03 && free[2].distance(cubic[2]) < 0.03);
+    }
+
+    /// A node with no direction of its own, as a corner is, heading the
+    /// way given.
+    fn corner(at: Point, heading: Point, cut: usize) -> Node {
+        Node {
+            at,
+            tangent: None,
+            heading,
+            cut,
+            curved: false,
+        }
+    }
+
+    #[test]
+    fn a_curve_must_keep_to_its_points_both_ways() {
+        // Points along a straight line from (0, 0) to (10, 0), between two
+        // corners.
+        let points: Vec<Point> = (0..=10).map(|x| pt(f64::from(x), 0.0)).collect();
+        let ring = Ring { points: &points };
+        let right = pt(1.0, 0.0);
+        let (a, b) = (
+            corner(pt(0.0, 0.0), right, 1),
+            corner(pt(10.0, 0.0), right, 10),
+        );
+        // A curve that follows them is accepted.
+        let follows = [pt(0.0, 0.0), pt(3.0, 0.1), pt(7.0, 0.1), pt(10.0, 0.0)];
+        assert!(well_behaved(&ring, &a, &b, &follows, 0.25));
+        // One that swings out in a loop between them is not, though each
+        // point is near some part of it: the loop passes over them all.
+        let looped = [pt(0.0, 0.0), pt(16.0, 6.0), pt(-6.0, 6.0), pt(10.0, 0.0)];
+        assert!(!well_behaved(&ring, &a, &b, &looped, 0.25));
+        // Nor is one that reaches its corner from beyond it, a hook too
+        // small to stray from the points.
+        let hooked = [pt(0.0, 0.0), pt(6.0, 0.0), pt(10.1, -0.1), pt(10.0, 0.0)];
+        assert!(!well_behaved(&ring, &a, &b, &hooked, 0.25));
+        // Or one that leaves its corner across the side it belongs to.
+        let across = [pt(0.0, 0.0), pt(0.1, 0.2), pt(7.0, 0.0), pt(10.0, 0.0)];
+        assert!(!well_behaved(&ring, &a, &b, &across, 0.25));
+    }
+
+    #[test]
+    fn a_path_that_would_cross_itself_is_drawn_through_its_points() {
+        // A square of points, and a contour fitted to it that crosses
+        // itself: the last two corners swapped over.
+        let points = along_polygon(&[pt(0.0, 0.0), pt(20.0, 0.0), pt(20.0, 20.0), pt(0.0, 20.0)]);
+        let bow = Contour::new(pt(0.0, 0.0))
+            .line_to(pt(20.0, 0.0))
+            .line_to(pt(0.0, 20.0))
+            .line_to(pt(20.0, 20.0))
+            .close();
+        assert!(!crossing::crossings(&bow).is_empty());
+        let mended = simple(bow, &points, &SOFT);
+        assert!(crossing::crossings(&mended).is_empty());
+        assert!((mended.signed_area() - 400.0).abs() < 1e-9, "{mended:?}");
+        // One that does not cross is left as it is.
+        let square = fit_closed(&points, &SOFT).unwrap();
+        assert_eq!(simple(square.clone(), &points, &SOFT), square);
+        // Drawn plainly, the square is its four sides, or every point.
+        let plain = plain_closed(&points, &SOFT, false).unwrap();
+        assert_eq!(lines_and_cubics(&plain), (4, 0));
+        assert!((plain.signed_area() - 400.0).abs() < 1e-9);
+        let every = plain_closed(&points, &SOFT, true).unwrap();
+        assert!((every.signed_area() - 400.0).abs() < 1e-9);
+        assert!(plain_closed(&points[..2], &SOFT, true).is_none());
+    }
+
+    #[test]
+    fn thin_bars_and_sharp_spikes_never_cross_themselves() {
+        // A bar a pixel and a half wide, and a spike ten degrees across,
+        // each turned off the axes, at every tolerance a person can reach:
+        // where the old fitting left hooks and loops.
+        let turn_by = |points: &[Point], degrees: f64| {
+            let (sin, cos) = (
+                libm::sin(degrees.to_radians()),
+                libm::cos(degrees.to_radians()),
+            );
+            points
+                .iter()
+                .map(|p| pt(50.0 + p.x * cos - p.y * sin, 50.0 + p.x * sin + p.y * cos))
+                .collect::<Vec<_>>()
+        };
+        let bar = along_polygon(&[pt(-30.0, 0.0), pt(30.0, 0.0), pt(30.0, 1.5), pt(-30.0, 1.5)]);
+        let spike = along_polygon(&[pt(-30.0, -6.0), pt(40.0, 0.0), pt(-30.0, 6.0)]);
+        for shape in [&bar, &spike] {
+            for degrees in [0.0, 7.0, 33.0] {
+                let points = turn_by(shape, degrees);
+                for tolerance in [0.1, 0.25, 0.65, 1.0, 1.5] {
+                    let options = FitOptions::new(tolerance);
+                    let contour = fit_closed(&points, &options).unwrap();
+                    assert!(
+                        crossing::crossings(&contour).is_empty(),
+                        "{degrees} degrees, tolerance {tolerance}: {contour:?}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]

@@ -75,8 +75,9 @@ the result to an object (`ember-geom`), and anything with a user interface.
 | `threshold` | Divides ink from paper: `Auto` (Otsu, 1979), `Level`, or `Adaptive` (Sauvola and Pietikäinen, 2000). |
 | `field` | The result: one number a pixel, greater than zero for ink, whose size says how far the pixel is from the edge. The preview is its bitmap, `Field::mask`. |
 | `contour` | Follows the edge between ink and paper to a fraction of a pixel (marching squares): closed outlines, holes running the other way. |
-| `fit` | Fits the fewest lines and cubic Béziers to a string of points within a tolerance, with corners where no smooth curve passes. One cubic is fitted as in Schneider (Graphics Gems, 1990); the joints are chosen by a search for the fewest pieces, as in Plass and Stone (SIGGRAPH 1983); corners are put where the lines of the straight runs either side cross, an idea from Selinger's description of Potrace (2003). |
-| `outline` | The outline trace in one call: threshold, cleanup, contours, fitting, millimetres. |
+| `fit` | Fits the fewest lines and cubic Béziers to a string of points within a tolerance, with corners where no smooth curve passes. One cubic is fitted as in Schneider (Graphics Gems, 1990); the joints are chosen by a search for the fewest pieces, as in Plass and Stone (SIGGRAPH 1983); corners are put where the lines of the straight runs either side cross, an idea from Selinger's description of Potrace (2003). The tolerance holds both ways: every curve is sampled and must keep within it of the points, and none may leave or reach a corner turned back against its side. A closed path that still crosses itself has the stretch between two corners where it crosses drawn as straight lines through its points, and corners give way until nothing crosses. |
+| `crossing` | Finds where a fitted contour crosses itself, folds back on itself, or crosses another, by flattening it and sweeping a line across the edges (de Berg et al., *Computational Geometry*, chapter 2). |
+| `outline` | The outline trace in one call: threshold, cleanup, contours, fitting, millimetres. Outlines and holes that would cross one another once fitted are drawn plainer, the smaller first, so no filled layer overlaps itself: xTool Studio fills by the even-odd rule, where an overlap is cut out. |
 | `centreline` | The centreline trace in one call: the ink is thinned to lines a pixel wide (Zhang and Suen, 1984), read as strokes between ends and meeting places, and each stroke is moved to the middle of its ink before it is fitted. |
 
 Everything is written here, from the papers named. Nothing is taken from
@@ -149,6 +150,7 @@ Recorded so that nobody is surprised, and measured by the round-trip suite:
   holds that to 5 s to make ready and 10 s a trace. Nothing has been
   done for speed beyond that, and the minimum-feature check and the
   multi-tone trace have no budget of their own.
+- **Shapes narrower than the tolerance.** Where a curve cannot be fitted without crossing the path somewhere else, as in a spike or a bar a pixel or two wide, or where two corners land a fraction of a pixel apart in the wrong order, that stretch is drawn as straight lines through the traced points: no loop, but more segments than the fewest. A pen stroke that ends in a narrow point can also get its corner some way past the ink, where the nearly parallel lines of its sides meet.
 - **Which side is the ink** is `Ink::Dark` unless told; `source::suggest_ink`
   guesses from the picture's edge and is wrong for a page on a dark desk.
 
