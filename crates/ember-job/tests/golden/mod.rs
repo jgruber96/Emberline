@@ -131,6 +131,7 @@ pub fn files(job: &Golden) -> Result<Vec<(String, Vec<u8>)>> {
         picture: picture.as_ref(),
         logbook: &[],
         limits: &limits,
+        fonts: &ember_job::fonts::NoInstalledFonts,
     };
     let report = check(&job.draft, &inputs);
     let mut files = vec![

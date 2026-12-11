@@ -23,7 +23,8 @@ import type {
   ErrorKind,
   ExportPlan,
   ExportReport,
-  Font,
+  FontList,
+  FontName,
   ImportCheck,
   ImportFiles,
   JobDraft,
@@ -234,8 +235,15 @@ export const traceInspect = (draft: JobDraft, running: Running = {}): Promise<Tr
 /** The engine's first guess at where the page is in a photographed drawing. */
 export const traceFindPage = (picture: string): Promise<[Point, Point, Point, Point] | null> => call<[Point, Point, Point, Point] | null>("trace_find_page", { picture });
 
-/** The fonts that can be used: the bundled ones, then the installed ones. */
-export const fontsList = (): Promise<Font[]> => call<Font[]>("fonts_list");
+/** The fonts that can be used: the bundled ones, then the installed ones; and the font files that cannot. */
+export const fontsList = (): Promise<FontList> => call<FontList>("fonts_list");
+
+/** Whether two drafts' fonts are the same font. */
+export const sameFont = (a: FontName, b: FontName): boolean =>
+  typeof a === "string" || typeof b === "string" ? a === b : a.family === b.family && a.style === b.style;
+
+/** What a font is called, for a draft whose font is not among those offered. */
+export const fontLabel = (font: FontName): string => (typeof font === "string" ? font : `${font.family} ${font.style}`.trim());
 
 /** Reads a list of names from a text file. */
 export const namesImport = (path: string): Promise<string[]> => call<string[]>("names_import", { path });

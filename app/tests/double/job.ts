@@ -34,12 +34,13 @@ import type {
   TraceAdjust,
   Warning,
 } from "../../src/lib/engine-types";
+import { fontLabel } from "../../src/lib/engine";
 import layerColours from "./data/layer-colours.json";
 import { fileStem, type SamplePicture } from "./files";
 import { CHOICES, LINES_PER_CM, doNotLaserMatches, nearestLinesPerCm, profileReport } from "./reference";
 import { DRAWING_PAGE } from "./scenes";
 import { copy, openPictures, state, type StoredEntry } from "./state";
-import { FONTS, layOut } from "./text";
+import { FONTS, fontNamed, layOut } from "./text";
 
 /** A number as a person reads it: at most two decimals, and no trailing zeros. */
 export const plain = (value: number): string => String(Math.round(value * 100) / 100);
@@ -83,7 +84,7 @@ const TEXT: TextAdjust = {
   mode: "single",
   text: "",
   names: [],
-  font: FONTS[0].id,
+  font: FONTS[0].font,
   layout: "straight",
   arc_deg: 120,
   letter_spacing: 0,
@@ -365,6 +366,15 @@ export function jobCheck(draft: JobDraft): JobReport {
     } else if (text.text.trim() === "") problems.push({ field: "text.text", message: "type the text to engrave" });
     else if (text.mode === "monogram" && ![2, 3].includes([...text.text.trim()].length)) problems.push({ field: "text.text", message: "a monogram has two or three letters" });
     if (text.mode === "batch" && !(Number.isInteger(text.sheet_columns) && text.sheet_columns >= 1)) problems.push({ field: "text.sheet_columns", message: "must be 1 or more" });
+    if (!fontNamed(text.font)) {
+      problems.push({
+        field: "text.font",
+        message:
+          typeof text.font === "string"
+            ? `${JSON.stringify(text.font)} is not one of the bundled fonts`
+            : `the job is set in ${fontLabel(text.font)}, a font installed on the computer it was made on, and this computer has no font of that name; install it, or choose another font`,
+      });
+    }
   }
   if (opened?.color_profile.profile === "other") {
     warnings.push({

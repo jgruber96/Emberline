@@ -376,7 +376,7 @@ pub fn make(
                     .text
                     .as_ref()
                     .ok_or_else(|| Error::invalid("job", "text", "the draft has no text"))?;
-                let all = art::batch_art(text, design)?;
+                let all = art::batch_art(text, inputs.fonts, design)?;
                 debug_assert_eq!(all.len(), batch.len());
                 for (_, art) in all {
                     stop()?;
@@ -387,10 +387,20 @@ pub fn make(
                 .as_ref()
                 .filter(|t| draft.source == SourceKind::Text && t.mode == TextMode::Batch)
             {
-                files.push((next_name(), Content::Art(art::batch_sheet(text, design)?)));
+                files.push((
+                    next_name(),
+                    Content::Art(art::batch_sheet(text, inputs.fonts, design)?),
+                ));
             } else {
-                let (art, _) =
-                    render::vector_art(draft, &report, inputs.picture, design, None, min_feature)?;
+                let (art, _) = render::vector_art(
+                    draft,
+                    &report,
+                    inputs.picture,
+                    design,
+                    None,
+                    min_feature,
+                    inputs.fonts,
+                )?;
                 stop()?;
                 files.push((next_name(), Content::Art(redraw(art)?)));
             }

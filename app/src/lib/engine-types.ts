@@ -481,8 +481,8 @@ export interface TextAdjust {
   text: string;
   /** The names of a batch. */
   names: string[];
-  /** A font's id, from `fonts_list`. */
-  font: string;
+  /** The font, as `fonts_list` gives it: a bundled font's id, or an installed font's name. */
+  font: FontName;
   layout: "straight" | "arc" | "circle";
   /** How far round an arc bends: positive arches up, negative sags. */
   arc_deg: number;
@@ -683,11 +683,33 @@ export interface TraceReport {
   findings: { kind: "thin_stroke" | "narrow_gap"; at_mm: Rect; width_mm: number }[];
 }
 
+/** A font installed on a computer, as a draft records it. */
+export interface InstalledName {
+  family: string;
+  style: string;
+}
+
+/** The font a draft is set in: a bundled font's id, or an installed font's name. */
+export type FontName = string | InstalledName;
+
 export interface Font {
+  /** Tells it from every other choice. */
   id: string;
   name: string;
   /** Bundled with the app, so the same on every computer. */
   bundled: boolean;
+  /** What a draft set in it records. */
+  font: FontName;
+  /** What else a person should know of it, such as "variable, set at Regular". */
+  detail: string | null;
+}
+
+/** The fonts that can be chosen, and the font files on this computer that cannot be. */
+export interface FontList {
+  /** The bundled fonts, then those installed on this computer. */
+  fonts: Font[];
+  /** The font files in this computer's font folders that are not offered, and why. */
+  refused: { file: string; reason: string }[];
 }
 
 /** What an export would write. */

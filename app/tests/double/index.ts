@@ -24,7 +24,7 @@ import { jobCheck, jobNew } from "./job";
 import { CHOICES, DO_NOT_LASER, materialCheck, profileProblems, profileReport } from "./reference";
 import { thumbnail } from "./render";
 import { BUILTIN_PROFILE, cancelled, copy, forget, freshPreferences, openPictures, remember, state } from "./state";
-import { FONTS } from "./text";
+import { FONTS, REFUSED_FONTS } from "./text";
 import {
   CARDS,
   IMPORT_CHECKS,
@@ -206,7 +206,7 @@ const table: Record<string, Handler> = {
     const scene = openPictures.get(picture)?.scene;
     return scene?.kind === "art" && scene.page && scene.outside < 0.5 ? copy(scene.page) : null;
   },
-  fonts_list: () => FONTS.map(({ id, name, bundled }) => ({ id, name, bundled })),
+  fonts_list: () => ({ fonts: FONTS.map(({ id, name, bundled, font, detail }) => ({ id, name, bundled, font, detail })), refused: REFUSED_FONTS }),
   names_import: ({ path }: { path: string }) => {
     const file = sampleFile(path);
     if (file?.kind !== "names") throw { kind: "format", message: `${path}: it is not a plain text file with a name to a line`, problems: [] } satisfies EngineErrorData;

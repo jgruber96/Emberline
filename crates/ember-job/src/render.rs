@@ -360,11 +360,12 @@ pub(crate) fn vector_art(
     design: Size,
     item: Option<usize>,
     min_feature_mm: f64,
+    fonts: &dyn crate::fonts::InstalledFonts,
 ) -> Result<(VectorArt, Option<art::Traced>)> {
     match draft.source {
         SourceKind::Text => {
             let text = draft.text.as_ref().ok_or_else(|| missing("text"))?;
-            Ok((art::text_art(text, item, design)?, None))
+            Ok((art::text_art(text, fonts, item, design)?, None))
         }
         _ => {
             let trace = draft.trace.as_ref().ok_or_else(|| missing("trace"))?;
@@ -503,6 +504,7 @@ pub fn preview(
                 design,
                 item,
                 min_feature,
+                inputs.fonts,
             )?;
             stop_if(cancel)?;
             match stage {
@@ -579,6 +581,7 @@ pub fn inspect(
         ready.design,
         None,
         min_feature,
+        inputs.fonts,
     )?;
     let layers: Vec<LayerCount> = art
         .layers

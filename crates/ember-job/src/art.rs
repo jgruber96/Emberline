@@ -30,6 +30,8 @@ use ember_trace::source::{Ink, Source as TraceSource, suggest_ink};
 use ember_trace::threshold::{Threshold, threshold};
 use ember_trace::tones::{TonesOptions, trace_tones};
 
+use crate::fonts::InstalledFonts;
+
 use crate::draft::{
     Draft, Invert, MaskStroke, PhotoAdjust, PhotoOutput, TextAdjust, TextAlign, TextLayout,
     TextMode, ThresholdChoice, TraceAdjust, TraceMode,
@@ -518,19 +520,9 @@ fn findings_of(checked: &ember_trace::feature::Checked, size_mm: Size) -> Vec<Fi
 /// height given is the width or height of the ink.
 const NOMINAL_CAP_MM: f64 = 10.0;
 
-/// The font a draft names: one of the bundled fonts.
-pub fn font_of(adjust: &TextAdjust) -> Result<Font> {
-    let bundled = ember_text::bundled::ALL
-        .iter()
-        .find(|font| font.id == adjust.font)
-        .ok_or_else(|| {
-            Error::invalid(
-                "text",
-                "font",
-                format!("{:?} is not one of the bundled fonts", adjust.font),
-            )
-        })?;
-    bundled.font()
+/// The font a draft names: a bundled one, or one of `installed`.
+pub fn font_of(adjust: &TextAdjust, installed: &dyn InstalledFonts) -> Result<Font> {
+    crate::fonts::font_of(&adjust.font, installed)
 }
 
 fn spacing(adjust: &TextAdjust) -> Spacing {
@@ -607,11 +599,15 @@ fn nominal(adjust: &TextAdjust, text: &str, font: &Font) -> Result<Lettering> {
 }
 
 /// The width over the height of a text's ink.
-pub fn text_aspect(adjust: &TextAdjust, item: Option<usize>) -> Result<Option<f64>> {
+pub fn text_aspect(
+    adjust: &TextAdjust,
+    installed: &dyn InstalledFonts,
+    item: Option<usize>,
+) -> Result<Option<f64>> {
     let Some(text) = text_of(adjust, item) else {
         return Ok(None);
     };
-    let font = font_of(adjust)?;
+    let font = font_of(adjust, installed)?;
     if adjust.mode == TextMode::Batch {
         // Every name of a batch is set in a slot of one size.
         let batch = batch_fitted(adjust, &font, Mm::new(100.0))?;
@@ -641,8 +637,13 @@ fn batch_fitted(adjust: &TextAdjust, font: &Font, width: Mm) -> Result<ember_tex
 
 /// One text's artwork at `size_mm`, in a layer called `Text`: the text
 /// itself, or the `item`th name of a batch.
-pub fn text_art(adjust: &TextAdjust, item: Option<usize>, size_mm: Size) -> Result<VectorArt> {
-    let font = font_of(adjust)?;
+pub fn text_art(
+    adjust: &TextAdjust,
+    installed: &dyn InstalledFonts,
+    item: Option<usize>,
+    size_mm: Size,
+) -> Result<VectorArt> {
+    let font = font_of(adjust, installed)?;
     let page = Page::default();
     if adjust.mode == TextMode::Batch {
         let fitted = batch_fitted(adjust, &font, size_mm.width)?;
@@ -684,8 +685,12 @@ pub fn text_art(adjust: &TextAdjust, item: Option<usize>, size_mm: Size) -> Resu
 }
 
 /// Every name of a batch, each with its artwork at `size_mm`.
-pub fn batch_art(adjust: &TextAdjust, size_mm: Size) -> Result<Vec<(String, VectorArt)>> {
-    let font = font_of(adjust)?;
+pub fn batch_art(
+    adjust: &TextAdjust,
+    installed: &dyn InstalledFonts,
+    size_mm: Size,
+) -> Result<Vec<(String, VectorArt)>> {
+    let font = font_of(adjust, installed)?;
     let fitted = batch_fitted(adjust, &font, size_mm.width)?;
     let page = Page::default();
     fitted
@@ -701,8 +706,12 @@ pub fn batch_art(adjust: &TextAdjust, size_mm: Size) -> Result<Vec<(String, Vect
 }
 
 /// A batch as one sheet, `columns` names side by side.
-pub fn batch_sheet(adjust: &TextAdjust, size_mm: Size) -> Result<VectorArt> {
-    let font = font_of(adjust)?;
+pub fn batch_sheet(
+    adjust: &TextAdjust,
+    installed: &dyn InstalledFonts,
+    size_mm: Size,
+) -> Result<VectorArt> {
+    let font = font_of(adjust, installed)?;
     let fitted = batch_fitted(adjust, &font, size_mm.width)?;
     let grid = ember_text::batch::Grid {
         columns: usize::try_from(adjust.sheet_columns.max(1)).unwrap_or(1),
@@ -722,6 +731,7 @@ pub fn preview_interval(size_mm: Size, longest_px: u32) -> Result<LineInterval> 
 mod tests {
     use super::*;
     use crate::draft::{Point, Rect};
+    use crate::fonts::NoInstalledFonts;
 
     #[test]
     fn a_quarter_turn_exchanges_the_crop_and_keeps_its_centre() {
@@ -799,8 +809,16 @@ mod tests {
                 layout,
                 ..TextAdjust::default()
             };
-            let aspect = text_aspect(&adjust, None).unwrap().unwrap();
-            let art = text_art(&adjust, None, Size::new(60.0, 60.0 / aspect)).unwrap();
+            let aspect = text_aspect(&adjust, &NoInstalledFonts, None)
+                .unwrap()
+                .unwrap();
+            let art = text_art(
+                &adjust,
+                &NoInstalledFonts,
+                None,
+                Size::new(60.0, 60.0 / aspect),
+            )
+            .unwrap();
             assert!((art.size_mm.width.get() - 60.0).abs() < 1e-6, "{layout:?}");
             assert!(
                 (art.size_mm.height.get() - 60.0 / aspect).abs() < 1e-3,
@@ -816,7 +834,7 @@ mod tests {
             names: vec!["Ada".to_owned(), " ".to_owned(), "Grace Hopper".to_owned()],
             ..TextAdjust::default()
         };
-        let all = batch_art(&adjust, Size::new(50.0, 20.0)).unwrap();
+        let all = batch_art(&adjust, &NoInstalledFonts, Size::new(50.0, 20.0)).unwrap();
         assert_eq!(all.len(), 2);
         assert_eq!(all[0].1.size_mm, all[1].1.size_mm);
         assert_eq!(text_of(&adjust, Some(1)).as_deref(), Some("Grace Hopper"));

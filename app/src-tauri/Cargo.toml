@@ -32,6 +32,7 @@ ember-core = { workspace = true }
 ember-export = { workspace = true }
 ember-import = { workspace = true }
 ember-job = { workspace = true }
+emberline-fonts = { workspace = true }
 ember-photo = { workspace = true }
 ember-sim = { workspace = true }
 ember-text = { workspace = true }

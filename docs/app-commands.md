@@ -413,8 +413,12 @@ or null if no page is found.
 
 #### `fonts_list`
 
-No arguments. Returns `Font[]`: the fonts bundled with the engine. Offering
-the fonts installed on the computer is not written yet (`PLAN.md`, stubs).
+No arguments. Returns `FontList`: `fonts`, the fonts bundled with the
+engine and then those installed on this computer, each with the `font` a
+draft set in it records (a bundled font's id, or an installed font's
+`{ family, style }`); and `refused`, the font files in the computer's font
+folders that cannot be used, each with the reason. The folders are searched
+the first time it is called, away from the window's thread (decision 32).
 
 #### `names_import`
 

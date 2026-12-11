@@ -31,6 +31,7 @@ name rather than set wrongly.
 |---|---|
 | `font` | A font from the bytes of a TrueType or OpenType file (a collection too), or a bundled one: its names, metrics and weights, and glyph outlines as closed contours in Emberline's convention: y down, holes running the other way to their outline, quadratic curves raised to the cubics that draw the same. |
 | `bundled` | The seven bundled fonts, each pinned by its SHA-256, with its licence text. |
+| `installed` | The fonts installed on a computer, from the names and bytes of its font files: a catalogue of what is offered (each face of a collection; a variable font once, at the regular weight) and of the files refused, with the reason; and an installed font's name, which a job records. It opens no file (decision 32). |
 | `kern` | Kerning from the font's positioning table (pairs and classes), or from the old `kern` table when that has none. A variable font's kerning follows its weight. |
 | `shape` | One line of text set glyph by glyph. A character the font lacks is an error that names it, never a letter left out; curly quotes, no-break spaces and dashes fall back to plain forms where the font lacks them, and the result says so. |
 | `lettering` | Sizing (capital height, font size in millimetres or points, or limits on the ink's width and height) and placing lettering on a page as `VectorArt`. |

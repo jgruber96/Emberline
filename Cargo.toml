@@ -19,6 +19,7 @@ members = [
     "crates/ember-export",
     "crates/ember-job",
     "crates/ember-fixtures",
+    "crates/emberline-fonts",
     "crates/emberline-cli",
     "app/src-tauri",
 ]
@@ -33,6 +34,7 @@ default-members = [
     "crates/ember-export",
     "crates/ember-job",
     "crates/ember-fixtures",
+    "crates/emberline-fonts",
     "crates/emberline-cli",
 ]
 
@@ -54,6 +56,9 @@ ember-text = { path = "crates/ember-text" }
 ember-sim = { path = "crates/ember-sim" }
 ember-export = { path = "crates/ember-export" }
 ember-job = { path = "crates/ember-job" }
+# The fonts installed on the computer, for the command line and the app;
+# not part of the engine, since it searches the system's folders.
+emberline-fonts = { path = "crates/emberline-fonts" }
 # Test support only: never a normal dependency of a shipped crate.
 ember-fixtures = { path = "crates/ember-fixtures" }
 

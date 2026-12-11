@@ -5,6 +5,7 @@ pub mod batch;
 pub mod bundled;
 pub mod font;
 mod ink;
+pub mod installed;
 pub mod kern;
 pub mod lettering;
 pub mod monogram;

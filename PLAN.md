@@ -270,7 +270,8 @@ else is.
 | Not all damage to a JPEG is told: flipped bits often still decode, and a file cut short and given an end marker reads as whole with its lower part blank | `ember-import` (decision 18); the format has no checksums | the preview, where the picture is seen; a check inside the decoder if it ever proves needed |
 | Artwork between 0.9 and 1 thousandth of a millimetre outside its page is valid and can still be refused by the SVG writer, once rounded | `ember_export::svg::write` | nothing planned: such artwork is already off its page |
 | Pictures are always read at full size | `ember-import` has no reduced-size read; the app keeps the picture open and draws each preview to order from it (`ember_job::render`) | a reduced read, if opening the owner's largest photos proves slow |
-| The fonts installed on the computer are not offered; only those bundled with the engine are | `fonts_list` in `app/src-tauri/src/job.rs`; `ember-text` reads a font file it is handed | a dependency-free search of the system's font folders, when the owner wants it |
+| ~~The fonts installed on the computer are not offered; only those bundled with the engine are~~ | done: the system's font folders are searched without a dependency, and the installed fonts are offered after the bundled ones (decision 32) | |
+| Fonts installed outside the system's font folders are not found, such as those some design software keeps in its own folder and registers with Windows | `emberline-fonts`; `EMBERLINE_FONT_FOLDERS` names other folders | asking Windows what is registered, if the owner misses such a font |
 | ~~A photo of a burned grey ramp must be cropped to the card's outer corners before it is read back~~ | done: the card is found by its corner squares, and the person can drag its corners before it is read (decision 31) | |
 | ~~A picture dropped on the window is not opened~~ | done: the Rust side hears the drop and the page opens it with `source_open` (decision 30) | |
 | Only PNG and JPEG are read; HEIC and the rest are refused by name | `ember-import` | the owner's decision ("For the owner", 4) |
@@ -880,10 +881,9 @@ cargo run -p emberline-cli -- export check out/names-sheet.svg
   outlines", below; decision 28). Lettering may still overlap in memory.
 - **No shaping**: no ligatures, no right-to-left text, no scripts whose
   letters join or stack. They are refused by name, never set wrongly.
-- **No reading of installed fonts by name**: an installed font is given as a
-  file (`--font-file`). Finding one by its family name would need platform
-  code, which an engine crate may not have; the app can offer a file picker
-  pointed at the system's font folder.
+- ~~**No reading of installed fonts by name**~~: done on 2026-12-11, outside
+  the engine: `emberline-fonts` searches the system's font folders, and
+  `--font` and the app take an installed font by name (decision 32).
 
 #### For the owner
 
@@ -1492,6 +1492,27 @@ owner's choice of decoder and goes in a pull request of its own.
       The photographed fixtures: `paper::photograph_over` lays the
       material on any desk, and `paper::busy_desk` draws one of wood
       grain and scattered dark and light shapes.
+- [x] **4. The fonts installed on the computer are offered** (decision 32).
+      A new crate, `emberline-fonts`, outside the engine and with no
+      dependency, searches the system's font folders (on Windows the
+      `Fonts` folder and the per-person one under `LOCALAPPDATA`; the
+      usual ones on a Mac and on Linux) and reads every file through
+      `ember-text`'s parser into a catalogue, `ember_text::installed`:
+      each face of a collection is offered, a variable font once, at the
+      regular weight; a bitmap, Type 1 or web font, or a file the parser
+      refuses, is listed with the reason. A draft records an installed font
+      by its family and style (`{"family": …, "style": …}`) where a bundled
+      one is still its id, so older drafts read as they were; the job is
+      handed the computer's fonts (`Inputs::fonts`), and where the font is
+      missing the check says so on `text.font`, naming it, and nothing is
+      exported. In the app the bundled fonts are listed first, the
+      installed ones after, the search runs away from the window's thread
+      the first time it is wanted (2.8 s here from a cold disk, 0.16 s
+      after), a font missing on this computer shows as "(not on this
+      computer)" with the engine's problem under it, and the files that
+      cannot be used can be opened out. On the command line `text fonts
+      --installed` lists them, and `--font` takes an installed font's
+      name when it is not a bundled one's.
 
 ### How to test it
 
@@ -1503,6 +1524,11 @@ cargo test -p ember-trace marks         # the card found, every way
 cargo test -p ember-job photographed    # the grey ramp found and read
 cargo test -p emberline-cli --test sim  # sim read --find-card
 cargo test --release -p ember-trace --test card -- --ignored   # 12 megapixels within 3 s, twice
+cargo test -p ember-text installed      # the catalogue: collections, variable fonts, refusals
+cargo test -p emberline-fonts           # the folders, the search, a font read when used
+cargo test -p ember-job fonts           # a draft's font, set where installed and named where not
+cargo test -p emberline-cli installed   # text fonts --installed, --font by name, a job's missing font
+cargo run -p emberline-cli -- text fonts --installed   # this computer's own fonts
 cd app && npm test && npm run smoke     # the notice, the drop; the real app, crashed twice on purpose and dropped on
 ```
 
@@ -1511,6 +1537,10 @@ By hand: drag a PNG or a JPEG from Explorer onto the window on any screen
 (each is refused in a sentence). Write the grey ramp, burn it, photograph
 it on the desk at an angle and choose the photo under Calibration: the
 corners should sit on the card's, the filled handle on the larger square.
+Start a text job and open the font list: the bundled fonts, then this
+computer's (Segoe Script, Bahnschrift as a variable font, each face of
+Cambria's collection); set a name in one and export it. Then run
+`emberline-cli job report` on a draft naming a font this computer lacks.
 
 ### Testing checklist
 
@@ -1532,6 +1562,15 @@ corners should sit on the card's, the filled handle on the larger square.
 | The real grey ramp, burned and photographed at an angle, in uneven light, upside down, on end and on busy desks, is found within a pixel and reads as its true corners read it, never upside down; a photo without it finds nothing; only the grey ramp is looked for | `ember-job` `calibration::tests::photographed` |
 | `sim read --find-card` finds a card cut flush on a grey desk within a pixel, reads it as the given corners do, says where in words and under `--json`; no card is refused naming `--corners`; finding and giving corners together is refused | `emberline-cli` `tests/sim.rs`, `a_burned_ramp_read_back_yields_the_tone_curve_the_preview_predicts` |
 | The app finds the card when the photo is chosen and shows its corners, the first larger; reads within them only when asked; a dragged corner is read where it was left, and finding again puts it back; the photo stays open until another is chosen or the screen is left; no card found asks for the corners by hand | `app/tests/calibration.test.tsx`, "reading a ramp back" |
+| A font file offers its family and style; a collection each of its faces; a variable font once, at the regular weight, and is set there; a file that does not read is listed with the reason, and bitmap, Type 1 and web fonts by their names; the same font twice is offered once; a font is found by its full name or its family | `ember-text` `installed::tests` |
+| A collection is put together from single fonts for the tests | `ember-fixtures` `font_files::tests` |
+| The folders are searched to depth, a folder given twice once; what is not a font is passed over; a file too large is refused; a font's file is read when it is first used, and once; each kind of computer has its folders | `emberline-fonts` (all five) |
+| A draft's font is a bundled id or an installed font's family and style, in JSON; an installed font is set where it is installed, and where it is not the font is named and the person told what to do | `ember-job` `fonts::tests` |
+| A job in an installed font is checked, exported and set as a batch sheet where the font is; elsewhere the check names the font on `text.font` and nothing is made | `ember-job` `tests/whole.rs`, `a_job_in_an_installed_font_is_set_where_the_font_is_and_named_where_it_is_not` |
+| `text fonts --installed` lists the installed fonts, a collection's second face by its number, and the files refused with the reason, in words and in JSON; a computer with none says so; `--font` sets and describes an installed font by name; a name neither bundled nor installed says where to look | `emberline-cli` `tests/text.rs`, `the_fonts_installed_on_the_computer_are_listed_with_what_cannot_be_used`, `text_is_set_in_an_installed_font_by_its_name` |
+| A draft naming an installed font reports ready and exports where it is installed, and names it, exporting nothing, where it is not | `emberline-cli` `tests/job.rs`, `a_draft_set_in_an_installed_font_says_so_where_the_font_is_missing` |
+| `fonts_list` gives the bundled fonts first, then the installed ones with what a draft records of each, and the refused files | `emberline-app` `job::tests::the_bundled_fonts_come_first_then_the_installed_ones` |
+| The text workspace lists bundled and installed fonts apart, records an installed one by family and style and a bundled one by id, says an installed one may not be elsewhere, lists the files that cannot be used; a font missing here is shown as such with the engine's problem, until another is chosen | `app/tests/adjust.test.tsx`, "the text workspace" |
 
 ## Phase 3 — the real-world loop (needs the laser)
 

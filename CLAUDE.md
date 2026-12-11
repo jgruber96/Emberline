@@ -117,6 +117,8 @@ crates/ember-sim        }
 crates/ember-job        a whole job: the draft, its check, previews and
                         export, for the app and the command line
 crates/ember-fixtures   test support: draws the fixtures; never shipped
+crates/emberline-fonts  the fonts installed on the computer, for the command
+                        line and the app; not engine: it searches folders
 crates/emberline-cli    the command line; one file per subcommand, and
                         src/io.rs, the one place files are read and written
 app/                    Tauri 2 + React + TypeScript shell

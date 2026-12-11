@@ -1526,3 +1526,69 @@ to the card's outer corners first.
   one the true corners give. A 12-megapixel photo is searched in 0.05 s
   here, and in 0.19 s on a cloth covered in dark squares in the card's own
   proportions, the hardest desk for the search, against a budget of 3 s.
+
+## 32. The fonts installed on the computer
+
+The owner asked on 2026-12-11 for the fonts installed on the computer to be
+offered, through a search of the system's font folders with no dependency,
+read by `ember-text`'s own parser; the bundled fonts to stay, listed first;
+and a job set in an installed font to say so plainly where the font is
+missing.
+
+- **Where the search lives.** An engine crate opens no file and knows no
+  platform, so the search is a crate of its own outside the engine,
+  `emberline-fonts`, which the command line and the app shell both use. It
+  depends on `ember-core`, `ember-text` and `ember-job` alone. The
+  folders: on Windows `%WINDIR%\Fonts` and
+  `%LOCALAPPDATA%\Microsoft\Windows\Fonts`, where Windows puts a font
+  installed for one person; on a Mac `/System/Library/Fonts`,
+  `/Library/Fonts` and `~/Library/Fonts`; on Linux `/usr/share/fonts`,
+  `/usr/local/share/fonts`, the data folder's `fonts` and `~/.fonts`.
+  Each is searched four folders deep, in the order of the files' paths, so
+  the result is the same each time. `EMBERLINE_FONT_FOLDERS`, a list in
+  the form of `PATH`, takes their place; the tests use it. Nothing asks
+  the system what it has registered, so a font kept elsewhere is not found
+  (listed in `PLAN.md`).
+- **What is offered** (`ember_text::installed`, which opens nothing: it is
+  handed each file's name and bytes). Files ending `.ttf`, `.otf`, `.ttc`
+  and `.otc` are read. Each face of a collection is offered by its number.
+  A variable font is offered once, at the regular weight (400) if its
+  weight axis reaches it and its default otherwise, and named for that
+  weight; its other axes stay at their defaults. A bitmap font (`.fon`,
+  `.fnt`), a PostScript Type 1 font, a web font, a Mac suitcase, a file
+  over 256 MB, and a file the parser refuses are listed with the reason,
+  which the app shows on request and `text fonts --installed` prints. The
+  same family and style twice is offered once, the first met.
+- **What a job records.** `TextAdjust.font` became `FontName`: a bundled
+  font is still its id, a string, so every draft written before reads as
+  it did; an installed one is `{"family", "style"}`, the name a person
+  knows it by and the one that finds it on another computer. A file path
+  would not: the same font sits in different places on different
+  computers. The document's version did not change, since nothing that
+  read before reads differently.
+- **Setting it.** `check::Inputs` gained `fonts`, an `InstalledFonts`: the
+  job asks it for a font by name and gets it set as offered, or none.
+  `emberline-fonts::ThisComputer` searches once, the first time a font is
+  wanted, and reads a font's file only when the font is used, keeping it
+  for the next time. `NoInstalledFonts` stands for a computer with none.
+- **Missing.** Where the computer has no font of the name, the check puts a
+  problem on `text.font`: the job is set in that font, a font installed on
+  the computer it was made on, this one has none of that name, and the
+  person should install it or choose another. The job is not ready and
+  nothing is exported; nothing else is put in its place, since lettering
+  in another font is a different design. In the app, the font list still
+  shows the missing font, as "(not on this computer)", so the problem
+  under it reads true.
+- **Speed.** This computer's 543 font files, 412 MB, are searched in 2.8 s
+  the first time after a restart, almost all of it reading the disk, and
+  in 0.16 s once they are in the system's cache; parsing them takes 5 ms.
+  The app searches away from the window's thread the first time the font
+  list is asked for, while the workspace says it is fetching the fonts.
+  Reading only the tables the catalogue needs would make the first search
+  quicker, at the cost of a reader of our own; it was not worth it.
+- **The command line.** `text fonts --installed` lists the catalogue, in
+  words or JSON; `--font` takes an installed font by its full name or
+  family when the name is not a bundled font's, which is looked for first.
+  The one file used is announced with `io::input` like `--font-file`'s
+  (approved on 2026-12-09), so nothing is written over it. `job` commands
+  hand the job the computer's fonts.

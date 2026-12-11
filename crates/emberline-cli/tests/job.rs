@@ -417,3 +417,64 @@ fn a_draft_that_is_not_ready_is_reported_and_not_exported() {
     ]);
     assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
 }
+
+#[test]
+fn a_draft_set_in_an_installed_font_says_so_where_the_font_is_missing() {
+    let scratch = TempDir::new("job-installed-font");
+    let fonts = scratch.file("fonts");
+    std::fs::create_dir_all(&fonts).unwrap();
+    let pacifico = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../ember-text/fonts/pacifico/Pacifico-Regular.ttf");
+    scratch.write("fonts/Handwriting.ttf", &std::fs::read(pacifico).unwrap());
+    let draft = scratch.file("sign.json");
+    let output = run(&[
+        "job",
+        "new",
+        "--source",
+        "text",
+        "--name",
+        "Sign",
+        "--material",
+        "slate",
+        "-o",
+        &draft,
+    ]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    // Set it in the installed font, as the app records one.
+    let mut written: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&draft).unwrap()).unwrap();
+    written["data"]["text"]["text"] = "Ember".into();
+    written["data"]["text"]["font"] = serde_json::json!({"family": "Pacifico", "style": "Regular"});
+    std::fs::write(&draft, serde_json::to_string_pretty(&written).unwrap()).unwrap();
+
+    // On the computer that has it, the job is ready and exports.
+    let output = common::run_with_fonts(&fonts, &["--json", "job", "report", &draft]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let report: serde_json::Value = serde_json::from_str(&stdout(&output)).unwrap();
+    assert_eq!(report["ready"], true, "{report}");
+    let out = scratch.file("out");
+    let output = common::run_with_fonts(&fonts, &["job", "export", &draft, "-o", &out]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+
+    // On one that does not, the report names the font, and nothing is made.
+    let elsewhere = scratch.file("no fonts");
+    let output = common::run_with_fonts(&elsewhere, &["job", "report", &draft]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = stdout(&output);
+    assert!(
+        text.contains(
+            "the job is set in Pacifico Regular, a font installed on the computer it was made on"
+        ),
+        "{text}"
+    );
+    let output = common::run_with_fonts(
+        &elsewhere,
+        &["job", "export", &draft, "-o", &scratch.file("out2")],
+    );
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("Pacifico Regular"),
+        "{}",
+        stderr(&output)
+    );
+}

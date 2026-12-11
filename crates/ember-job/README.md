@@ -16,6 +16,7 @@ use ember_core::machine::MachineProfile;
 use ember_job::check::{Inputs, Limits, check};
 use ember_job::draft::Draft;
 use ember_job::export::make;
+use ember_job::fonts::NoInstalledFonts;
 
 fn sign(profile: &MachineProfile) -> ember_core::Result<()> {
     let mut draft = Draft::new(SourceKind::Text, "Sign", None);
@@ -23,7 +24,9 @@ fn sign(profile: &MachineProfile) -> ember_core::Result<()> {
     draft.material = ember_core::material::Material::builtin().into_iter().next();
 
     let limits = Limits::default();
-    let inputs = Inputs { profile, picture: None, logbook: &[], limits: &limits };
+    // The fonts installed on this computer; a job in a bundled font needs none.
+    let fonts = NoInstalledFonts;
+    let inputs = Inputs { profile, picture: None, logbook: &[], limits: &limits, fonts: &fonts };
     let report = check(&draft, &inputs);        // problems, warnings, layers, geometry
     if report.ready {
         let made = make(&draft, &inputs, &profile.control_software, &|| false)?;
@@ -48,6 +51,17 @@ an unknown key is an error.
 `Draft::for_picture` adds, for a drawing, the corners of the page found in
 the picture (brief 4.1). `Draft::keeping` carries the material, object, size
 and placement over to a new draft.
+
+## The font (`fonts`)
+
+A text job is set in a bundled font, named by its id, or in a font installed
+on the computer, named by its family and style (`FontName`, decision 32). A
+bundled font gives the same lettering anywhere. An installed one is looked
+up through `Inputs::fonts`, an `InstalledFonts` the caller hands in, since
+this crate opens no file; `emberline-fonts` is the one the command line and
+the app use, and `NoInstalledFonts` is a computer with none. Where the font
+is not installed, the check says so on `text.font`, naming it, and the job
+is not ready.
 
 ## The check (`check`)
 
