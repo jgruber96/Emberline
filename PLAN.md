@@ -1747,6 +1747,48 @@ so; with one, the dog in outline. In the app, the same pictures: Adjust,
    decision 35 says the price of, and which needs your leave.
 2. **The fixture catalog is shared** and gained a family, `subject/`.
 
+## Web spike (research, branch `web-spike`)
+
+Could the engine run in a browser, as WebAssembly, beside the desktop app?
+A research spike, not a feature: [`docs/web-spike.md`](docs/web-spike.md)
+has the findings, the measurements and a recommendation (build it later).
+Everything it built is in `spikes/web/`, its own Cargo workspace, which no
+CI job runs and nothing ships; [`spikes/web/README.md`](spikes/web/README.md)
+says how to build and run it. The spike changed no existing code.
+
+### Done
+
+- [x] The spike and its findings.
+- [x] A CI job, `wasm`, that builds the nine engine crates for
+      `wasm32-unknown-unknown` whenever an engine crate or anything shared
+      changes, and is folded into "CI result" (asked for by the owner on
+      2026-12-11; decision 36). A build only: it runs nothing in a browser
+      and compares no bytes.
+
+### How to test it
+
+In Git Bash, from the repository's root:
+
+```bash
+rustup target add wasm32-unknown-unknown
+bash .github/scripts/changed-areas.sh --self-test
+cargo build --target wasm32-unknown-unknown $(bash .github/scripts/changed-areas.sh --wasm-packages)
+```
+
+### Testing checklist
+
+| What | Where |
+|---|---|
+| An engine crate or anything shared runs the wasm job; the command line, the fixture generator, `emberline-fonts`, the test data, the app, the spike and the documents do not | `changed-areas.sh --self-test` |
+| The job builds the crates the wasm rule names, and fails, naming the line, if the build compiled a workspace crate the rule does not name; every crate on the line exists | `changed-areas.sh --self-test`, `--wasm-built` examples |
+| "CI result" fails when the wasm job was wanted and did not succeed, or ran when it was not wanted | `.github/workflows/ci.yml`, the `result` job |
+
+### Not done
+
+- Checking a golden job's bytes in WebAssembly in CI. The spike found them
+  equal by hand (`spikes/web/bench/`); doing it in CI needs the page or a
+  WebAssembly runner, which was not asked for.
+
 ## Phase 3 — the real-world loop (needs the laser)
 
 Calibration import in Studio, burn the cards, read them back, one real job

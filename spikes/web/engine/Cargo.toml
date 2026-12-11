@@ -1,0 +1,20 @@
+[package]
+name = "emberline-web"
+description = "The web spike's WebAssembly module: the engine, through the runner, for a page in a browser"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+runner = { workspace = true }
+ember-core = { workspace = true }
+serde_json = { workspace = true }
+wasm-bindgen = { workspace = true }
+console_error_panic_hook = { workspace = true }
+# The counting allocator, to measure the engine's peak memory the same way
+# as the native benchmark does. Test support, never shipped; here because a
+# spike is a measurement.
+ember-fixtures = { workspace = true }

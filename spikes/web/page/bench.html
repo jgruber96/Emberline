@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; img-src 'self' blob:; style-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Emberline web spike: measurement</title>
+    <link rel="stylesheet" href="./style.css" />
+    <script type="module" src="./bench.js"></script>
+  </head>
+  <body>
+    <h1>Measurement</h1>
+    <p class="muted">
+      bench.html?file=photo-12mp.jpg&amp;source=photo&amp;material=wood&amp;runs=3 — the picture is read from this
+      server's own <code>/photos/</code>; the result is left in <code>window.benchResult</code> for the driver
+      (bench/run.mjs) to read.
+    </p>
+    <pre id="log"></pre>
+  </body>
+</html>

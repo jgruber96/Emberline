@@ -1,0 +1,71 @@
+{
+  "chrome": {
+    "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+    "secure_context": true,
+    "cross_origin_isolated": true,
+    "navigation_api": true,
+    "open_file_picker": true,
+    "save_file_picker": true,
+    "directory_picker": true,
+    "origin_private_file_system": true,
+    "indexed_db": true,
+    "storage_persist": true,
+    "storage_estimate": {
+      "quota_bytes": 10737418240,
+      "usage_bytes": 0
+    },
+    "local_font_access": true,
+    "shared_array_buffer": true,
+    "service_worker": true,
+    "hardware_concurrency": 32,
+    "measure_user_agent_specific_memory": true,
+    "webassembly_memory64": true,
+    "webassembly_max_memory_bytes": 4294967296
+  },
+  "webkit": {
+    "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15",
+    "secure_context": true,
+    "cross_origin_isolated": true,
+    "navigation_api": true,
+    "open_file_picker": false,
+    "save_file_picker": false,
+    "directory_picker": false,
+    "origin_private_file_system": true,
+    "indexed_db": true,
+    "storage_persist": true,
+    "storage_estimate": {
+      "quota_bytes": 1048576000,
+      "usage_bytes": 0
+    },
+    "local_font_access": false,
+    "shared_array_buffer": true,
+    "service_worker": true,
+    "hardware_concurrency": 8,
+    "measure_user_agent_specific_memory": false,
+    "webassembly_memory64": true,
+    "webassembly_max_memory_bytes": 4294967296
+  },
+  "firefox": {
+    "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0",
+    "secure_context": true,
+    "cross_origin_isolated": true,
+    "navigation_api": true,
+    "open_file_picker": false,
+    "save_file_picker": false,
+    "directory_picker": false,
+    "origin_private_file_system": true,
+    "indexed_db": true,
+    "storage_persist": true,
+    "storage_estimate": {
+      "quota_bytes": 10737418240,
+      "usage_bytes": 0
+    },
+    "local_font_access": false,
+    "shared_array_buffer": true,
+    "service_worker": true,
+    "hardware_concurrency": 32,
+    "measure_user_agent_specific_memory": false,
+    "webassembly_memory64": true,
+    "webassembly_max_memory_bytes": 4294967296
+  }
+}

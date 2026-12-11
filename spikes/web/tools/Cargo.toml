@@ -1,0 +1,21 @@
+[package]
+name = "tools"
+description = "The web spike's native side: the test photos, and the same job run natively for comparison"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "make-photos"
+path = "src/make_photos.rs"
+
+[[bin]]
+name = "native-bench"
+path = "src/native_bench.rs"
+
+[dependencies]
+runner = { workspace = true }
+ember-core = { workspace = true }
+ember-fixtures = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }

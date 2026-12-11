@@ -296,6 +296,7 @@ Windows, which builds the shell and starts it, is the dearest of the four.
 |---|---|
 | engine | a crate (`crates/`), the test data (`testdata/`), `docs/do-not-laser.md` (a test in `ember-core` reads it), or anything shared |
 | app | the app (`app/`), `ember-core` (the one crate the app is built from today), or anything shared |
+| wasm | an engine crate (`ember-core`, `-import`, `-export`, `-trace`, `-photo`, `-geom`, `-text`, `-sim`, `-job`), or anything shared; added later, decision 36 |
 | shared | the workspace's manifests and build settings (`Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `rustfmt.toml`, `clippy.toml`, `.cargo/`, `.gitattributes`) and the workflow itself (`.github/`) |
 
 A change to documents alone runs neither. An engine workstream runs the
@@ -312,7 +313,7 @@ file to the engine's line, as `docs/do-not-laser.md` was.
 
 When in doubt everything runs: a manual run, the first push of a branch, an
 event the script does not know, and a comparison that cannot be made all get
-both jobs.
+both jobs (and the wasm job, since decision 36).
 
 ### How, and why a skipped job cannot keep a pull request from merging
 
@@ -1860,3 +1861,44 @@ dependency is new, and the app's size is unchanged.
     and `Truth::subject_box`. Existing fixtures are byte for byte as they
     were.
   - The app's picture pane takes a second picture laid over the first.
+
+## 36. The engine keeps building for the browser
+
+The web spike (`docs/web-spike.md`, 2026-12-11) found that every engine
+crate builds for `wasm32-unknown-unknown` unchanged, and that the engine in
+a browser writes the command line's files byte for byte. It recommended
+building a web app later, if ever, and meanwhile keeping that possible. On
+2026-12-11 the owner asked for a CI job to do it: a build only, run only
+when the engine or the workspace's manifests change, folded into
+"CI result".
+
+- **What it builds.** The nine engine crates (`ember-core`, `-import`,
+  `-export`, `-trace`, `-photo`, `-geom`, `-text`, `-sim`, `-job`), as
+  libraries, in a debug build, for `wasm32-unknown-unknown`, on Linux.
+  Not the command line, the fixture generator or `emberline-fonts`: a web
+  target would use none of them, and they reach for the computer's files.
+  Not tests, which read files and clocks a browser does not have.
+- **What it does not check.** It runs nothing in a browser, and it does
+  not compare bytes. The engine job's golden files hold the bytes natively;
+  the spike found the browser's equal to them, and checking that in CI
+  would need the spike's page or a WebAssembly runner, which were not
+  asked for. A change that builds but behaves differently in a browser
+  (one that relies on threads, the clock or files at run time) would not
+  be caught here.
+- **When it runs.** A change to an engine crate or to anything shared
+  (decision 14's "shared": the manifests, the build settings and the
+  workflow). Two of the shared files are not manifests, `rust-toolchain.toml`
+  and the workflow itself, but either can break this build: a new
+  toolchain can drop or change the target, and a change to the job has to
+  run the job to be checked. A change to the test data, the command line,
+  the fixture generator, the app or the documents runs nothing here.
+- **One list.** The crates are named once, on the `WASM=` line of
+  `.github/scripts/changed-areas.sh`. The job builds them from that line
+  (`--wasm-packages`), and then checks cargo's own report of what it
+  compiled (`--wasm-built`): a workspace crate the engine comes to depend
+  on, built but not on the line, fails the job and names the line to add
+  it to, as the app's test does for the app's rule. The script's
+  self-test checks both, and that every crate on the line exists.
+- **Cost.** One Linux job, and only for engine changes. The target is
+  added in the job, not in `rust-toolchain.toml`, so no one else downloads
+  it. No dependency was added.

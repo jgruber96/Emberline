@@ -1,13 +1,16 @@
 # Checks every pull request and every push to main: format, lint and the full
 # test suite, on Windows and Linux (docs/brief.md section 7).
 #
-# Four jobs:
-# - changes: works out which of the next two a change can affect. Seconds, on
-#   Linux.
+# Five jobs:
+# - changes: works out which of the next three a change can affect. Seconds,
+#   on Linux.
 # - engine: the Rust workspace's default members (the engine crates, the
 #   command line and the fixture generator). No platform libraries needed.
 # - app: the Tauri shell and its front end. On Windows it also starts the real
 #   app and checks its window (app/tests/smoke/launch.mjs).
+# - wasm: builds the engine crates for wasm32-unknown-unknown, so that the
+#   engine stays able to run in a browser (decision 36). A build only, on
+#   Linux: nothing is run in a browser.
 # - result: says whether the run as a whole passed.
 #
 # Why engine and app do not always run: the repository is private, so every
@@ -20,8 +23,8 @@
 # always runs, and `result` always reports. A job that was skipped because
 # nothing it checks changed counts as passed there; one that was wanted and
 # did not succeed fails it. If a status check is ever made a condition of
-# merging, the one to require is "CI result" and no other: the engine and
-# app jobs have no result of their own to give on a run where they are
+# merging, the one to require is "CI result" and no other: the engine, app
+# and wasm jobs have no result of their own to give on a run where they are
 # skipped. docs/decisions.md, decision 14, has the reasoning.
 #
 # The Rust toolchain is the one pinned in rust-toolchain.toml; nothing here
@@ -55,6 +58,7 @@ jobs:
     outputs:
       engine: ${{ steps.areas.outputs.engine }}
       app: ${{ steps.areas.outputs.app }}
+      wasm: ${{ steps.areas.outputs.wasm }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -161,11 +165,47 @@ jobs:
         if: runner.os == 'Windows'
         run: npm run notices -- --check
 
+  # The engine compiled for WebAssembly: the crates a web build would run,
+  # and nothing else (not the command line, the fixture generator or the
+  # fonts finder, which reach for the computer's files). docs/web-spike.md
+  # found that they build unchanged; this keeps it so. It builds and runs
+  # nothing in a browser, and checks no bytes: the engine job's golden files
+  # do that natively, and the spike found the browser's the same.
+  wasm:
+    name: Engine for the browser (wasm32)
+    needs: changes
+    if: needs.changes.outputs.wasm == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      # The target is added here and not in rust-toolchain.toml, so that no
+      # one else has to download it.
+      - name: Install the pinned Rust toolchain and its WebAssembly target
+        run: |
+          rustup toolchain install
+          rustup target add wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: wasm
+      # The crates are the ones the wasm rule in changed-areas.sh names, so
+      # that what is built and what runs the job are one list. The expansion
+      # is left unquoted on purpose: it is several arguments.
+      - name: Build the engine crates for wasm32-unknown-unknown
+        run: |
+          cargo build --target wasm32-unknown-unknown \
+            $(bash .github/scripts/changed-areas.sh --wasm-packages) \
+            --message-format=json-render-diagnostics >"$RUNNER_TEMP/wasm-build.jsonl"
+      # A crate the engine comes to depend on is built too; if its own
+      # changes would not run this job, that is caught here.
+      - name: Every workspace crate it built is named by the wasm rule
+        run: bash .github/scripts/changed-areas.sh --wasm-built <"$RUNNER_TEMP/wasm-build.jsonl"
+
   # The one check that always reports, and the only one that should ever be
   # required for merging.
   result:
     name: CI result
-    needs: [changes, engine, app]
+    needs: [changes, engine, app, wasm]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -175,8 +215,10 @@ jobs:
           CHANGES: ${{ needs.changes.result }}
           WANT_ENGINE: ${{ needs.changes.outputs.engine }}
           WANT_APP: ${{ needs.changes.outputs.app }}
+          WANT_WASM: ${{ needs.changes.outputs.wasm }}
           ENGINE: ${{ needs.engine.result }}
           APP: ${{ needs.app.result }}
+          WASM: ${{ needs.wasm.result }}
         run: |
           failed=0
           if [ "$CHANGES" != "success" ]; then
@@ -199,4 +241,5 @@ jobs:
           }
           check "engine" "$WANT_ENGINE" "$ENGINE"
           check "app" "$WANT_APP" "$APP"
+          check "wasm" "$WANT_WASM" "$WASM"
           exit "$failed"

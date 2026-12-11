@@ -1,0 +1,15 @@
+[package]
+name = "runner"
+description = "The web spike's one path through the engine: what emberline-cli job new and job export do, from bytes to bytes, for the wasm module and the native benchmark alike"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+ember-core = { workspace = true }
+ember-import = { workspace = true }
+ember-export = { workspace = true }
+ember-job = { workspace = true }
+ember-sim = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }

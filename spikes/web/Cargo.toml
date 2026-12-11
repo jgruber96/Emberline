@@ -1,0 +1,44 @@
+# The web spike's own workspace (docs/web-spike.md).
+#
+# It is a workspace of its own, not a member of the repository's, so that
+# nothing here is built, linted or tested by `cargo build`, `cargo test` or
+# CI, and the repository's `Cargo.toml` and `Cargo.lock` are untouched. It
+# reaches the engine through path dependencies; those crates still inherit
+# their own settings (`libm = { workspace = true }`, the lints) from the
+# repository's workspace, which is where Cargo finds them.
+#
+# Cargo.lock here began as a copy of the repository's, so the engine is built
+# from exactly the dependency versions it is tested with, and only the
+# spike's own additions (wasm-bindgen and what it brings) are new.
+[workspace]
+resolver = "3"
+members = ["runner", "engine", "tools"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+ember-core = { path = "../../crates/ember-core" }
+ember-import = { path = "../../crates/ember-import" }
+ember-export = { path = "../../crates/ember-export" }
+ember-job = { path = "../../crates/ember-job" }
+ember-sim = { path = "../../crates/ember-sim" }
+ember-fixtures = { path = "../../crates/ember-fixtures" }
+runner = { path = "runner" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+# The spike's own additions, allowed for the spike only: the bridge between
+# Rust compiled to WebAssembly and JavaScript, and its companion that turns a
+# panic into a readable message in the browser's console.
+wasm-bindgen = "=0.2.130"
+console_error_panic_hook = "0.1.7"
+
+# As the repository's: the fixture generator is slow unoptimised.
+[profile.dev.package.ember-fixtures]
+opt-level = 3
+
+# No [profile.release] of its own: the release build is the repository's
+# default one, as the command line is built, so that native and wasm are
+# measured from the same settings.

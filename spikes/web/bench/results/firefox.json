@@ -1,0 +1,845 @@
+{
+  "browser": "firefox",
+  "baseline": {
+    "file": "photo-12mp.jpg",
+    "source": "photo",
+    "material": "wood",
+    "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0",
+    "hardware_concurrency": 32,
+    "cross_origin_isolated": true,
+    "runs": [
+      {
+        "init_ms": 15.64,
+        "threads": 1,
+        "linear_bytes": 3276800
+      }
+    ],
+    "files": null,
+    "picture_bytes": 2193719,
+    "resources": [
+      "http://127.0.0.1:8137/page/style.css",
+      "http://127.0.0.1:8137/page/bench.js",
+      "http://127.0.0.1:8137/favicon.ico",
+      "http://127.0.0.1:8137/page/engine.js",
+      "http://127.0.0.1:8137/photos/photo-12mp.jpg",
+      "http://127.0.0.1:8137/page/worker.js"
+    ],
+    "browser": {
+      "kind": "firefox",
+      "name": "firefox",
+      "version": "162.0 (Mozilla's release, unpacked)"
+    },
+    "processes": {
+      "sum_of_peaks_bytes": 618418176,
+      "largest_peak_bytes": 405139456,
+      "processes": [
+        {
+          "pid": 42960,
+          "name": "firefox.exe",
+          "peak_bytes": 7798784
+        },
+        {
+          "pid": 42964,
+          "name": "firefox.exe",
+          "peak_bytes": 405139456
+        },
+        {
+          "pid": 2272,
+          "name": "crashhelper.exe",
+          "peak_bytes": 11567104
+        },
+        {
+          "pid": 39316,
+          "name": "firefox.exe",
+          "peak_bytes": 29073408
+        },
+        {
+          "pid": 9836,
+          "name": "firefox.exe",
+          "peak_bytes": 80535552
+        },
+        {
+          "pid": 24620,
+          "name": "firefox.exe",
+          "peak_bytes": 84303872
+        }
+      ]
+    },
+    "requests_elsewhere": []
+  },
+  "measurements": [
+    {
+      "file": "photo-12mp.jpg",
+      "source": "photo",
+      "material": "wood",
+      "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0",
+      "hardware_concurrency": 32,
+      "cross_origin_isolated": true,
+      "runs": [
+        {
+          "init_ms": 16.759999999999998,
+          "threads": 1,
+          "open_ms": 102.15999999999998,
+          "open_engine_peak_bytes": 75350330,
+          "draft_ms": 0.5,
+          "export_ms": 321.31999999999994,
+          "job_engine_peak_bytes": 104114393,
+          "linear_bytes": 128188416,
+          "wall_ms": 451.92
+        }
+      ],
+      "files": [
+        {
+          "name": "photo-12mp.png",
+          "bytes": 52055,
+          "sha256": "fad8e0c5e2b9ba450e0414987a664c671a367419d48b115b5ecd038ff76da35e"
+        },
+        {
+          "name": "photo-12mp - job sheet.pdf",
+          "bytes": 90133,
+          "sha256": "f1d9b02c8a118fbfc4dbd825fc7c0b6f174843d5c7cf4a80705704470dd8fb90"
+        }
+      ],
+      "picture_bytes": 2193719,
+      "size_px": {
+        "width": 4032,
+        "height": 3024
+      },
+      "resources": [
+        "http://127.0.0.1:8137/page/style.css",
+        "http://127.0.0.1:8137/page/bench.js",
+        "http://127.0.0.1:8137/favicon.ico",
+        "http://127.0.0.1:8137/page/engine.js",
+        "http://127.0.0.1:8137/photos/photo-12mp.jpg",
+        "http://127.0.0.1:8137/page/worker.js"
+      ],
+      "browser": {
+        "kind": "firefox",
+        "name": "firefox",
+        "version": "162.0 (Mozilla's release, unpacked)"
+      },
+      "processes": {
+        "sum_of_peaks_bytes": 680071168,
+        "largest_peak_bytes": 423522304,
+        "processes": [
+          {
+            "pid": 41416,
+            "name": "firefox.exe",
+            "peak_bytes": 7782400
+          },
+          {
+            "pid": 40108,
+            "name": "firefox.exe",
+            "peak_bytes": 423522304
+          },
+          {
+            "pid": 24888,
+            "name": "crashhelper.exe",
+            "peak_bytes": 11542528
+          },
+          {
+            "pid": 1664,
+            "name": "firefox.exe",
+            "peak_bytes": 29155328
+          },
+          {
+            "pid": 21380,
+            "name": "firefox.exe",
+            "peak_bytes": 80633856
+          },
+          {
+            "pid": 41992,
+            "name": "firefox.exe",
+            "peak_bytes": 127434752
+          }
+        ]
+      },
+      "requests_elsewhere": []
+    },
+    {
+      "file": "photo-12mp.png",
+      "source": "photo",
+      "material": "wood",
+      "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0",
+      "hardware_concurrency": 32,
+      "cross_origin_isolated": true,
+      "runs": [
+        {
+          "init_ms": 16.419999999999998,
+          "threads": 1,
+          "open_ms": 80.39999999999999,
+          "open_engine_peak_bytes": 85649135,
+          "draft_ms": 0.3999999999999915,
+          "export_ms": 321.7,
+          "job_engine_peak_bytes": 104114393,
+          "linear_bytes": 138149888,
+          "wall_ms": 428.3
+        },
+        {
+          "init_ms": 15.719999999999999,
+          "threads": 1,
+          "open_ms": 83.66,
+          "open_engine_peak_bytes": 85649135,
+          "draft_ms": 0.46000000000000796,
+          "export_ms": 325.08,
+          "job_engine_peak_bytes": 104114393,
+          "linear_bytes": 138149888,
+          "wall_ms": 460.29999999999995
+        },
+        {
+          "init_ms": 19.4,
+          "threads": 1,
+          "open_ms": 81.80000000000001,
+          "open_engine_peak_bytes": 85649135,
+          "draft_ms": 0.38000000000000966,
+          "export_ms": 329.78,
+          "job_engine_peak_bytes": 104114393,
+          "linear_bytes": 138149888,
+          "wall_ms": 440.76
+        }
+      ],
+      "files": [
+        {
+          "name": "photo-12mp.png",
+          "bytes": 52078,
+          "sha256": "3246386c09a9ce9a1da0764e6711e5947df5425b92d75d0131aefecd9dc27746"
+        },
+        {
+          "name": "photo-12mp - job sheet.pdf",
+          "bytes": 90179,
+          "sha256": "dbe9162eed17d64ab5fcd61764484e727a526b7a68c1a269812705c26577d1c7"
+        }
+      ],
+      "picture_bytes": 12210503,
+      "size_px": {
+        "width": 4032,
+        "height": 3024
+      },
+      "resources": [
+        "http://127.0.0.1:8137/page/style.css",
+        "http://127.0.0.1:8137/page/bench.js",
+        "http://127.0.0.1:8137/favicon.ico",
+        "http://127.0.0.1:8137/page/engine.js",
+        "http://127.0.0.1:8137/photos/photo-12mp.png",
+        "http://127.0.0.1:8137/page/worker.js",
+        "http://127.0.0.1:8137/page/worker.js",
+        "http://127.0.0.1:8137/page/worker.js"
+      ],
+      "browser": {
+        "kind": "firefox",
+        "name": "firefox",
+        "version": "162.0 (Mozilla's release, unpacked)"
+      },
+      "processes": {
+        "sum_of_peaks_bytes": 1290596352,
+        "largest_peak_bytes": 684605440,
+        "processes": [
+          {
+            "pid": 4604,
+            "name": "firefox.exe",
+            "peak_bytes": 7786496
+          },
+          {
+            "pid": 28504,
+            "name": "firefox.exe",
+            "peak_bytes": 684605440
+          },
+          {
+            "pid": 17752,
+            "name": "crashhelper.exe",
+            "peak_bytes": 11542528
+          },
+          {
+            "pid": 36900,
+            "name": "firefox.exe",
+            "peak_bytes": 29044736
+          },
+          {
+            "pid": 42144,
+            "name": "firefox.exe",
+            "peak_bytes": 80769024
+          },
+          {
+            "pid": 3384,
+            "name": "firefox.exe",
+            "peak_bytes": 248258560
+          },
+          {
+            "pid": 23004,
+            "name": "firefox.exe",
+            "peak_bytes": 19697664
+          },
+          {
+            "pid": 35976,
+            "name": "firefox.exe",
+            "peak_bytes": 39596032
+          },
+          {
+            "pid": 32416,
+            "name": "firefox.exe",
+            "peak_bytes": 39632896
+          },
+          {
+            "pid": 22192,
+            "name": "firefox.exe",
+            "peak_bytes": 90107904
+          },
+          {
+            "pid": 42312,
+            "name": "firefox.exe",
+            "peak_bytes": 39555072
+          }
+        ]
+      },
+      "requests_elsewhere": []
+    },
+    {
+      "file": "photo-12mp.heic",
+      "source": "photo",
+      "material": "wood",
+      "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0",
+      "hardware_concurrency": 32,
+      "cross_origin_isolated": true,
+      "runs": [
+        {
+          "init_ms": 13.659999999999998,
+          "threads": 1,
+          "open_ms": 277.78000000000003,
+          "open_engine_peak_bytes": 96830911,
+          "draft_ms": 0.4399999999999977,
+          "export_ms": 320.03999999999996,
+          "job_engine_peak_bytes": 104115205,
+          "linear_bytes": 150339584,
+          "wall_ms": 625.1800000000001
+        },
+        {
+          "init_ms": 15.579999999999998,
+          "threads": 1,
+          "open_ms": 288.5,
+          "open_engine_peak_bytes": 96830911,
+          "draft_ms": 0.39999999999997726,
+          "export_ms": 316.40000000000003,
+          "job_engine_peak_bytes": 104115205,
+          "linear_bytes": 150339584,
+          "wall_ms": 675.9200000000001
+        },
+        {
+          "init_ms": 13.419999999999998,
+          "threads": 1,
+          "open_ms": 278.34000000000003,
+          "open_engine_peak_bytes": 96830911,
+          "draft_ms": 0.39999999999997726,
+          "export_ms": 317.1600000000001,
+          "job_engine_peak_bytes": 104115205,
+          "linear_bytes": 150339584,
+          "wall_ms": 618.3799999999999
+        }
+      ],
+      "files": [
+        {
+          "name": "photo-12mp.png",
+          "bytes": 52147,
+          "sha256": "5682a4511fcdc361af6537d8e0b1962bdaae2a621287eeb316f7edb45beb8e9a"
+        },
+        {
+          "name": "photo-12mp - job sheet.pdf",
+          "bytes": 90917,
+          "sha256": "23b1978ab916c65a8e07300d514779163436d861bfd15cee4bbc0d08d7295d34"
+        }
+      ],
+      "picture_bytes": 22447106,
+      "size_px": {
+        "width": 4032,
+        "height": 3024
+      },
+      "resources": [
+        "http://127.0.0.1:8137/page/style.css",
+        "http://127.0.0.1:8137/page/bench.js",
+        "http://127.0.0.1:8137/favicon.ico",
+        "http://127.0.0.1:8137/page/engine.js",
+        "http://127.0.0.1:8137/photos/photo-12mp.heic",
+        "http://127.0.0.1:8137/page/worker.js",
+        "http://127.0.0.1:8137/page/worker.js",
+        "http://127.0.0.1:8137/page/worker.js"
+      ],
+      "browser": {
+        "kind": "firefox",
+        "name": "firefox",
+        "version": "162.0 (Mozilla's release, unpacked)"
+      },
+      "processes": {
+        "sum_of_peaks_bytes": 1266954240,
+        "largest_peak_bytes": 665952256,
+        "processes": [
+          {
+            "pid": 42588,
+            "name": "firefox.exe",
+            "peak_bytes": 7790592
+          },
+          {
+            "pid": 16720,
+            "name": "firefox.exe",
+            "peak_bytes": 665952256
+          },
+          {
+            "pid": 6952,
+            "name": "crashhelper.exe",
+            "peak_bytes": 11571200
+          },
+          {
+            "pid": 11220,
+            "name": "firefox.exe",
+            "peak_bytes": 29032448
+          },
+          {
+            "pid": 25040,
+            "name": "firefox.exe",
+            "peak_bytes": 80695296
+          },
+          {
+            "pid": 42960,
+            "name": "firefox.exe",
+            "peak_bytes": 242552832
+          },
+          {
+            "pid": 42544,
+            "name": "firefox.exe",
+            "peak_bytes": 19644416
+          },
+          {
+            "pid": 27800,
+            "name": "firefox.exe",
+            "peak_bytes": 39829504
+          },
+          {
+            "pid": 36288,
+            "name": "firefox.exe",
+            "peak_bytes": 39964672
+          },
+          {
+            "pid": 42208,
+            "name": "firefox.exe",
+            "peak_bytes": 90279936
+          },
+          {
+            "pid": 41024,
+            "name": "firefox.exe",
+            "peak_bytes": 39641088
+          }
+        ]
+      },
+      "requests_elsewhere": []
+    },
+    {
+      "file": "photo-45mp.jpg",
+      "source": "photo",
+      "material": "wood",
+      "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0",
+      "hardware_concurrency": 32,
+      "cross_origin_isolated": true,
+      "runs": [
+        {
+          "init_ms": 13.419999999999998,
+          "threads": 1,
+          "open_ms": 355.8,
+          "open_engine_peak_bytes": 276582631,
+          "draft_ms": 0.4200000000000159,
+          "export_ms": 889.98,
+          "job_engine_peak_bytes": 330017301,
+          "linear_bytes": 460521472,
+          "wall_ms": 1281.2
+        },
+        {
+          "init_ms": 15.559999999999999,
+          "threads": 1,
+          "open_ms": 357.1,
+          "open_engine_peak_bytes": 276582631,
+          "draft_ms": 0.39999999999997726,
+          "export_ms": 878.2,
+          "job_engine_peak_bytes": 330017301,
+          "linear_bytes": 460521472,
+          "wall_ms": 1259.64
+        },
+        {
+          "init_ms": 13.279999999999998,
+          "threads": 1,
+          "open_ms": 352,
+          "open_engine_peak_bytes": 276582631,
+          "draft_ms": 0.36000000000001364,
+          "export_ms": 868.3000000000001,
+          "job_engine_peak_bytes": 330017301,
+          "linear_bytes": 460521472,
+          "wall_ms": 1241.3600000000001
+        }
+      ],
+      "files": [
+        {
+          "name": "photo-45mp.png",
+          "bytes": 46572,
+          "sha256": "d25d80686b9c5bc2445fdca54c12bd227511de6d295c71b5d408c7909e42ae9d"
+        },
+        {
+          "name": "photo-45mp - job sheet.pdf",
+          "bytes": 80677,
+          "sha256": "73143fe82dc070c61983727f5884fc7fa9d47a1fcbae7dc1aee7891672d66c82"
+        }
+      ],
+      "picture_bytes": 8016100,
+      "size_px": {
+        "width": 8192,
+        "height": 5464
+      },
+      "resources": [
+        "http://127.0.0.1:8137/page/style.css",
+        "http://127.0.0.1:8137/page/bench.js",
+        "http://127.0.0.1:8137/favicon.ico",
+        "http://127.0.0.1:8137/page/engine.js",
+        "http://127.0.0.1:8137/photos/photo-45mp.jpg",
+        "http://127.0.0.1:8137/page/worker.js",
+        "http://127.0.0.1:8137/page/worker.js",
+        "http://127.0.0.1:8137/page/worker.js"
+      ],
+      "browser": {
+        "kind": "firefox",
+        "name": "firefox",
+        "version": "162.0 (Mozilla's release, unpacked)"
+      },
+      "processes": {
+        "sum_of_peaks_bytes": 1604132864,
+        "largest_peak_bytes": 686465024,
+        "processes": [
+          {
+            "pid": 28504,
+            "name": "firefox.exe",
+            "peak_bytes": 7798784
+          },
+          {
+            "pid": 42948,
+            "name": "firefox.exe",
+            "peak_bytes": 686465024
+          },
+          {
+            "pid": 20840,
+            "name": "crashhelper.exe",
+            "peak_bytes": 11567104
+          },
+          {
+            "pid": 35252,
+            "name": "firefox.exe",
+            "peak_bytes": 28991488
+          },
+          {
+            "pid": 10324,
+            "name": "firefox.exe",
+            "peak_bytes": 80322560
+          },
+          {
+            "pid": 32064,
+            "name": "firefox.exe",
+            "peak_bytes": 560877568
+          },
+          {
+            "pid": 38468,
+            "name": "firefox.exe",
+            "peak_bytes": 20017152
+          },
+          {
+            "pid": 28032,
+            "name": "firefox.exe",
+            "peak_bytes": 88969216
+          },
+          {
+            "pid": 42328,
+            "name": "firefox.exe",
+            "peak_bytes": 39686144
+          },
+          {
+            "pid": 42344,
+            "name": "firefox.exe",
+            "peak_bytes": 39776256
+          },
+          {
+            "pid": 1664,
+            "name": "firefox.exe",
+            "peak_bytes": 39661568
+          }
+        ]
+      },
+      "requests_elsewhere": []
+    },
+    {
+      "file": "photo-45mp.png",
+      "source": "photo",
+      "material": "wood",
+      "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0",
+      "hardware_concurrency": 32,
+      "cross_origin_isolated": true,
+      "runs": [
+        {
+          "init_ms": 14.579999999999998,
+          "threads": 1,
+          "open_ms": 292.2,
+          "open_engine_peak_bytes": 313469781,
+          "draft_ms": 0.4200000000000159,
+          "export_ms": 886.52,
+          "job_engine_peak_bytes": 330017301,
+          "linear_bytes": 496304128,
+          "wall_ms": 1205.7600000000002
+        },
+        {
+          "init_ms": 16.4,
+          "threads": 1,
+          "open_ms": 292.3,
+          "open_engine_peak_bytes": 313469781,
+          "draft_ms": 0.39999999999997726,
+          "export_ms": 877.4599999999999,
+          "job_engine_peak_bytes": 330017301,
+          "linear_bytes": 496304128,
+          "wall_ms": 1200.7800000000002
+        },
+        {
+          "init_ms": 15.84,
+          "threads": 1,
+          "open_ms": 288.2,
+          "open_engine_peak_bytes": 313469781,
+          "draft_ms": 0.39999999999997726,
+          "export_ms": 867.6800000000001,
+          "job_engine_peak_bytes": 330017301,
+          "linear_bytes": 496304128,
+          "wall_ms": 1185.48
+        }
+      ],
+      "files": [
+        {
+          "name": "photo-45mp.png",
+          "bytes": 46799,
+          "sha256": "0538fc91b8ac1d25cc8e7a845fc3a8b497e67c57ac89d96d6ebae97f821c6f69"
+        },
+        {
+          "name": "photo-45mp - job sheet.pdf",
+          "bytes": 80698,
+          "sha256": "2f509353f246137c4b880377b2d33e8b74ed3d822f1525148eec5c838c976b3e"
+        }
+      ],
+      "picture_bytes": 44621229,
+      "size_px": {
+        "width": 8192,
+        "height": 5464
+      },
+      "resources": [
+        "http://127.0.0.1:8137/page/style.css",
+        "http://127.0.0.1:8137/page/bench.js",
+        "http://127.0.0.1:8137/favicon.ico",
+        "http://127.0.0.1:8137/page/engine.js",
+        "http://127.0.0.1:8137/photos/photo-45mp.png",
+        "http://127.0.0.1:8137/page/worker.js",
+        "http://127.0.0.1:8137/page/worker.js",
+        "http://127.0.0.1:8137/page/worker.js"
+      ],
+      "browser": {
+        "kind": "firefox",
+        "name": "firefox",
+        "version": "162.0 (Mozilla's release, unpacked)"
+      },
+      "processes": {
+        "sum_of_peaks_bytes": 1679990784,
+        "largest_peak_bytes": 672473088,
+        "processes": [
+          {
+            "pid": 42440,
+            "name": "firefox.exe",
+            "peak_bytes": 7782400
+          },
+          {
+            "pid": 32392,
+            "name": "firefox.exe",
+            "peak_bytes": 649781248
+          },
+          {
+            "pid": 5884,
+            "name": "crashhelper.exe",
+            "peak_bytes": 11542528
+          },
+          {
+            "pid": 4440,
+            "name": "firefox.exe",
+            "peak_bytes": 29036544
+          },
+          {
+            "pid": 14392,
+            "name": "firefox.exe",
+            "peak_bytes": 80252928
+          },
+          {
+            "pid": 20412,
+            "name": "firefox.exe",
+            "peak_bytes": 672473088
+          },
+          {
+            "pid": 42460,
+            "name": "firefox.exe",
+            "peak_bytes": 20025344
+          },
+          {
+            "pid": 42188,
+            "name": "firefox.exe",
+            "peak_bytes": 89870336
+          },
+          {
+            "pid": 8376,
+            "name": "firefox.exe",
+            "peak_bytes": 39755776
+          },
+          {
+            "pid": 19372,
+            "name": "firefox.exe",
+            "peak_bytes": 39723008
+          },
+          {
+            "pid": 8076,
+            "name": "firefox.exe",
+            "peak_bytes": 39747584
+          }
+        ]
+      },
+      "requests_elsewhere": []
+    },
+    {
+      "file": "photo-45mp.heic",
+      "source": "photo",
+      "material": "wood",
+      "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0",
+      "hardware_concurrency": 32,
+      "cross_origin_isolated": true,
+      "runs": [
+        {
+          "init_ms": 15.379999999999999,
+          "threads": 1,
+          "open_ms": 905.4399999999999,
+          "open_engine_peak_bytes": 342161834,
+          "draft_ms": 0.44000000000005457,
+          "export_ms": 869.9399999999999,
+          "job_engine_peak_bytes": 342161834,
+          "linear_bytes": 525860864,
+          "wall_ms": 1810.5600000000002
+        },
+        {
+          "init_ms": 17.52,
+          "threads": 1,
+          "open_ms": 888.1600000000001,
+          "open_engine_peak_bytes": 342161834,
+          "draft_ms": 0.39999999999997726,
+          "export_ms": 862.5799999999999,
+          "job_engine_peak_bytes": 342161834,
+          "linear_bytes": 525860864,
+          "wall_ms": 1785.8400000000001
+        },
+        {
+          "init_ms": 15.600000000000001,
+          "threads": 1,
+          "open_ms": 884.04,
+          "open_engine_peak_bytes": 342161834,
+          "draft_ms": 0.39999999999997726,
+          "export_ms": 865.08,
+          "job_engine_peak_bytes": 342161834,
+          "linear_bytes": 525860864,
+          "wall_ms": 1781.1600000000003
+        }
+      ],
+      "files": [
+        {
+          "name": "photo-45mp.png",
+          "bytes": 46798,
+          "sha256": "7f5a9ae479a01bfb18206e9f6d6b880464e85d0848a2cec4888ada8c91148171"
+        },
+        {
+          "name": "photo-45mp - job sheet.pdf",
+          "bytes": 80438,
+          "sha256": "15832b24b75a3e605da06a820076532cb8892836df1fa398545a83607e2e33a5"
+        }
+      ],
+      "picture_bytes": 69305727,
+      "size_px": {
+        "width": 8192,
+        "height": 5464
+      },
+      "resources": [
+        "http://127.0.0.1:8137/page/style.css",
+        "http://127.0.0.1:8137/page/bench.js",
+        "http://127.0.0.1:8137/favicon.ico",
+        "http://127.0.0.1:8137/page/engine.js",
+        "http://127.0.0.1:8137/photos/photo-45mp.heic",
+        "http://127.0.0.1:8137/page/worker.js",
+        "http://127.0.0.1:8137/page/worker.js",
+        "http://127.0.0.1:8137/page/worker.js"
+      ],
+      "browser": {
+        "kind": "firefox",
+        "name": "firefox",
+        "version": "162.0 (Mozilla's release, unpacked)"
+      },
+      "processes": {
+        "sum_of_peaks_bytes": 1616285696,
+        "largest_peak_bytes": 645914624,
+        "processes": [
+          {
+            "pid": 41544,
+            "name": "firefox.exe",
+            "peak_bytes": 7786496
+          },
+          {
+            "pid": 41024,
+            "name": "firefox.exe",
+            "peak_bytes": 645914624
+          },
+          {
+            "pid": 21644,
+            "name": "crashhelper.exe",
+            "peak_bytes": 11571200
+          },
+          {
+            "pid": 40416,
+            "name": "firefox.exe",
+            "peak_bytes": 29073408
+          },
+          {
+            "pid": 15912,
+            "name": "firefox.exe",
+            "peak_bytes": 80764928
+          },
+          {
+            "pid": 39884,
+            "name": "firefox.exe",
+            "peak_bytes": 611643392
+          },
+          {
+            "pid": 32212,
+            "name": "firefox.exe",
+            "peak_bytes": 20045824
+          },
+          {
+            "pid": 21508,
+            "name": "firefox.exe",
+            "peak_bytes": 40169472
+          },
+          {
+            "pid": 24636,
+            "name": "firefox.exe",
+            "peak_bytes": 39854080
+          },
+          {
+            "pid": 8820,
+            "name": "firefox.exe",
+            "peak_bytes": 89821184
+          },
+          {
+            "pid": 36372,
+            "name": "firefox.exe",
+            "peak_bytes": 39641088
+          }
+        ]
+      },
+      "requests_elsewhere": []
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; img-src 'self' blob:; style-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Emberline web spike: self-check</title>
+    <link rel="stylesheet" href="./style.css" />
+    <script type="module" src="./selfcheck.js"></script>
+  </head>
+  <body>
+    <h1>Self-check</h1>
+    <p class="muted">For a browser no driver can reach (bench/firefox-check.mjs). Not part of the page.</p>
+    <pre id="log"></pre>
+  </body>
+</html>

@@ -1,0 +1,195 @@
+{
+  "browser": "chrome",
+  "steps": [
+    {
+      "name": "the page loads and keeps its files for offline use",
+      "ok": true,
+      "detail": "kept"
+    },
+    {
+      "name": "with the network off, the page loads again and the engine starts",
+      "ok": true
+    },
+    {
+      "name": "offline, a photo opened from the file input makes the command line's files, byte for byte",
+      "ok": true,
+      "detail": {
+        "photo-12mp.png": "fad8e0c5e2b9ba450e0414987a664c671a367419d48b115b5ecd038ff76da35e",
+        "photo-12mp - job sheet.pdf": "f1d9b02c8a118fbfc4dbd825fc7c0b6f174843d5c7cf4a80705704470dd8fb90"
+      }
+    },
+    {
+      "name": "offline, a HEIC opened from the file input makes the command line's files",
+      "ok": true,
+      "detail": {
+        "photo-12mp.png": "5682a4511fcdc361af6537d8e0b1962bdaae2a621287eeb316f7edb45beb8e9a",
+        "photo-12mp - job sheet.pdf": "23b1978ab916c65a8e07300d514779163436d861bfd15cee4bbc0d08d7295d34"
+      }
+    },
+    {
+      "name": "offline, a logo dropped on the page is traced to the command line's SVG, byte for byte",
+      "ok": true,
+      "detail": {
+        "badge.svg": "163eafa083dd61265fbfceea308994aa50dbbb05c4dea54de7f03892bada84d7",
+        "badge - job sheet.pdf": "3a7cce800cc716c31a5170048d753df7f77de6fe3d495b9de763760aa45855f1"
+      }
+    },
+    {
+      "name": "a script's every way to reach another server is refused, and that server hears nothing",
+      "ok": true,
+      "detail": {
+        "attempts": {
+          "fetch": "refused",
+          "image": "refused",
+          "beacon": "queued",
+          "websocket": "refused",
+          "event_source": "refused",
+          "worker": "refused"
+        },
+        "heard": []
+      }
+    },
+    {
+      "name": "every request the page made was for its own files",
+      "ok": true,
+      "detail": "27 requests, all its own"
+    },
+    {
+      "name": "nothing was sent: every request to its own server was a GET",
+      "ok": true
+    }
+  ],
+  "requests": [
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8137/page/"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8137/page/style.css"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8137/page/main.js"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8137/page/engine.js"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8137/page/worker.js"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8137/page/pkg/emberline_web.js"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8137/page/pkg/emberline_web_bg.wasm"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8137/page/sw.js"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8137/page/"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8137/page/index.html"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8137/page/style.css"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8137/page/main.js"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8137/page/engine.js"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8137/page/worker.js"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8137/page/pkg/emberline_web.js"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8137/page/pkg/emberline_web_bg.wasm"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8137/page/"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8137/page/style.css"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8137/page/main.js"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8137/page/engine.js"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8137/page/worker.js"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8137/page/pkg/emberline_web.js"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8137/page/pkg/emberline_web_bg.wasm"
+    },
+    {
+      "method": "GET",
+      "url": "blob:http://127.0.0.1:8137/f78e1b4c-100e-45c4-b2d2-2505786517ca"
+    },
+    {
+      "method": "GET",
+      "url": "blob:http://127.0.0.1:8137/02aab8ae-9e46-4d85-b3b2-ed5360f39164"
+    },
+    {
+      "method": "GET",
+      "url": "blob:http://127.0.0.1:8137/85ea74c3-7036-4db1-a768-0f9effa7acd8"
+    },
+    {
+      "method": "GET",
+      "url": "blob:http://127.0.0.1:8137/bc31a70a-2461-4bf5-bb45-ef006c2574e7"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8138/image.png"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8138/events"
+    }
+  ],
+  "elsewhere_heard": [],
+  "expected": {
+    "photo": {
+      "photo-12mp - job sheet.pdf": "f1d9b02c8a118fbfc4dbd825fc7c0b6f174843d5c7cf4a80705704470dd8fb90",
+      "photo-12mp.png": "fad8e0c5e2b9ba450e0414987a664c671a367419d48b115b5ecd038ff76da35e"
+    },
+    "heic": {
+      "photo-12mp - job sheet.pdf": "23b1978ab916c65a8e07300d514779163436d861bfd15cee4bbc0d08d7295d34",
+      "photo-12mp.png": "5682a4511fcdc361af6537d8e0b1962bdaae2a621287eeb316f7edb45beb8e9a"
+    },
+    "logo": {
+      "badge - job sheet.pdf": "3a7cce800cc716c31a5170048d753df7f77de6fe3d495b9de763760aa45855f1",
+      "badge.svg": "163eafa083dd61265fbfceea308994aa50dbbb05c4dea54de7f03892bada84d7"
+    }
+  }
+}

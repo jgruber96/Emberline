@@ -85,6 +85,7 @@ Run from the repository root. The Rust toolchain is pinned in
 | Test the engine | `cargo test` |
 | Performance budgets | `cargo test --release --lib --bins --tests -- --ignored` |
 | Docs build clean | `cargo doc --no-deps` with `RUSTDOCFLAGS=-D warnings` |
+| Engine builds for the browser | `rustup target add wasm32-unknown-unknown` once, then `bash .github/scripts/changed-areas.sh --wasm-packages` gives the crates for `cargo build --target wasm32-unknown-unknown` (decision 36) |
 | Regenerate fixtures | `cargo fixtures` (verify with `cargo fixtures --check`) |
 | Regenerate golden jobs | `cargo golden` (verify with `cargo golden --check`) |
 | Run the command line | `cargo run -p emberline-cli -- --help` |

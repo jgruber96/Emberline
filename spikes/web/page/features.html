@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; img-src 'self' blob:; style-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Emberline web spike: what this browser has</title>
+    <link rel="stylesheet" href="./style.css" />
+    <script type="module" src="./features.js"></script>
+  </head>
+  <body>
+    <h1>What this browser has</h1>
+    <p class="muted">The browser features a web Emberline would use in place of the desktop's, as this browser reports them.</p>
+    <pre id="log"></pre>
+  </body>
+</html>
