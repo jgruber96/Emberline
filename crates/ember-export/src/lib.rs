@@ -4,6 +4,7 @@ pub mod calibration;
 pub mod png;
 pub mod sheet;
 pub mod svg;
+pub mod weld;
 mod xml;
 
 use std::ffi::OsString;

@@ -173,6 +173,146 @@ fn an_svg_read_back_is_the_artwork_that_was_written() {
     }
 }
 
+/// The fixtures' artwork, and artwork made to overlap: letters set so
+/// tight that they run into each other, a shape on top of another, a star
+/// drawn in one stroke through itself, a hole crossed by a bar.
+fn overlapping_artworks() -> Vec<(String, VectorArt)> {
+    use ember_core::vector::{Contour, Path, Point, VectorLayer};
+    use ember_fixtures::shapes;
+    let pt = Point::new;
+    let page = |layers: Vec<VectorLayer>| VectorArt {
+        size_mm: Size::new(60.0, 40.0),
+        layers,
+    };
+    let filled = |name: &str, contours: Vec<Vec<Contour>>| VectorLayer {
+        name: name.to_owned(),
+        operation: Operation::FillEngrave,
+        paths: contours.into_iter().map(Path::new).collect(),
+    };
+    // Rings for letters, overlapping their neighbours.
+    let ring = |x: f64| {
+        vec![
+            shapes::circle(pt(x, 20.0), 8.0),
+            shapes::circle(pt(x, 20.0), 4.5).reversed(),
+        ]
+    };
+    let tips: Vec<Point> = (0..5)
+        .map(|n| shapes::polar(pt(30.0, 20.0), 15.0, -90.0 + 144.0 * f64::from(n)))
+        .collect();
+    let mut found: Vec<(String, VectorArt)> = artworks()
+        .into_iter()
+        .map(|(id, art, _)| (id.to_owned(), art))
+        .collect();
+    found.extend([
+        (
+            "tight rings".to_owned(),
+            page(vec![filled(
+                "Name",
+                vec![ring(12.0), ring(24.0), ring(36.0), ring(48.0)],
+            )]),
+        ),
+        (
+            "a shape on a shape".to_owned(),
+            page(vec![filled(
+                "Badge",
+                vec![
+                    vec![shapes::rounded_rectangle(5.0, 5.0, 50.0, 30.0, 6.0)],
+                    vec![shapes::star(pt(30.0, 20.0), 12.0, 5.0, 5, -90.0)],
+                ],
+            )]),
+        ),
+        (
+            "a star in one stroke".to_owned(),
+            page(vec![filled(
+                "Star",
+                vec![vec![Contour::polygon(&tips).unwrap()]],
+            )]),
+        ),
+        (
+            "a bar across a hole, beside a scored layer".to_owned(),
+            page(vec![
+                filled(
+                    "Frame",
+                    vec![
+                        vec![
+                            shapes::rectangle(5.0, 5.0, 50.0, 30.0),
+                            shapes::rectangle(12.0, 10.0, 36.0, 20.0).reversed(),
+                        ],
+                        vec![shapes::rotated(
+                            &shapes::rectangle(2.0, 18.0, 56.0, 4.0),
+                            pt(30.0, 20.0),
+                            12.0,
+                        )],
+                    ],
+                ),
+                VectorLayer {
+                    name: "Lines".to_owned(),
+                    operation: Operation::Score,
+                    paths: vec![Path::from(
+                        Contour::new(pt(1.0, 1.0)).line_to(pt(59.0, 39.0)),
+                    )],
+                },
+            ]),
+        ),
+    ]);
+    found
+}
+
+/// xTool Studio fills a layer as if by the even-odd rule, and engraves an
+/// overlap of two outlines as a hole (`docs/xtool-facts.md`). So every
+/// filled layer of every SVG must fill the same by the even-odd rule as by
+/// the non-zero rule, and that fill must be what the artwork filled. Drawn
+/// by the fixtures' rasterizer, which shares nothing with the writer or the
+/// weld.
+#[test]
+fn every_filled_layer_fills_the_same_by_either_rule_and_as_the_artwork_did() {
+    use ember_fixtures::render::{FillRule, fill_layer};
+    let mut overlapped = 0;
+    for (id, art) in overlapping_artworks() {
+        let text = svg::write(&art).unwrap();
+        let back = svg::read(&text).unwrap();
+        // Written again, it is the same file: a welded layer is welded.
+        assert_eq!(svg::write(&back).unwrap(), text, "{id}");
+        for (index, layer) in art.layers.iter().enumerate() {
+            if layer.operation != Operation::FillEngrave {
+                continue;
+            }
+            if ember_export::weld::has_overlaps(layer).unwrap() {
+                overlapped += 1;
+            }
+            let written = back
+                .layers
+                .iter()
+                .position(|other| other.name == layer.name)
+                .unwrap();
+            let wanted = fill_layer(&art, index, PIXELS_PER_MM, FillRule::NonZero).unwrap();
+            let edge_pixels = wanted
+                .as_slice()
+                .iter()
+                .filter(|&&coverage| coverage > 0.0 && coverage < 1.0)
+                .count() as f64;
+            for rule in [FillRule::NonZero, FillRule::EvenOdd] {
+                let got = fill_layer(&back, written, PIXELS_PER_MM, rule).unwrap();
+                let (mut worst, mut total): (f64, f64) = (0.0, 0.0);
+                for (a, b) in wanted.as_slice().iter().zip(got.as_slice()) {
+                    worst = worst.max((a - b).abs());
+                    total += (a - b).abs();
+                }
+                // Along an edge, the weld's two micrometres and the file's
+                // rounding move coverage by a fraction of a sample line; a
+                // hole would be whole pixels.
+                assert!(worst < 0.1, "{id}, {rule:?}: a pixel differs by {worst}");
+                assert!(
+                    total < 0.02 * edge_pixels + 1.0,
+                    "{id}, {rule:?}: {total} pixels differ in all"
+                );
+            }
+        }
+    }
+    // The artwork made to overlap did, or the test would prove nothing.
+    assert!(overlapped >= 4, "only {overlapped} layers overlapped");
+}
+
 #[test]
 fn every_png_has_the_stated_pixel_size_and_resolution() {
     // The design sizes and intervals a job might have: sizes that are and

@@ -36,7 +36,7 @@ let redrawn = rasterize(&traced, RasterizeOptions {
 | `catalog` | the committed fixtures by id, each with its `Truth` |
 | `shapes` | circles, rectangles, stars, polygons, a blob, as exact `Contour`s |
 | `font` | a small single-stroke font: text as pen strokes, the truth for centreline tracing |
-| `render` | the reference rasterizer: fills with the non-zero rule, round-pen strokes |
+| `render` | the reference rasterizer: fills with the non-zero rule, round-pen strokes; `fill_layer` fills a whole layer as one shape by either rule, even-odd being how xTool Studio fills |
 | `ramps` | gradients, step wedges and patches with their values; `synthetic_photo` at any size |
 | `paper` | a drawing "photographed": perspective, shadow, soft focus, noise |
 | `rng`, `math` | repeatable random numbers, and sine and cosine that agree on every platform |

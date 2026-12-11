@@ -12,7 +12,7 @@ use ember_core::geometry::Size;
 use ember_core::job::Operation;
 use ember_core::units::Mm;
 use ember_core::vector::VectorArt;
-use ember_export::svg;
+use ember_export::{svg, weld};
 use ember_text::arc::{Arc, Circle, Curve, On, Side};
 use ember_text::batch::{Batch, Fit, Grid, NameLayout};
 use ember_text::bundled;
@@ -49,11 +49,20 @@ fn hold_to_the_contract(art: &VectorArt, what: &str) -> String {
         art.size_mm
     );
     // One layer, in the first layer colour, with a path for every shape.
+    // Letters that overlap (a joined script, a tight monogram, a font that
+    // builds a letter from overlapping parts) are welded into one shape on
+    // the way out (`ember_export::weld`), so that xTool Studio leaves no
+    // hole where they cross; then the shapes are what the weld made.
     assert_eq!(info.layers.len(), 1, "{what}");
     assert_eq!(info.layers[0].name, art.layers[0].name, "{what}");
     assert_eq!(info.layers[0].operation, art.layers[0].operation, "{what}");
     assert_eq!(info.layers[0].color, "#000000", "{what}");
-    assert_eq!(info.layers[0].paths, art.layers[0].paths.len(), "{what}");
+    let shapes = if weld::has_overlaps(&art.layers[0]).unwrap() {
+        weld::weld(art).unwrap().layers[0].paths.len()
+    } else {
+        art.layers[0].paths.len()
+    };
+    assert_eq!(info.layers[0].paths, shapes, "{what}");
 
     // Paths only, by a scan that is not the inspector's: the root and
     // nothing but paths, and none of what the brief rules out.
@@ -63,7 +72,7 @@ fn hold_to_the_contract(art: &VectorArt, what: &str) -> String {
         names[1..].iter().all(|name| *name == "path"),
         "{what}: {names:?}"
     );
-    assert_eq!(names.len(), 1 + art.layers[0].paths.len(), "{what}");
+    assert_eq!(names.len(), 1 + shapes, "{what}");
     for banned in [
         "<text",
         "<tspan",
@@ -85,6 +94,8 @@ fn hold_to_the_contract(art: &VectorArt, what: &str) -> String {
     // What was written reads back as artwork that writes the same file.
     let back = svg::read(&text).unwrap_or_else(|error| panic!("{what}: {error}"));
     assert_eq!(svg::write(&back).unwrap(), text, "{what}");
+    // And nothing in it is covered twice, so it fills alike by either rule.
+    assert!(!weld::has_overlaps(&back.layers[0]).unwrap(), "{what}");
     text
 }
 
