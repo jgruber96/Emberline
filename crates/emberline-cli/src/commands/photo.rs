@@ -50,8 +50,8 @@ pub struct Args {
 enum Action {
     /// Turn a photo into the raster the laser engraves
     ///
-    /// Reads a PNG or a JPEG and writes a PNG for xTool Studio: one pixel
-    /// to each line of the laser, one bit a pixel where it is dithered,
+    /// Reads a PNG, a JPEG or a HEIC and writes a PNG for xTool Studio: one
+    /// pixel to each line of the laser, one bit a pixel where it is dithered,
     /// black where the laser fires, with its resolution recorded. Give the
     /// job with --job, or the size (--width or --height) and the material
     /// (--material or --burns).
@@ -138,7 +138,7 @@ struct Look {
 /// The arguments of `photo convert`.
 #[derive(Debug, clap::Args)]
 struct Convert {
-    /// The photo: a PNG or a JPEG
+    /// The photo: a PNG, a JPEG or a HEIC
     file: PathBuf,
 
     /// The PNG to write for xTool Studio
@@ -221,7 +221,7 @@ struct Convert {
 /// The arguments of `photo preview`.
 #[derive(Debug, clap::Args)]
 struct Preview {
-    /// The photo: a PNG or a JPEG
+    /// The photo: a PNG, a JPEG or a HEIC
     file: PathBuf,
 
     /// The PNG to write

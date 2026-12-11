@@ -266,8 +266,8 @@ and address as text. It never makes the address a link (decision 17).
 
 #### `picture_choose`
 
-No arguments. Opens the system's dialog for a PNG or a JPEG. Returns the
-path chosen, or null.
+No arguments. Opens the system's dialog for a PNG, a JPEG or a HEIC.
+Returns the path chosen, or null.
 
 #### `text_file_choose`
 
@@ -563,7 +563,8 @@ code differ: `app/tests/commands.test.ts` for the interface, and
 `the_events_are_the_documented_ones` in `dropped.rs` for the Rust side.
 
 - **`picture_dropped`**: files were dropped on the window (decision 30).
-  `{ outcome: "open", path }` for one file that begins as a PNG or a JPEG,
+  `{ outcome: "open", path }` for one file that begins as a PNG, a JPEG or a
+  HEIC,
   which the page opens with `source_open`; or
   `{ outcome: "refused", message }`, a sentence to show: for a file of
   another kind, the reader's own refusal, as `source_open` would fail with

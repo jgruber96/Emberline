@@ -29,7 +29,7 @@ describe("the source", () => {
     expect(all(".kind-card strong").map((each) => each.textContent)).toEqual(["Photo", "Clip art, logo or silhouette", "Name or text", "Hand drawing"]);
     expect(button("Next: material and object").disabled).toBe(true);
     await start("Photo");
-    expect(says()).toContain("A PNG or a JPEG");
+    expect(says()).toContain("A PNG, a JPEG or an iPhone's HEIC");
     expect(button("Next: material and object").disabled).toBe(true);
   });
 
@@ -58,10 +58,19 @@ describe("the source", () => {
     await show();
     await start("Photo", "lighthouse-45mp.jpg");
     await click("Choose another picture…");
-    await click(button("IMG_2041.HEIC", dialog()));
+    await click(button("DSC_0042.NEF", dialog()));
     expect(says()).toContain("That file could not be opened");
-    expect(says()).toContain("it is a HEIC image, the kind an iPhone takes");
+    expect(says()).toContain("it is a TIFF image or a camera's raw file");
     expect(says()).toContain("lighthouse-45mp.jpg");
+  });
+
+  it("opens an iPhone's own photo, stood upright as the file asks", async () => {
+    await show();
+    await start("Photo", "IMG_2041.HEIC");
+    expect(says()).toContain("HEIC, 8-bit RGB");
+    expect(says()).toContain("3024 × 4032 px");
+    expect(says()).toContain("Stood upright, as the file asks");
+    expect(says()).toContain("Display P3; read as sRGB, not converted");
   });
 
   it("lets the owner think better of choosing", async () => {
@@ -163,14 +172,14 @@ describe("a picture dropped on the window", () => {
 
   it("shows why what was dropped is not opened, in the engine's words", async () => {
     await inTheWindow("#/calibration");
-    const message = "cannot read image: C:\\Users\\you\\Pictures\\IMG_2041.HEIC: it is a HEIC image, the kind an iPhone takes, and Emberline reads PNG and JPEG; save it as one of those first";
+    const message = "cannot read image: C:\\Users\\you\\Pictures\\DSC_0042.NEF: it is a TIFF image or a camera's raw file, and Emberline reads PNG, JPEG and HEIC; save it as one of those first";
     await hear("picture_dropped", { outcome: "refused", message });
     expect(heading()).toBe("What are you starting from?");
     expect(says()).toContain("That file could not be opened");
-    expect(says()).toContain("it is a HEIC image, the kind an iPhone takes");
+    expect(says()).toContain("it is a TIFF image or a camera's raw file");
     await hear("picture_dropped", { outcome: "refused", message: "That was 2 files. Drop one picture at a time." });
     expect(says()).toContain("That was 2 files. Drop one picture at a time.");
-    expect(says()).not.toContain("HEIC");
+    expect(says()).not.toContain("DSC_0042.NEF");
   });
 
   it("says a picture can be dropped while files are held over the window", async () => {

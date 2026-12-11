@@ -64,7 +64,7 @@ impl std::ops::Deref for Args {
 /// What `trace` is asked to do.
 #[derive(Debug, clap::Args)]
 pub struct Options {
-    /// The picture to trace: a PNG or a JPEG
+    /// The picture to trace: a PNG, a JPEG or a HEIC
     file: PathBuf,
 
     /// The SVG file to write

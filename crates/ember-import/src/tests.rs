@@ -3,12 +3,13 @@
 //!
 //! PNG files come from the `png` crate's encoder and, where a test needs
 //! what that encoder cannot write (interlacing, a `cICP` chunk, damage),
-//! from the few lines of PNG written out below. JPEG files come from the
-//! fixtures' own encoder.
+//! from the few lines of PNG written out below. JPEG and HEIC files come
+//! from the fixtures' own encoders.
 
 use ember_core::error::ErrorKind;
 use ember_core::geometry::PixelSize;
 use ember_core::raster::{GrayImage, Picture, Raster, RgbImage};
+use ember_fixtures::heic::{self as heic_fixture, Axis, Colour, Transform};
 use ember_fixtures::jpeg::{self as jpeg_fixture, Options, Subsampling};
 use ember_fixtures::png_io::Pixels;
 use ember_fixtures::ramps;
@@ -17,7 +18,8 @@ use crate::color::testing::{self as icc, TestCurve};
 use crate::exif::testing as tiff;
 use crate::orient::upright;
 use crate::{
-    ColorProfile, Image, ImageFormat, MAX_DECODED_BYTES, Orientation, check_size, decode, read,
+    ColorProfile, Image, ImageFormat, MAX_DECODED_BYTES, Orientation, check_size, decode,
+    format_of, read,
 };
 
 // ---------------------------------------------------------------- helpers
@@ -954,6 +956,10 @@ fn damaged_files_are_read_or_refused_and_never_crash() {
             &rgb_bytes(&color_photo(48, 32)),
             |_| {},
         ),
+        heic_file(
+            &Pixels::Rgb(color_photo(48, 32)),
+            &heic_fixture::Options::iphone(),
+        ),
     ];
     let mut state = 0x2545_F491_4F6C_DD1Du64;
     let mut next = move || {
@@ -1052,22 +1058,518 @@ const PINNED_FINGERPRINTS: [u64; 4] = [
     0x0aaf_5114_e993_2200,
 ];
 
+// ------------------------------------------------------------------- HEIC
+
+fn heic_file(pixels: &Pixels, options: &heic_fixture::Options) -> Vec<u8> {
+    heic_fixture::encode(pixels, options).unwrap()
+}
+
+/// `options`, at sRGB, so that what is read back can be compared with what
+/// was written without a colour profile coming into it.
+fn in_srgb(options: heic_fixture::Options) -> heic_fixture::Options {
+    heic_fixture::Options {
+        colour: Colour::SRGB,
+        ..options
+    }
+}
+
+/// The 8-bit samples of a picture of any layout, 16-bit ones taken to 8.
+fn samples_of(picture: &Picture) -> Vec<u8> {
+    let narrow = |value: u16| (value >> 8) as u8;
+    match picture {
+        Picture::Rgb8(image) => rgb_bytes(image),
+        Picture::Rgba8(image) => image
+            .as_slice()
+            .iter()
+            .flat_map(|p| p[..3].to_vec())
+            .collect(),
+        Picture::Rgb16(image) => image
+            .as_slice()
+            .iter()
+            .flatten()
+            .map(|&v| narrow(v))
+            .collect(),
+        Picture::Rgba16(image) => image
+            .as_slice()
+            .iter()
+            .flat_map(|p| p[..3].iter().map(|&v| narrow(v)).collect::<Vec<_>>())
+            .collect(),
+        other => panic!("unexpected {}", other.label()),
+    }
+}
+
+#[test]
+fn heics_of_every_kind_are_read() {
+    let (width, height) = (96u32, 64u32);
+    let color = color_photo(width, height);
+    let alpha = GrayImage::from_fn(width, height, |x, _| (x * 255 / (width - 1)) as u8).unwrap();
+    let cases = [
+        ("one picture", heic_fixture::Options::default(), "8-bit RGB"),
+        (
+            "tiles",
+            heic_fixture::Options {
+                tile_size: Some(32),
+                ..heic_fixture::Options::default()
+            },
+            "8-bit RGB",
+        ),
+        (
+            "10 bits",
+            heic_fixture::Options {
+                bit_depth: 10,
+                ..heic_fixture::Options::default()
+            },
+            "16-bit RGB",
+        ),
+        (
+            "alpha",
+            heic_fixture::Options {
+                alpha: Some(alpha.clone()),
+                ..heic_fixture::Options::default()
+            },
+            "8-bit RGB with alpha",
+        ),
+        (
+            "10 bits and alpha",
+            heic_fixture::Options {
+                bit_depth: 10,
+                alpha: Some(alpha.clone()),
+                tile_size: Some(64),
+                ..heic_fixture::Options::default()
+            },
+            "16-bit RGB with alpha",
+        ),
+        (
+            "no colour stated",
+            heic_fixture::Options {
+                nclx: false,
+                colour: Colour::UNSTATED,
+                ..heic_fixture::Options::default()
+            },
+            "8-bit RGB",
+        ),
+    ];
+    for (name, options, layout) in cases {
+        let image = decode(&heic_file(&Pixels::Rgb(color.clone()), &options)).unwrap();
+        assert_eq!(image.info.format, ImageFormat::Heic, "{name}");
+        assert_eq!(image.info.orientation, Orientation::Upright, "{name}");
+        assert_eq!(image.picture.label(), layout, "{name}");
+        assert_eq!(
+            image.picture.size(),
+            PixelSize::new(width, height),
+            "{name}"
+        );
+        // The colour is stored at half the resolution, so the edges in the
+        // picture soften a little; it is otherwise what was written.
+        let difference = mean_difference(&samples_of(&image.picture), &rgb_bytes(&color));
+        assert!(difference < 1.5, "{name}: {difference}");
+        if let Some(alpha) = &options.alpha {
+            let found: Vec<u8> = match &image.picture {
+                Picture::Rgba8(image) => image.as_slice().iter().map(|p| p[3]).collect(),
+                Picture::Rgba16(image) => {
+                    image.as_slice().iter().map(|p| (p[3] >> 8) as u8).collect()
+                }
+                other => panic!("{name}: {}", other.label()),
+            };
+            let difference = mean_difference(&found, alpha.as_slice());
+            assert!(difference < 1.0, "{name}: alpha {difference}");
+        }
+    }
+}
+
+#[test]
+fn ten_bits_are_read_as_sixteen() {
+    // White and black, and a grey: 10-bit samples spread over 16 bits.
+    let picture = RgbImage::from_fn(64, 32, |x, _| match x / 16 {
+        0 => [255; 3],
+        1 => [0; 3],
+        _ => [128; 3],
+    })
+    .unwrap();
+    let options = heic_fixture::Options {
+        bit_depth: 10,
+        ..heic_fixture::Options::default()
+    };
+    let image = decode(&heic_file(&Pixels::Rgb(picture), &options)).unwrap();
+    let Picture::Rgb16(image) = image.picture else {
+        panic!("16-bit RGB");
+    };
+    assert!(
+        image[(8, 8)].iter().all(|&v| v >= 0xFF00),
+        "{:?}",
+        image[(8, 8)]
+    );
+    assert!(
+        image[(24, 8)].iter().all(|&v| v <= 0x00FF),
+        "{:?}",
+        image[(24, 8)]
+    );
+    assert!(
+        image[(40, 8)].iter().all(|&v| v.abs_diff(128 * 257) < 300),
+        "{:?}",
+        image[(40, 8)]
+    );
+}
+
+/// What an iPhone held upright writes: the picture on its side in tiles,
+/// with the turn that stands it up both as a HEIF property and as an Exif
+/// tag, and a thumbnail, a depth map and a gain map besides.
+#[test]
+fn an_iphone_photo_is_stood_up_once_and_the_rest_of_the_file_is_left_alone() {
+    let (width, height) = (120u32, 160u32);
+    let color = color_photo(width, height);
+    let options = in_srgb(heic_fixture::Options::iphone());
+    assert!(options.exif.is_some() && options.thumbnail && options.depth_map && options.gain_map);
+    let image = decode(&heic_file(&Pixels::Rgb(color.clone()), &options)).unwrap();
+    assert_eq!(image.info.format, ImageFormat::Heic);
+    // A quarter turn clockwise, as Exif's orientation 6 says: once.
+    assert_eq!(image.info.orientation, Orientation::QuarterTurnRight);
+    assert_eq!(image.picture.size(), PixelSize::new(width, height));
+    let difference = mean_difference(&samples_of(&image.picture), &rgb_bytes(&color));
+    assert!(difference < 1.5, "{difference}");
+    assert_eq!(image.info.color_profile, ColorProfile::Srgb);
+}
+
+/// Every orientation a file's properties can give, and orders that matter:
+/// the picture comes out as it was given to the writer, and the orientation
+/// reported is the turn that was made.
+#[test]
+fn every_turn_and_mirror_is_applied_in_order_and_reported() {
+    let (width, height) = (48u32, 32u32);
+    let color = color_photo(width, height);
+    let cases = [
+        (vec![], Orientation::Upright),
+        (vec![Transform::Rotate(1)], Orientation::QuarterTurnLeft),
+        (vec![Transform::Rotate(2)], Orientation::HalfTurn),
+        (vec![Transform::Rotate(3)], Orientation::QuarterTurnRight),
+        (
+            vec![Transform::Mirror(Axis::LeftRight)],
+            Orientation::Mirrored,
+        ),
+        (
+            vec![Transform::Mirror(Axis::TopBottom)],
+            Orientation::MirroredHalfTurn,
+        ),
+        (
+            vec![Transform::Mirror(Axis::LeftRight), Transform::Rotate(1)],
+            Orientation::MirroredQuarterTurnLeft,
+        ),
+        (
+            vec![Transform::Rotate(1), Transform::Mirror(Axis::LeftRight)],
+            Orientation::MirroredQuarterTurnRight,
+        ),
+        (
+            vec![Transform::Rotate(3), Transform::Mirror(Axis::TopBottom)],
+            Orientation::MirroredQuarterTurnRight,
+        ),
+        (
+            vec![Transform::Rotate(2), Transform::Rotate(2)],
+            Orientation::Upright,
+        ),
+    ];
+    let mut seen = std::collections::BTreeSet::new();
+    for (transforms, expected) in cases {
+        let options = heic_fixture::Options {
+            transforms: transforms.clone(),
+            tile_size: Some(32),
+            ..heic_fixture::Options::default()
+        };
+        let file = heic_file(&Pixels::Rgb(color.clone()), &options);
+        let image = decode(&file).unwrap();
+        assert_eq!(image.info.orientation, expected, "{transforms:?}");
+        seen.insert(expected.tag());
+        assert_eq!(
+            image.picture.size(),
+            PixelSize::new(width, height),
+            "{transforms:?}"
+        );
+        let difference = mean_difference(&samples_of(&image.picture), &rgb_bytes(&color));
+        assert!(difference < 1.5, "{transforms:?}: {difference}");
+
+        // The orientation reported, applied to the picture as it is
+        // stored, gives exactly the picture that was read.
+        let stored = heic_rs::decode(
+            &file,
+            &heic_rs::DecodeOptions {
+                apply_transforms: false,
+                ..heic_rs::DecodeOptions::default()
+            },
+        )
+        .unwrap();
+        let expected_picture = upright(
+            &stored.data,
+            stored.width,
+            stored.height,
+            image.info.orientation,
+            |&p: &[u8; 3]| p,
+        )
+        .unwrap();
+        assert_eq!(
+            image.picture,
+            Picture::Rgb8(expected_picture),
+            "{transforms:?}"
+        );
+    }
+    assert_eq!(seen.len(), 8, "every orientation, {seen:?}");
+}
+
+/// A file that crops as well as turns: the decoder applies the lot, and
+/// the magenta border the writer stores round the picture is never seen.
+#[test]
+fn a_heic_that_crops_shows_only_what_it_keeps() {
+    let (width, height) = (48u32, 32u32);
+    let color = color_photo(width, height);
+    for (transforms, tiles, expected) in [
+        (
+            vec![Transform::Crop(6), Transform::Rotate(3)],
+            Some(32),
+            Orientation::QuarterTurnRight,
+        ),
+        (
+            vec![Transform::Rotate(1), Transform::Crop(4)],
+            None,
+            Orientation::QuarterTurnLeft,
+        ),
+    ] {
+        let options = heic_fixture::Options {
+            transforms: transforms.clone(),
+            tile_size: tiles,
+            ..heic_fixture::Options::default()
+        };
+        let image = decode(&heic_file(&Pixels::Rgb(color.clone()), &options)).unwrap();
+        assert_eq!(image.info.orientation, expected, "{transforms:?}");
+        assert_eq!(
+            image.picture.size(),
+            PixelSize::new(width, height),
+            "{transforms:?}"
+        );
+        // The colour is stored at half the resolution and smoothed back,
+        // so the border tints the outermost pixel or two; inside them the
+        // picture is what was written.
+        let inside = |samples: &[u8]| -> Vec<u8> {
+            samples
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .enumerate()
+                .filter(|(index, _)| {
+                    let (x, y) = (*index as u32 % width, *index as u32 / width);
+                    (2..width - 2).contains(&x) && (2..height - 2).contains(&y)
+                })
+                .flat_map(|(_, pixel)| *pixel)
+                .collect()
+        };
+        let difference = mean_difference(
+            &inside(&samples_of(&image.picture)),
+            &inside(&rgb_bytes(&color)),
+        );
+        assert!(difference < 1.5, "{transforms:?}: {difference}");
+    }
+}
+
+#[test]
+fn what_a_heic_says_of_its_colour_is_reported() {
+    let pixels = Pixels::Rgb(color_photo(32, 32));
+    let profile = |options: heic_fixture::Options| {
+        decode(&heic_file(&pixels, &options))
+            .unwrap()
+            .info
+            .color_profile
+    };
+    let srgb = icc::rgb(
+        "sRGB IEC61966-2.1",
+        false,
+        icc::SRGB,
+        &TestCurve::SrgbFormula,
+    );
+    let p3 = icc::rgb("Display P3", true, icc::DISPLAY_P3, &TestCurve::SrgbFormula);
+
+    // What an iPhone writes: a Display P3 profile, and the same in nclx.
+    let iphone = heic_fixture::Options {
+        icc_profile: Some(p3.clone()),
+        colour: Colour::IPHONE,
+        ..heic_fixture::Options::default()
+    };
+    assert_eq!(profile(iphone.clone()), other("Display P3"));
+    // A profile says more than the code points: it wins.
+    assert_eq!(
+        profile(heic_fixture::Options {
+            icc_profile: Some(srgb),
+            ..iphone.clone()
+        }),
+        ColorProfile::Srgb
+    );
+    // The code points alone.
+    assert_eq!(
+        profile(heic_fixture::Options {
+            icc_profile: None,
+            ..iphone
+        }),
+        other("Display P3")
+    );
+    assert_eq!(
+        profile(heic_fixture::Options::default()),
+        ColorProfile::Srgb
+    );
+    // Nothing stated, and "unspecified" stated, are the same.
+    assert_eq!(
+        profile(heic_fixture::Options {
+            nclx: false,
+            colour: Colour::UNSTATED,
+            ..heic_fixture::Options::default()
+        }),
+        ColorProfile::None
+    );
+    assert_eq!(
+        profile(heic_fixture::Options {
+            colour: Colour::UNSTATED,
+            ..heic_fixture::Options::default()
+        }),
+        ColorProfile::None
+    );
+    // The profile is on the grid's tiles, or on the grid: found either way.
+    // (The writer puts it on the grid; a OnePlus puts it on each tile, and
+    // heic-rs looks there too.)
+    assert_eq!(
+        profile(heic_fixture::Options {
+            tile_size: Some(32),
+            icc_profile: Some(p3),
+            ..heic_fixture::Options::default()
+        }),
+        other("Display P3")
+    );
+}
+
+#[test]
+fn a_damaged_heic_is_refused_plainly() {
+    let file = heic_file(
+        &Pixels::Rgb(color_photo(64, 64)),
+        &heic_fixture::Options::iphone(),
+    );
+    // Cut short in the container, and in the picture's tiles. (A file cut
+    // short in its Exif block, which comes last, still shows its picture.)
+    for length in [12, 40, 200, file.len() / 4, file.len() / 2] {
+        let message = refusal(&file[..length]);
+        assert!(
+            message.contains("it is a damaged or incomplete HEIC file"),
+            "{length}: {message}"
+        );
+        // In the reader's words, never the decoder's.
+        assert!(
+            message.ends_with("(the file ends before the picture does)")
+                || message.ends_with("(its data does not decode)"),
+            "{length}: {message}"
+        );
+    }
+    // Cut in the picture's tiles, it is said that it ends early.
+    let message = refusal(&file[..file.len() / 2]);
+    assert!(
+        message.ends_with("(the file ends before the picture does)"),
+        "{message}"
+    );
+    // The brand alone.
+    let message = refusal(b"\0\0\0\x18ftypheic\0\0\0\0mif1");
+    assert!(message.contains("damaged or incomplete HEIC"), "{message}");
+}
+
+#[test]
+fn a_heic_with_a_property_that_cannot_be_acted_on_is_refused() {
+    // The turn renamed to a property nobody knows, still marked essential:
+    // what is shown would depend on it, so the file is not shown at all.
+    let options = heic_fixture::Options {
+        transforms: vec![Transform::Rotate(1)],
+        ..heic_fixture::Options::default()
+    };
+    let mut file = heic_file(&Pixels::Rgb(color_photo(32, 32)), &options);
+    let at = file.windows(4).position(|w| w == b"irot").unwrap();
+    file[at..at + 4].copy_from_slice(b"zrot");
+    let message = refusal(&file);
+    assert!(
+        message.contains("it is a kind of HEIC that Emberline does not read"),
+        "{message}"
+    );
+}
+
+#[test]
+fn a_heic_that_claims_an_enormous_size_is_refused_before_it_is_opened() {
+    let mut file = heic_file(
+        &Pixels::Rgb(color_photo(32, 32)),
+        &heic_fixture::Options::default(),
+    );
+    // The size the picture states: 60000 x 60000.
+    let at = file.windows(4).position(|w| w == b"ispe").unwrap() + 8;
+    file[at..at + 4].copy_from_slice(&60_000u32.to_be_bytes());
+    file[at + 4..at + 8].copy_from_slice(&60_000u32.to_be_bytes());
+    let message = refusal(&file);
+    assert!(message.contains("60000 x 60000 pixels"), "{message}");
+}
+
+/// As for JPEG: the decoded bytes are held to numbers taken on Windows and
+/// checked wherever the tests run.
+#[test]
+fn a_decoded_heic_is_the_same_bytes_everywhere() {
+    let color = Pixels::Rgb(color_photo(160, 120));
+    let decoded = |options: heic_fixture::Options| -> u64 {
+        match decode(&heic_file(&color, &options)).unwrap().picture {
+            Picture::Rgb8(image) => fingerprint(&rgb_bytes(&image)),
+            Picture::Rgb16(image) => {
+                let bytes: Vec<u8> = image
+                    .as_slice()
+                    .iter()
+                    .flatten()
+                    .flat_map(|v| v.to_le_bytes())
+                    .collect();
+                fingerprint(&bytes)
+            }
+            other => panic!("unexpected {}", other.label()),
+        }
+    };
+    let found = [
+        decoded(heic_fixture::Options::iphone()),
+        decoded(heic_fixture::Options {
+            bit_depth: 10,
+            colour: Colour::UNSTATED,
+            nclx: false,
+            ..heic_fixture::Options::default()
+        }),
+    ];
+    assert_eq!(found, PINNED_HEIC_FINGERPRINTS, "{found:#018x?}");
+}
+
+const PINNED_HEIC_FINGERPRINTS: [u64; 2] = [0x67f2_4f45_46be_c085, 0x9ca1_f72c_79e3_e95f];
+
+#[test]
+fn the_kind_of_a_file_is_told_from_its_first_bytes() {
+    let heic = heic_file(
+        &Pixels::Rgb(color_photo(32, 32)),
+        &heic_fixture::Options::default(),
+    );
+    let jpeg = jpeg_file(&Pixels::Gray(photo(16, 16)), &Options::default());
+    assert_eq!(
+        format_of(&heic[..512.min(heic.len())]),
+        Some(ImageFormat::Heic)
+    );
+    assert_eq!(format_of(&jpeg[..16]), Some(ImageFormat::Jpeg));
+    assert_eq!(format_of(b"\x89PNG\r\n\x1a\n"), Some(ImageFormat::Png));
+    assert_eq!(format_of(b"\0\0\0\x14ftypavif\0\0\0\0"), None);
+    assert_eq!(format_of(b"\0\0\0\x18ftypisom\0\0\0\0mp41"), None);
+    assert_eq!(format_of(b"GIF89a"), None);
+    assert_eq!(format_of(b""), None);
+}
+
 // ---------------------------------------------------------------- general
 
 #[test]
 fn a_file_that_is_neither_is_named_for_what_it_is() {
-    let cases: [(&[u8], &str); 14] = [
+    let cases: [(&[u8], &str); 13] = [
         (
             b"GIF89a\x01\0\x01\0",
-            "it is a GIF image, and Emberline reads PNG and JPEG",
+            "it is a GIF image, and Emberline reads PNG, JPEG and HEIC",
         ),
         (b"RIFF\x24\0\0\0WEBPVP8 ", "it is a WebP image"),
-        (
-            b"\0\0\0\x18ftypheic\0\0\0\0",
-            "it is a HEIC image, the kind an iPhone takes",
-        ),
-        (b"\0\0\0\x18ftypmif1\0\0\0\0", "it is a HEIC image"),
-        (b"\0\0\0\x1cftypavif\0\0\0\0", "it is an AVIF image"),
+        (b"\0\0\0\x14ftypavif\0\0\0\0", "it is an AVIF image"),
+        // The container's generic brand, with AVIF among the compatible.
+        (b"\0\0\0\x18ftypmif1\0\0\0\0avif", "it is an AVIF image"),
         (b"\0\0\0\x18ftypcrx \0\0\0\0", "it is a camera's raw file"),
         (
             b"\0\0\0\x18ftypisom\0\0\0\0",
@@ -1107,10 +1609,10 @@ fn a_file_that_is_neither_is_named_for_what_it_is() {
     assert_eq!(refusal(b""), "cannot read image: it is empty");
     assert_eq!(
         refusal(b"just some words"),
-        "cannot read image: it is not a PNG or JPEG file, which are what Emberline reads"
+        "cannot read image: it is not a PNG, JPEG or HEIC file, which are what Emberline reads"
     );
     // Two letters that happen to begin a BMP are not taken for one.
-    assert!(refusal(b"BMW 2002 owners' manual").contains("not a PNG or JPEG file"));
+    assert!(refusal(b"BMW 2002 owners' manual").contains("not a PNG, JPEG or HEIC file"));
 }
 
 #[test]
@@ -1158,7 +1660,7 @@ fn the_kind_of_file_is_told_from_its_contents_not_its_name() {
     let message = error.to_string();
     assert!(message.starts_with("cannot read image: "), "{message}");
     assert!(
-        message.contains("words.jpg: it is not a PNG or JPEG file"),
+        message.contains("words.jpg: it is not a PNG, JPEG or HEIC file"),
         "{message}"
     );
     // A file that is not there, and a folder: the system's own error, with

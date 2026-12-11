@@ -14,6 +14,10 @@
 //! Images that show artwork are drawn at [`PIXELS_PER_MM`], so one pixel is a
 //! tenth of a millimetre, and [`Truth::art`] holds the exact artwork in
 //! millimetres.
+//!
+//! Beside the fixtures, which are pictures kept as PNG, are a few
+//! [`encoded_files`]: files kept as a camera writes them, for the tests
+//! that read such files end to end.
 
 use ember_core::error::{Error, Result};
 use ember_core::geometry::Size;
@@ -193,6 +197,48 @@ const ENTRIES: &[Entry] = &[
         build: pencil_faint,
     },
 ];
+
+/// A file kept in the fixtures folder as a camera writes it, rather than as
+/// a picture in a PNG: what the command line's tests and the app's smoke
+/// test open, to read the format end to end.
+#[derive(Debug, Clone, Copy)]
+pub struct EncodedFile {
+    /// The path in the fixtures folder, with forward slashes.
+    pub file: &'static str,
+    /// What the file is, in a sentence.
+    pub description: &'static str,
+    /// Writes the file's bytes.
+    pub build: fn() -> Result<Vec<u8>>,
+}
+
+const ENCODED_FILES: &[EncodedFile] = &[EncodedFile {
+    file: "phone/photo.heic",
+    description: "A colour photo, 288 x 384 upright, as an iPhone held upright writes it: HEIC, \
+                  stored on its side in tiles, with a thumbnail, a depth map and a gain map.",
+    build: phone_photo,
+}];
+
+/// The files kept as a camera writes them, in order.
+pub fn encoded_files() -> &'static [EncodedFile] {
+    ENCODED_FILES
+}
+
+fn phone_photo() -> Result<Vec<u8>> {
+    let (width, height) = (288u32, 384u32);
+    let grey = ramps::synthetic_photo(width, height, 5)?;
+    // A warm cast across it and a cool one down it, as in a photo's colour.
+    let photo = RgbImage::from_fn(width, height, |x, y| {
+        let value = i32::from(grey[(x, y)]);
+        let warm = (x * 40 / width) as i32;
+        let cool = (y * 40 / height) as i32;
+        [
+            (value + warm - 10).clamp(0, 255) as u8,
+            value.clamp(0, 255) as u8,
+            (value + cool - 20).clamp(0, 255) as u8,
+        ]
+    })?;
+    crate::heic::encode(&Pixels::Rgb(photo), &crate::heic::Options::iphone())
+}
 
 /// The ids of every fixture, in catalog order.
 pub fn ids() -> Vec<&'static str> {

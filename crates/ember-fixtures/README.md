@@ -42,10 +42,13 @@ let redrawn = rasterize(&traced, RasterizeOptions {
 | `rng`, `math` | repeatable random numbers, and sine and cosine that agree on every platform |
 | `png_io` | read and write 8-bit grey and RGB PNG, for dumping a picture while debugging |
 | `jpeg` | a JPEG file of any of these pictures, to test reading on: at a chosen quality (the block artifacts a tracer must cope with), with the colour subsampled or not, baseline or progressive, with restart markers, an orientation tag or an embedded colour profile |
+| `heic` | a HEIC file of any of these pictures, as an iPhone writes it or otherwise: one picture or tiles, turned, mirrored or cropped, 8 or 10 bits, with alpha, a colour profile or `nclx` code points, Exif, a thumbnail, a depth map and a gain map. The pictures are coded in HEVC's PCM mode (`hevc.rs`), which stores the samples as they are |
 | `alloc` | a counting allocator, for a test with a memory budget |
 
-The JPEG encoder is here because the repository holds no third-party
-artwork: a test that needs a JPEG makes it from a fixture. It writes files;
+The JPEG and HEIC encoders are here because the repository holds no
+third-party artwork: a test that needs a JPEG or a HEIC makes it from a
+fixture. Every kind of HEIC the encoder writes was also opened by Windows'
+own decoder when it was written (decision 33). It writes files;
 reading them is `ember-import`, whose tests are what show the files are
 sound. A test with a memory budget lives alone in its own file under
 `tests/`, installs `alloc::Counting` as that program's allocator, and reads
@@ -78,3 +81,7 @@ A fixture worth committing for everyone goes in `src/catalog.rs`: add an
 entry to `ENTRIES` at the end of its family, write its build function, run
 `cargo fixtures`, and commit the generator and the new image together. The
 catalog is shared, so say so in the pull request.
+
+A file a test must open as a camera writes it, not as a picture in a PNG,
+goes in `ENCODED_FILES` in the same file: it is written as it is made and
+checked byte for byte. `phone/photo.heic` is the one there now.

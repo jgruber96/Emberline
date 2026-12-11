@@ -368,7 +368,7 @@ export interface PictureSource {
   file: string;
   /** The last part of the path, for display. */
   file_name: string;
-  format: "png" | "jpeg";
+  format: "png" | "jpeg" | "heic";
   size_px: PixelSize;
   megapixels: number;
   /** The layout in words, such as `8-bit RGB`. */

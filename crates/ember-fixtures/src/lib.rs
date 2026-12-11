@@ -33,6 +33,8 @@ pub mod alloc;
 pub mod catalog;
 pub mod font;
 pub mod font_files;
+pub mod heic;
+mod hevc;
 pub mod jpeg;
 pub mod math;
 pub mod paper;

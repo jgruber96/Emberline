@@ -218,7 +218,7 @@ export function logbookSetPhoto(id: string, path: string | null): LogbookEntry {
   if (path !== null) {
     const file = sampleFile(path);
     if (file?.kind === "refused") throw file.error;
-    if (file?.kind !== "picture") throw { kind: "format", message: `cannot read image: ${path}: it is not a PNG or JPEG file, which are what ${__APP_NAME__} reads`, problems: [] } satisfies EngineErrorData;
+    if (file?.kind !== "picture") throw { kind: "format", message: `cannot read image: ${path}: it is not a PNG, JPEG or HEIC file, which are what ${__APP_NAME__} reads`, problems: [] } satisfies EngineErrorData;
   }
   entry.photo_file = path;
   entry.recorded_on = new Date().toISOString().slice(0, 10);

@@ -7,7 +7,7 @@ of it go through the owner, so this is the document to review first.
 | Shared code | What it is |
 |---|---|
 | `crates/ember-core` | the types: everything below up to "Reading image files" |
-| `crates/ember-import` | reads a PNG or a JPEG into a `Picture` |
+| `crates/ember-import` | reads a PNG, a JPEG or a HEIC into a `Picture` |
 | `crates/ember-export` | writes `VectorArt` as SVG and `BurnRaster` as PNG, and reads both back |
 | `crates/emberline-cli/src/io.rs` | the one place the command line reads and writes files |
 
@@ -501,12 +501,14 @@ image.info.color_profile                          // None | Srgb | Other { name 
 image.info.color_profile.warning()                // Some(sentence) when the file is not sRGB
 ```
 
-- PNG in every form, and JPEG as cameras and phones write it. The kind of
-  file is told from its contents, never from its name.
+- PNG in every form, JPEG as cameras and phones write it, and HEIC as an
+  iPhone writes it (decision 33). The kind of file is told from its
+  contents, never from its name.
 - Colour profiles are reported, not converted: every file's values are read
   as sRGB (decision 18).
-- A damaged file, another format (HEIC included) and a picture that would
-  take more than a gibibyte to open are refused with a plain reason.
+- A damaged file, another format (AVIF and WebP among them) and a picture
+  that would take more than a gibibyte to open are refused with a plain
+  reason.
 - A 45-megapixel JPEG opens within 4 seconds and 2.1 times its opened size
   in memory; a test holds it to that.
 

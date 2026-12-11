@@ -288,7 +288,7 @@ fn what_is_not_a_picture_is_a_failure_and_the_input_is_never_replaced() {
     ]);
     assert_eq!(output.status.code(), Some(1));
     assert!(
-        stderr(&output).contains("notes.txt: it is not a PNG or JPEG file"),
+        stderr(&output).contains("notes.txt: it is not a PNG, JPEG or HEIC file"),
         "{}",
         stderr(&output)
     );

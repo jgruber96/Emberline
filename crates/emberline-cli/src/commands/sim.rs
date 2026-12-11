@@ -335,8 +335,8 @@ struct LegibilityArgs {
 /// The arguments of `sim read`.
 #[derive(Debug, clap::Args)]
 struct ReadArgs {
-    /// A photo of the burned card: a PNG or a JPEG, square on and evenly
-    /// lit, without flash
+    /// A photo of the burned card: a PNG, a JPEG or a HEIC, square on and
+    /// evenly lit, without flash
     #[arg(required_unless_present = "first")]
     photo: Option<PathBuf>,
 
@@ -451,7 +451,7 @@ struct RecordArgs {
     #[arg(long, value_name = "TEXT", default_value = "")]
     notes: String,
 
-    /// A photo of the result, a PNG or a JPEG: kept beside the entry
+    /// A photo of the result, a PNG, a JPEG or a HEIC: kept beside the entry
     #[arg(long, value_name = "FILE")]
     photo: Option<PathBuf>,
 

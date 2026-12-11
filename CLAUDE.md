@@ -106,7 +106,7 @@ above for anyone who touches `app/`.
 
 ```
 crates/ember-core       shared types; everything else depends on it
-crates/ember-import     shared: reads PNG and JPEG files into pictures
+crates/ember-import     shared: reads PNG, JPEG and HEIC files into pictures
 crates/ember-export     shared: writes SVG and PNG, and reads them back;
                         the job sheet as a PDF
 crates/ember-trace      } the engine, built in Phase 1: trace, photo,

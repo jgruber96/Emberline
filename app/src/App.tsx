@@ -108,7 +108,7 @@ export default function App() {
       <TitleBar title={__APP_NAME__} />
       {dropping && (
         <div className="drop-hint" role="status">
-          Drop a picture to open it: a PNG or a JPEG.
+          Drop a picture to open it: a PNG, a JPEG or a HEIC.
         </div>
       )}
 

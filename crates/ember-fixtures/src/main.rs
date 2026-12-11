@@ -40,6 +40,9 @@ fn run(cli: Cli) -> Result<ExitCode> {
         for id in catalog::ids() {
             println!("{id:<28} {}", catalog::description(id).unwrap_or_default());
         }
+        for file in catalog::encoded_files() {
+            println!("{:<28} {}", file.file, file.description);
+        }
         return Ok(ExitCode::SUCCESS);
     }
 
@@ -48,9 +51,10 @@ fn run(cli: Cli) -> Result<ExitCode> {
         let differences = store::check(&dir)?;
         if differences.is_empty() {
             println!(
-                "{}: up to date ({} fixtures)",
+                "{}: up to date ({} fixtures and {} encoded files)",
                 dir.display(),
-                catalog::ids().len()
+                catalog::ids().len(),
+                catalog::encoded_files().len()
             );
             return Ok(ExitCode::SUCCESS);
         }

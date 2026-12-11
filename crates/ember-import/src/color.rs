@@ -71,9 +71,9 @@ pub(crate) fn from_exif(color: Option<ExifColor>) -> ColorProfile {
     }
 }
 
-/// What a PNG's `cICP` chunk says: the numbers of ITU-T H.273 for the
-/// primaries and the transfer function.
-pub(crate) fn from_code_points(primaries: u8, transfer: u8) -> ColorProfile {
+/// What a PNG's `cICP` chunk or a HEIC's `nclx` box says: the numbers of
+/// ITU-T H.273 for the primaries and the transfer function.
+pub(crate) fn from_code_points(primaries: u16, transfer: u16) -> ColorProfile {
     let primaries_name = match primaries {
         1 => "BT.709",
         9 => "BT.2020",

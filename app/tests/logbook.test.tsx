@@ -131,8 +131,8 @@ describe("the logbook", () => {
     await click("Take the photo away");
     expect(all(".logbook-photo")).toHaveLength(0);
     await click("Add a photo…");
-    await click(button("IMG_2041.HEIC", dialog()));
-    expect(says()).toContain("IMG_2041.HEIC");
+    await click(button("DSC_0042.NEF", dialog()));
+    expect(says()).toContain("DSC_0042.NEF");
     expect(all(".logbook-photo")).toHaveLength(0);
   });
 

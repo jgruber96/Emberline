@@ -258,7 +258,7 @@ fn date_of_day(days: u64) -> String {
 /// The kind of file a dialog asks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Wanted {
-    /// A PNG or a JPEG.
+    /// A PNG, a JPEG or a HEIC.
     Picture,
     /// A plain text file.
     Names,
@@ -268,7 +268,10 @@ pub enum Wanted {
 pub async fn choose_file(app: AppHandle, wanted: Wanted) -> Result<Option<String>> {
     let dialog = app.dialog().file();
     let dialog = match wanted {
-        Wanted::Picture => dialog.add_filter("PNG or JPEG pictures", &["png", "jpg", "jpeg"]),
+        Wanted::Picture => dialog.add_filter(
+            "PNG, JPEG or HEIC pictures",
+            &["png", "jpg", "jpeg", "heic", "heif"],
+        ),
         Wanted::Names => dialog.add_filter("Plain text, a name to a line", &["txt", "csv"]),
     };
     let chosen = tauri::async_runtime::spawn_blocking(move || dialog.blocking_pick_file())

@@ -72,7 +72,7 @@ enum Action {
         #[arg(long, value_name = "NAME")]
         name: String,
 
-        /// The picture (PNG or JPEG); not for text
+        /// The picture (PNG, JPEG or HEIC); not for text
         #[arg(long, value_name = "FILE")]
         picture: Option<PathBuf>,
 

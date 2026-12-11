@@ -269,7 +269,7 @@ impl<P> IndexMut<(u32, u32)> for Raster<P> {
 }
 
 /// A picture as it is read from a file: its pixels in whichever of the eight
-/// layouts a PNG or a JPEG can hold.
+/// layouts a PNG, a JPEG or a HEIC can hold.
 ///
 /// - Values are **sRGB-encoded**, as in the file: [`crate::color`] is the
 ///   crossing to linear light, and [`Picture::luminance`] makes it for a
