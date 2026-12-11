@@ -360,11 +360,12 @@ pub(crate) fn vector_art(
     design: Size,
     item: Option<usize>,
     min_feature_mm: f64,
+    fonts: &dyn crate::fonts::InstalledFonts,
 ) -> Result<(VectorArt, Option<art::Traced>)> {
     match draft.source {
         SourceKind::Text => {
             let text = draft.text.as_ref().ok_or_else(|| missing("text"))?;
-            Ok((art::text_art(text, item, design)?, None))
+            Ok((art::text_art(text, fonts, item, design)?, None))
         }
         _ => {
             let trace = draft.trace.as_ref().ok_or_else(|| missing("trace"))?;
@@ -426,14 +427,8 @@ pub fn preview(
         let opened = inputs
             .picture
             .ok_or_else(|| Error::invalid("preview", "picture", "a text job has no picture"))?;
-        let size = opened.picture.size();
-        let image = sample_picture(
-            &opened.picture,
-            (f64::from(size.width), f64::from(size.height)),
-            view,
-        )?;
         return Ok(Drawn {
-            picture: Picture::Rgba8(image),
+            picture: picture(&opened.picture, view)?.picture,
             notes,
         });
     }
@@ -509,6 +504,7 @@ pub fn preview(
                 design,
                 item,
                 min_feature,
+                inputs.fonts,
             )?;
             stop_if(cancel)?;
             match stage {
@@ -585,6 +581,7 @@ pub fn inspect(
         ready.design,
         None,
         min_feature,
+        inputs.fonts,
     )?;
     let layers: Vec<LayerCount> = art
         .layers
@@ -674,6 +671,22 @@ pub(crate) fn paths_drawn(
     }
     clear_outside(&mut image, art.size_mm, view);
     Ok(image)
+}
+
+/// A picture as it is: the part of it `view` asks for, its area in the
+/// picture's own pixels. A photo of a calibration card is looked at so.
+pub fn picture(picture: &Picture, view: &View) -> Result<Drawn> {
+    check_view(view)?;
+    let size = picture.size();
+    let image = sample_picture(
+        picture,
+        (f64::from(size.width), f64::from(size.height)),
+        view,
+    )?;
+    Ok(Drawn {
+        picture: Picture::Rgba8(image),
+        notes: Vec::new(),
+    })
 }
 
 /// A small copy of a picture, its longer side `longest` pixels at most,

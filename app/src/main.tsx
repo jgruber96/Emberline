@@ -10,12 +10,13 @@ import "./styles/app.css";
 import "./styles/ui.css";
 import "./styles/screens.css";
 import App from "./App";
-import { stayOnTheApp } from "./lib/stay";
+import { refuseDrops, stayOnTheApp } from "./lib/stay";
 import { applyMode, applyTheme, storedMode, storedTheme } from "./lib/theme";
 
 // Before anything else can run: from here on the page cannot be taken
 // anywhere but the app.
 stayOnTheApp();
+refuseDrops();
 
 // Before the first paint, so the window never flashes the wrong look. The
 // mode first: before there were themes it was kept under the theme's key,

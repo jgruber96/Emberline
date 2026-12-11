@@ -81,6 +81,8 @@ pub struct Inputs<'a> {
     pub logbook: &'a [LogbookEntry],
     /// The owner's limits and measurements.
     pub limits: &'a Limits,
+    /// The fonts installed on this computer, for a job set in one.
+    pub fonts: &'a dyn crate::fonts::InstalledFonts,
 }
 
 /// A number as a person reads it: at most two decimals, no trailing zeros.
@@ -145,11 +147,12 @@ pub fn shape_of(object: &ObjectChoice) -> ObjectShape {
 pub fn artwork_aspect(
     draft: &Draft,
     picture: Option<&Opened>,
+    fonts: &dyn crate::fonts::InstalledFonts,
     item: Option<usize>,
 ) -> Result<Option<f64>> {
     match draft.source {
         SourceKind::Text => match &draft.text {
-            Some(text) => art::text_aspect(text, item),
+            Some(text) => art::text_aspect(text, fonts, item),
             None => Ok(None),
         },
         SourceKind::Photo => Ok(match (picture, &draft.photo) {
@@ -277,11 +280,8 @@ pub fn check_planned(draft: &Draft, inputs: &Inputs<'_>) -> (JobReport, Option<R
                 }
             }
         }
-        if art::font_of(text).is_err() {
-            found.problem(
-                "text.font",
-                format!("{:?} is not one of the bundled fonts", text.font),
-            );
+        if let Err(error) = art::font_of(text, inputs.fonts) {
+            found.problem("text.font", crate::fonts::problem_of(error));
         }
     }
     if let (SourceKind::Text, Some(text), false) = (
@@ -375,7 +375,7 @@ pub fn check_planned(draft: &Draft, inputs: &Inputs<'_>) -> (JobReport, Option<R
     }
 
     // The size of the design.
-    let aspect = match artwork_aspect(draft, opened, None) {
+    let aspect = match artwork_aspect(draft, opened, inputs.fonts, None) {
         Ok(aspect) => aspect.filter(|a| positive(*a)),
         Err(error) => {
             let field = match draft.source {

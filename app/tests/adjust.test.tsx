@@ -344,4 +344,42 @@ describe("the text workspace", () => {
     expect(field("Bend").value).toBe("120");
     expect(lastDraft().text?.layout).toBe("arc");
   });
+
+  it("records an installed font by its family and style, and says it may not be on another computer", async () => {
+    await adjusting("Name or text", undefined);
+    const font = field<HTMLSelectElement>("Font");
+    const groups = [...font.querySelectorAll("optgroup")];
+    expect(groups.map((group) => group.label)).toEqual([`Bundled with ${__APP_NAME__}`, "Installed on this computer"]);
+    expect([...groups[1].querySelectorAll("option")].map((option) => option.textContent)).toEqual(["Installed Serif Regular", "Installed Script Regular"]);
+    expect(text(".workspace-controls")).not.toContain("may not be on another computer");
+
+    await fill(font, "installed/Installed Script/Regular");
+    expect(lastDraft().text?.font).toEqual({ family: "Installed Script", style: "Regular" });
+    expect(field<HTMLSelectElement>("Font").value).toBe("installed/Installed Script/Regular");
+    expect(text(".workspace-controls")).toContain("A variable font, set at Regular. An installed font may not be on another computer");
+    // Back to a bundled one, by its id.
+    await fill(field("Font"), "sample-bold");
+    expect(lastDraft().text?.font).toBe("sample-bold");
+
+    // The font files that cannot be used are named, with the reason.
+    expect(text(".workspace-controls")).toContain("1 font file on this computer cannot be used");
+    expect(text(".workspace-controls")).toContain("SERIFE.FON: a bitmap font");
+  });
+
+  it("names an installed font this computer does not have, and the engine says what to do", async () => {
+    standIn.answerNext("job_new", async (args) => {
+      const draft = (await standIn.answer("job_new", args)) as JobDraft;
+      if (draft.text) draft.text.font = { family: "Gone Script", style: "Regular" };
+      return draft;
+    });
+    await adjusting("Name or text", undefined);
+    const font = field<HTMLSelectElement>("Font");
+    expect(font.selectedOptions[0].textContent).toBe("Gone Script Regular (not on this computer)");
+    expect(font.selectedOptions[0].disabled).toBe(true);
+    expect(text(".workspace-controls")).toContain("The job is set in Gone Script Regular, a font installed on the computer it was made on, and this computer has no font of that name; install it, or choose another font");
+    // Choosing another puts it right.
+    await fill(font, "sample-regular");
+    expect(lastDraft().text?.font).toBe("sample-regular");
+    expect(text(".workspace-controls")).not.toContain("not on this computer");
+  });
 });

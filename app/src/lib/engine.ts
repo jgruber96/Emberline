@@ -11,17 +11,20 @@
  */
 
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import type {
   AppInfo,
   CalibrationCard,
   CardSetup,
   Choices,
+  Dropped,
   DoNotLaserList,
   EngineErrorData,
   ErrorKind,
   ExportPlan,
   ExportReport,
-  Font,
+  FontList,
+  FontName,
   ImportCheck,
   ImportFiles,
   JobDraft,
@@ -44,6 +47,7 @@ import type {
   ProfileReport,
   Progress,
   ReadBack,
+  FoundCard,
   SourceKind,
   TraceReport,
   View,
@@ -190,6 +194,23 @@ export const folderChoose = (start: string | null): Promise<string | null> => ca
 /** Reads a picture file and keeps it for the commands that follow. */
 export const sourceOpen = (path: string, running: Running = {}): Promise<PictureSource> => call<PictureSource>("source_open", { path }, running);
 
+/** Hears `event` from the Rust side until the returned function is called. */
+function hear<T>(event: string, handler: (payload: T) => void): () => void {
+  // Should the listening fail, nothing is heard: the window works as before.
+  const stopping = listen<T>(event, (heard) => handler(heard.payload)).catch(() => null);
+  return () => void stopping.then((stop) => stop?.());
+}
+
+/**
+ * Hears what is dropped on the window. The Rust side hears the drop from the
+ * system and judges it; the page is told a path to open with `sourceOpen`, or
+ * why not (docs/app-commands.md, "Events").
+ */
+export const onPictureDropped = (handler: (dropped: Dropped) => void): (() => void) => hear<Dropped>("picture_dropped", handler);
+
+/** Hears whether files are being held over the window, ready to be dropped. */
+export const onDropHover = (handler: (over: boolean) => void): (() => void) => hear<boolean>("drop_hover", handler);
+
 /** Lets go of an opened picture. */
 export const sourceClose = (id: string): Promise<null> => call<null>("source_close", { id });
 
@@ -214,8 +235,15 @@ export const traceInspect = (draft: JobDraft, running: Running = {}): Promise<Tr
 /** The engine's first guess at where the page is in a photographed drawing. */
 export const traceFindPage = (picture: string): Promise<[Point, Point, Point, Point] | null> => call<[Point, Point, Point, Point] | null>("trace_find_page", { picture });
 
-/** The fonts that can be used: the bundled ones, then the installed ones. */
-export const fontsList = (): Promise<Font[]> => call<Font[]>("fonts_list");
+/** The fonts that can be used: the bundled ones, then the installed ones; and the font files that cannot. */
+export const fontsList = (): Promise<FontList> => call<FontList>("fonts_list");
+
+/** Whether two drafts' fonts are the same font. */
+export const sameFont = (a: FontName, b: FontName): boolean =>
+  typeof a === "string" || typeof b === "string" ? a === b : a.family === b.family && a.style === b.style;
+
+/** What a font is called, for a draft whose font is not among those offered. */
+export const fontLabel = (font: FontName): string => (typeof font === "string" ? font : `${font.family} ${font.style}`.trim());
 
 /** Reads a list of names from a text file. */
 export const namesImport = (path: string): Promise<string[]> => call<string[]>("names_import", { path });
@@ -234,8 +262,15 @@ export const calibrationCardPreview = (setup: CardSetup, view: View): Promise<Pr
 
 export const calibrationCardExport = (setup: CardSetup, folder: string, replace: boolean): Promise<ExportReport> => call<ExportReport>("calibration_card_export", { setup, folder, replace });
 
-/** Reads a burned grey ramp from a photo of it, cropped to the card's outer corners. */
-export const calibrationReadPhoto = (setup: CardSetup, operation: Operation, picture: string): Promise<ReadBack> => call<ReadBack>("calibration_read_photo", { setup, operation, picture });
+/** A part of an opened photo, as it is, to place a card's corners on. */
+export const calibrationPhotoView = (picture: string, view: View): Promise<Preview> => call<Preview>("calibration_photo_view", { picture, view });
+
+/** Where a burned grey ramp is in an opened photo of it, or null if it cannot be found. */
+export const calibrationFindCard = (setup: CardSetup, operation: Operation, picture: string): Promise<FoundCard | null> => call<FoundCard | null>("calibration_find_card", { setup, operation, picture });
+
+/** Reads a burned grey ramp from a photo of it, within its corners in the photo's pixels; with none, from a photo cropped to the card. */
+export const calibrationReadPhoto = (setup: CardSetup, operation: Operation, picture: string, corners: [Point, Point, Point, Point] | null): Promise<ReadBack> =>
+  call<ReadBack>("calibration_read_photo", { setup, operation, picture, corners });
 
 /** Reads a burned grey ramp by eye: the first step on which anything shows, and the last that can still be told from the one after it. */
 export const calibrationReadSteps = (setup: CardSetup, operation: Operation, first_visible: number, last_distinct: number): Promise<ReadBack> =>

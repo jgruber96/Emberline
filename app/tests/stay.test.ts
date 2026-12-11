@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { leavesTheApp, stayOnTheApp, type NavigationLike } from "../src/lib/stay";
+import { leavesTheApp, refuseDrops, stayOnTheApp, type NavigationLike } from "../src/lib/stay";
 
 const HOME = "http://tauri.localhost";
 
@@ -66,5 +66,26 @@ describe("staying on the app", () => {
     stayOnTheApp(navigation);
     expect(attempt(`${location.origin}/somewhere`)).toBe(false);
     expect(attempt("https://example.com/")).toBe(true);
+  });
+});
+
+describe("a file dropped on the page", () => {
+  /** A drag event as the web view sends one, with what it carries. */
+  const drag = (type: string) => Object.assign(new Event(type, { cancelable: true }), { dataTransfer: { dropEffect: "copy" } });
+
+  it("is taken by the page, so the web view does not load it as a page", () => {
+    const target = new EventTarget();
+    refuseDrops(target);
+    for (const type of ["dragover", "drop"]) {
+      const event = drag(type);
+      target.dispatchEvent(event);
+      expect(event.defaultPrevented, type).toBe(true);
+      expect(event.dataTransfer.dropEffect, type).toBe("none");
+    }
+  });
+
+  it("is refused by the page itself, from the moment it starts", async () => {
+    const main = await import.meta.glob("../src/main.tsx", { query: "?raw", import: "default" })["../src/main.tsx"]();
+    expect(main).toMatch(/stayOnTheApp\(\);\s*refuseDrops\(\);/);
   });
 });

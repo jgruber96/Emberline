@@ -64,6 +64,7 @@ fn a_photo_on_wood_is_checked_previewed_and_exported() {
         picture: Some(&picture),
         logbook: &[],
         limits: &limits,
+        fonts: &ember_job::fonts::NoInstalledFonts,
     };
     let mut draft = Draft::new(SourceKind::Photo, "Portrait", Some("p1".to_owned()));
     let first = check(&draft, &inputs);
@@ -151,6 +152,7 @@ fn a_draft_that_is_not_ready_is_not_exported() {
         picture: None,
         logbook: &[],
         limits: &limits,
+        fonts: &ember_job::fonts::NoInstalledFonts,
     };
     let draft = Draft::new(SourceKind::Text, "", None);
     let report = check(&draft, &inputs);
@@ -177,6 +179,7 @@ fn clip_art_is_traced_inspected_and_exported_as_paths() {
         picture: Some(&picture),
         logbook: &[],
         limits: &limits,
+        fonts: &ember_job::fonts::NoInstalledFonts,
     };
     let mut draft = Draft::new(SourceKind::ClipArt, "Badge", Some("p".to_owned()));
     draft.material = Some(material("slate"));
@@ -223,6 +226,7 @@ fn a_photographed_drawing_starts_straightened() {
         picture: Some(&picture),
         logbook: &[],
         limits: &limits,
+        fonts: &ember_job::fonts::NoInstalledFonts,
     };
     let mut draft = Draft::for_picture(
         SourceKind::Drawing,
@@ -246,6 +250,7 @@ fn text_is_set_in_every_layout_and_a_batch_is_a_file_a_name() {
         picture: None,
         logbook: &[],
         limits: &limits,
+        fonts: &ember_job::fonts::NoInstalledFonts,
     };
     let mut draft = Draft::new(SourceKind::Text, "Sign", None);
     draft.material = Some(material("wood"));
@@ -298,6 +303,7 @@ fn a_photo_on_a_tumbler_is_redrawn_for_the_rotary() {
         picture: Some(&picture),
         logbook: &[],
         limits: &limits,
+        fonts: &ember_job::fonts::NoInstalledFonts,
     };
     let mut draft = Draft::new(SourceKind::Photo, "Tumbler", Some("p".to_owned()));
     draft.material = Some(material("powder-coat"));
@@ -344,4 +350,89 @@ fn a_photo_on_a_tumbler_is_redrawn_for_the_rotary() {
             .iter()
             .any(|fact| fact.label == "Diameter to type in")
     );
+}
+
+/// A computer with one font installed, called `Handwriting Regular`: the
+/// bundled Pacifico stands in for it.
+#[derive(Debug)]
+struct OneInstalledFont;
+
+impl ember_job::fonts::InstalledFonts for OneInstalledFont {
+    fn font(
+        &self,
+        name: &ember_job::fonts::InstalledName,
+    ) -> ember_core::error::Result<Option<ember_text::Font>> {
+        if name.family == "Handwriting" && name.style == "Regular" {
+            ember_text::bundled::find("pacifico")
+                .unwrap()
+                .font()
+                .map(Some)
+        } else {
+            Ok(None)
+        }
+    }
+}
+
+#[test]
+fn a_job_in_an_installed_font_is_set_where_the_font_is_and_named_where_it_is_not() {
+    use ember_job::fonts::{FontName, InstalledName, NoInstalledFonts};
+    let profile = MachineProfile::default();
+    let limits = Limits::default();
+    let here = Inputs {
+        profile: &profile,
+        picture: None,
+        logbook: &[],
+        limits: &limits,
+        fonts: &OneInstalledFont,
+    };
+    let mut draft = Draft::new(SourceKind::Text, "Sign", None);
+    draft.material = Some(material("wood"));
+    let text = draft.text.as_mut().unwrap();
+    text.text = "Ember".to_owned();
+    text.font = FontName::Installed(InstalledName {
+        family: "Handwriting".to_owned(),
+        style: "Regular".to_owned(),
+    });
+    let report = check(&draft, &here);
+    assert!(report.ready, "{:?}", report.problems);
+    let made = make(&draft, &here, "xTool Studio", &never).unwrap();
+    assert!(matches!(made.files[0].1, Content::Art(_)));
+    // A batch sheet is set in it too.
+    let text = draft.text.as_mut().unwrap();
+    text.mode = TextMode::Batch;
+    text.names = vec!["Ada".to_owned(), "Grace".to_owned()];
+    text.batch_output = BatchOutput::Sheet;
+    assert!(check(&draft, &here).ready);
+    assert_eq!(
+        make(&draft, &here, "xTool Studio", &never)
+            .unwrap()
+            .files
+            .len(),
+        2
+    );
+
+    // The same job on a computer without the font says so, by name, and
+    // makes nothing.
+    let elsewhere = Inputs {
+        fonts: &NoInstalledFonts,
+        ..here
+    };
+    let report = check(&draft, &elsewhere);
+    assert!(!report.ready);
+    let problem = report
+        .problems
+        .iter()
+        .find(|problem| problem.field == "text.font")
+        .expect("the font is named as missing");
+    assert!(
+        problem.message.contains("Handwriting Regular"),
+        "{}",
+        problem.message
+    );
+    assert!(
+        problem
+            .message
+            .contains("install it, or choose another font")
+    );
+    assert!(make(&draft, &elsewhere, "xTool Studio", &never).is_err());
 }

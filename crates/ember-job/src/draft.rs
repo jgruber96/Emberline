@@ -341,8 +341,8 @@ pub struct TextAdjust {
     pub text: String,
     /// The names of a batch.
     pub names: Vec<String>,
-    /// A bundled font's id.
-    pub font: String,
+    /// The font: a bundled one, or one installed on the computer.
+    pub font: crate::fonts::FontName,
     /// Straight, on an arc, or round a circle.
     pub layout: TextLayout,
     /// How far round an arc bends: positive arches up, negative sags.
@@ -365,7 +365,7 @@ impl Default for TextAdjust {
             mode: TextMode::Single,
             text: String::new(),
             names: Vec::new(),
-            font: ember_text::bundled::default().id.to_owned(),
+            font: crate::fonts::FontName::default(),
             layout: TextLayout::Straight,
             arc_deg: 120.0,
             letter_spacing: 0.0,

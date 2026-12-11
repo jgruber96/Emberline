@@ -14,7 +14,7 @@ emberline-cli [--profile <FILE>] [--json] <COMMAND>
 | `trace <FILE> -o <SVG>` | raster to clean vector: filled shapes (`--mode outline`) or single strokes down the middle of pen lines (`--mode centreline`), at the size given with `--width-mm` or `--height-mm`; `--preview` writes the threshold as a PNG | works; `--flatten`, `--straighten`, `--mode tones` and the minimum-feature check too |
 | `photo convert`, `preview`, `methods`, `settings` | photo to laser dots on the machine grid, every dither method, grayscale output, inversion from the material | works |
 | `geom flat`, `rotary`, `warp`, `fit`, `advise` | placement and margins, cylinder and taper maths, warping vector artwork, the fit check, the rotary mode advisor | works |
-| `text line`, `arc`, `circle`, `monogram`, `batch`, `fonts` | names and text as outlines, in a bundled font or a font file | works |
+| `text line`, `arc`, `circle`, `monogram`, `batch`, `fonts` | names and text as outlines, in a bundled font, a font installed on the computer or a font file | works |
 | `sim preview`, `compare`, `card`, `read`, `logbook` | the burn preview, the four calibration cards, reading a grey ramp back, the logbook (`record`, `show`, `list`, `apply`) | works |
 | `export check <FILE>` | hold an SVG or PNG made for xTool Studio to the export contract and say what is in it; read a job sheet back | works |
 | `export calibration -o <FOLDER>` | write the files that show how Studio imports: a square of known size as SVG and PNG, and a swatch in each layer colour | works |

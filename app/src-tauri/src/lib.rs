@@ -14,7 +14,10 @@
 //! - [`tasks`]: how a command that takes a while is followed and called
 //!   off;
 //! - [`kept`] and [`files`]: what is kept, where, and how files are
-//!   written.
+//!   written;
+//! - [`webview`]: the window brought back when its web view's own process
+//!   ends;
+//! - [`dropped`]: a picture dropped on the window.
 //!
 //! The app makes no network calls (brief section 9). Five things stand in
 //! the way of one being made by mistake, three of them here:
@@ -40,17 +43,20 @@
 //! checks the running app.
 
 use serde::Serialize;
-use tauri::{Manager, State, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, RunEvent, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 pub mod calibration;
+pub mod dropped;
 pub mod files;
 pub mod job;
 pub mod kept;
 pub mod logbook;
 pub mod reference;
 pub mod tasks;
+pub mod webview;
 
 use kept::AppState;
+use webview::Restarts;
 
 // The smoke test's build opens a debugging port in the web view. A build
 // that ships must never have one.
@@ -75,6 +81,10 @@ pub struct AppInfo {
     /// What the app could not read of what it keeps, each a sentence. It
     /// started all the same, from the built-in values.
     pub notes: Vec<String>,
+    /// How many times this run the window was restarted because its web
+    /// view's own process ended ([`webview`]). What the page held then was
+    /// lost.
+    pub window_restarts: u32,
 }
 
 impl AppInfo {
@@ -85,14 +95,15 @@ impl AppInfo {
             version: env!("CARGO_PKG_VERSION"),
             engine_version: ember_core::ENGINE_VERSION,
             notes,
+            window_restarts: 0,
         }
     }
 }
 
 /// Names and versions, for the interface to show.
 #[tauri::command(rename_all = "snake_case")]
-fn app_info(state: State<'_, AppState>) -> AppInfo {
-    AppInfo::current(
+fn app_info(state: State<'_, AppState>, restarts: State<'_, Restarts>) -> AppInfo {
+    let mut info = AppInfo::current(
         state
             .unread()
             .iter()
@@ -103,7 +114,9 @@ fn app_info(state: State<'_, AppState>) -> AppInfo {
                 )
             })
             .collect(),
-    )
+    );
+    info.window_restarts = restarts.count();
+    info
 }
 
 /// Whether the window may load a page from `scheme://host`: only the app's
@@ -226,6 +239,8 @@ pub fn run() {
             calibration::calibration_cards,
             calibration::calibration_card_preview,
             calibration::calibration_card_export,
+            calibration::calibration_photo_view,
+            calibration::calibration_find_card,
             calibration::calibration_read_photo,
             calibration::calibration_read_steps,
             calibration::import_checks,
@@ -249,43 +264,79 @@ pub fn run() {
                 .join(ember_core::APP_NAME)
                 .join("Logbook");
             app.manage(AppState::load(data, &logbook));
-            // The window is made here rather than in tauri.conf.json so that
-            // its title comes from the one constant that holds the name.
-            let window = WebviewWindowBuilder::new(app, MAIN_WINDOW, WebviewUrl::default())
-                .title(ember_core::APP_NAME)
-                .inner_size(1280.0, 800.0)
-                .min_inner_size(960.0, 600.0);
-            // Windows: no native frame; the interface draws the title bar and
-            // the window buttons itself (TitleBar.tsx). And the web view is
-            // started with a proxy that leads nowhere.
-            #[cfg(target_os = "windows")]
-            let window = {
-                let dev = tauri::is_dev();
-                let window = window
-                    .decorations(false)
-                    .additional_browser_args(&browser_arguments(dev, cfg!(feature = "smoke-test")));
-                if dev {
-                    // WebView2 refuses to start a web view on a data folder
-                    // that another one is using with different arguments,
-                    // and under `tauri dev` they do differ. With a folder of
-                    // its own, the app under development starts while an
-                    // installed copy is open, and the other way round.
-                    window.data_directory(app.path().app_local_data_dir()?.join("dev"))
-                } else {
-                    window
-                }
-            };
-            // macOS: a see-through title bar, so the app's background runs to
-            // the top edge and the traffic lights float over the toolbar.
-            #[cfg(target_os = "macos")]
-            let window = window
-                .title_bar_style(tauri::TitleBarStyle::Overlay)
-                .hidden_title(true);
-            window.build()?;
+            app.manage(Restarts::default());
+            open_main_window(app.handle())?;
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("the app could not start");
+        .build(tauri::generate_context!())
+        .expect("the app could not start")
+        .run(|app, event| {
+            // The window was closed to be made again, because its web view's
+            // browser process ended (`webview`): its closing is not the end
+            // of the app, and the new window is made now that the old one
+            // has gone. Any other closing ends the app as before.
+            if let RunEvent::ExitRequested {
+                code: None, api, ..
+            } = event
+                && app.state::<Restarts>().take_renewal()
+            {
+                api.prevent_exit();
+                let app = app.clone();
+                std::thread::spawn(move || {
+                    if open_main_window(&app).is_err() {
+                        webview::give_up(&app);
+                    }
+                });
+            }
+        });
+}
+
+/// Makes the app's one window, and on Windows listens for its web view's
+/// processes ending. The window is made here rather than in tauri.conf.json
+/// so that its title comes from the one constant that holds the name; and
+/// it is made by this function alone, at the start and whenever it is made
+/// again, so that it is always made with the same guards.
+fn open_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
+    let window = WebviewWindowBuilder::new(app, MAIN_WINDOW, WebviewUrl::default())
+        .title(ember_core::APP_NAME)
+        .inner_size(1280.0, 800.0)
+        .min_inner_size(960.0, 600.0);
+    // Windows: no native frame; the interface draws the title bar and
+    // the window buttons itself (TitleBar.tsx). And the web view is
+    // started with a proxy that leads nowhere.
+    #[cfg(target_os = "windows")]
+    let window = {
+        let dev = tauri::is_dev();
+        let window = window
+            .decorations(false)
+            .additional_browser_args(&browser_arguments(dev, cfg!(feature = "smoke-test")));
+        if dev {
+            // WebView2 refuses to start a web view on a data folder
+            // that another one is using with different arguments,
+            // and under `tauri dev` they do differ. With a folder of
+            // its own, the app under development starts while an
+            // installed copy is open, and the other way round.
+            window.data_directory(app.path().app_local_data_dir()?.join("dev"))
+        } else {
+            window
+        }
+    };
+    // macOS: a see-through title bar, so the app's background runs to
+    // the top edge and the traffic lights float over the toolbar.
+    #[cfg(target_os = "macos")]
+    let window = window
+        .title_bar_style(tauri::TitleBarStyle::Overlay)
+        .hidden_title(true);
+    let window = window.build()?;
+    // Tauri's own handling of a drop is left on, as it is by default: the
+    // system's drop reaches this side, and never the web view, which would
+    // load a dropped file as a page.
+    dropped::listen(&window);
+    // Without the listener the app runs as it did before there was one, so
+    // failing to attach it is no reason not to start.
+    #[cfg(target_os = "windows")]
+    let _ = webview::listen::attach(&window);
+    Ok(window)
 }
 
 #[cfg(test)]
@@ -309,6 +360,7 @@ mod tests {
                 "version": env!("CARGO_PKG_VERSION"),
                 "engine_version": ember_core::ENGINE_VERSION,
                 "notes": [],
+                "window_restarts": 0,
             })
         );
     }
@@ -749,6 +801,105 @@ mod tests {
                 "{name} differs from the engine's; EMBERLINE_WRITE_DOUBLE=1 writes it again"
             );
         }
+    }
+
+    /// The `key = value` lines of the tables whose headers are
+    /// `[<prefix>rust]` and `[<prefix>clippy]`, as `table.key` to value.
+    fn lints(manifest: &str, prefix: &str) -> std::collections::BTreeMap<String, String> {
+        let mut found = std::collections::BTreeMap::new();
+        let mut table: Option<String> = None;
+        for line in manifest.lines().map(str::trim) {
+            if line.starts_with('[') {
+                table = line
+                    .strip_prefix('[')
+                    .and_then(|rest| rest.strip_suffix(']'))
+                    .and_then(|name| name.strip_prefix(prefix))
+                    .filter(|name| ["rust", "clippy"].contains(name))
+                    .map(str::to_owned);
+            } else if !line.is_empty()
+                && !line.starts_with('#')
+                && let (Some(table), Some((key, value))) = (&table, line.split_once('='))
+            {
+                found.insert(format!("{table}.{}", key.trim()), value.trim().to_owned());
+            }
+        }
+        found
+    }
+
+    /// The shell writes its lints out because it needs one of them weaker
+    /// (decision 29): `unsafe_code` is "deny" here, so the three calls to
+    /// WebView2 can be allowed by name. Written out, the two copies could
+    /// drift apart unnoticed; this is what notices.
+    #[test]
+    fn the_lints_are_the_workspaces_but_for_the_one_about_unsafe_code() {
+        let workspace = lints(include_str!("../../../Cargo.toml"), "workspace.lints.");
+        let own = lints(include_str!("../Cargo.toml"), "lints.");
+        assert!(workspace.len() >= 7, "the workspace's lints: {workspace:?}");
+        assert_eq!(
+            workspace.get("rust.unsafe_code").map(String::as_str),
+            Some("\"forbid\"")
+        );
+        assert_eq!(
+            own.get("rust.unsafe_code").map(String::as_str),
+            Some("\"deny\"")
+        );
+        let without_unsafe = |mut lints: std::collections::BTreeMap<String, String>| {
+            lints.remove("rust.unsafe_code");
+            lints
+        };
+        assert_eq!(without_unsafe(own), without_unsafe(workspace));
+    }
+
+    #[test]
+    fn a_drop_on_the_window_is_heard_here_and_never_by_the_web_view() {
+        // Tauri's own handling of a drop is what keeps a dropped file from
+        // the web view: with it on, wry tells WebView2 to take no drop from
+        // outside (`SetAllowExternalDrop(false)`) and the system hands every
+        // drop to this side. Turning it off would give drops to the web view.
+        let source = include_str!("lib.rs");
+        let code = &source[..source.find("#[cfg(test)]").expect("the tests")];
+        assert!(!code.contains(concat!("disable_", "drag_drop_handler")));
+        let opening = &code[code.find("fn open_main_window").expect("the window")..];
+        assert!(opening.contains("dropped::listen(&window);"));
+    }
+
+    /// The allowance is for the calls to WebView2 and nothing else: two
+    /// `unsafe` blocks, in `webview.rs`, in its Windows listener.
+    #[test]
+    fn unsafe_code_is_allowed_for_webview2_alone() {
+        let source = crate_folder().join("src");
+        let mut allowances = Vec::new();
+        for name in names_in(&source) {
+            if name.ends_with(".rs") {
+                let text = std::fs::read_to_string(source.join(&name)).unwrap();
+                let count = text.matches("allow(unsafe_code)").count();
+                if count > 0 {
+                    allowances.push((name, count));
+                }
+            }
+        }
+        // This file names the attribute in its tests, and allows nothing.
+        allowances.retain(|(name, _)| name != "lib.rs");
+        assert_eq!(allowances, [("webview.rs".to_owned(), 2)]);
+        let webview = include_str!("webview.rs");
+        let listener = webview
+            .find("pub mod listen")
+            .expect("the Windows listener");
+        let tests = webview.find("mod tests").expect("the tests");
+        for (at, _) in webview.match_indices("allow(unsafe_code)") {
+            assert!(
+                at > listener && at < tests,
+                "an allowance outside the listener"
+            );
+        }
+        assert!(
+            !include_str!("lib.rs")
+                .split("#[cfg(test)]")
+                .next()
+                .unwrap()
+                .contains("unsafe"),
+            "lib.rs has unsafe code outside its tests"
+        );
     }
 
     #[test]

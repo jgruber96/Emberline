@@ -31,9 +31,11 @@ export interface JobState {
   item: number;
   /** What the last export wrote, until the draft changes again. */
   exported: ExportReport | null;
+  /** A picture dropped on the window before the job had a kind of source that starts from one: opened once it has. */
+  dropped: string | null;
 }
 
-const EMPTY: JobState = { source: null, picture: null, opening: null, failure: null, draft: null, report: null, current: false, checkFailure: null, item: 0, exported: null };
+const EMPTY: JobState = { source: null, picture: null, opening: null, failure: null, draft: null, report: null, current: false, checkFailure: null, item: 0, exported: null, dropped: null };
 
 export const jobStore = createStore<JobState>(EMPTY);
 
@@ -109,9 +111,34 @@ async function start(source: SourceKind, picture: string | null): Promise<void> 
 export async function chooseSource(source: SourceKind, needsPicture: boolean): Promise<void> {
   if (jobStore.get().source === source) return;
   change({ source, failure: null });
-  const picture = jobStore.get().picture;
+  const { picture, dropped } = jobStore.get();
   if (!needsPicture) await start(source, null);
-  else if (picture) await start(source, picture.id);
+  else if (dropped !== null) {
+    change({ dropped: null });
+    await openPicture(dropped);
+  } else if (picture) await start(source, picture.id);
+}
+
+/**
+ * Opens a picture dropped on the window, as if it had been chosen, when the
+ * job's kind of source starts from a picture (`needsPicture`, from the
+ * engine's `choices`). Until it has such a kind, the picture is kept, and
+ * opened when one is chosen: whether it is a photo, clip art or a drawing
+ * is the owner's to say.
+ */
+export async function dropPicture(path: string, needsPicture: (source: SourceKind) => boolean): Promise<void> {
+  const source = jobStore.get().source;
+  if (source !== null && needsPicture(source)) {
+    change({ dropped: null });
+    await openPicture(path);
+  } else {
+    change({ dropped: path, failure: null });
+  }
+}
+
+/** Says why what was dropped is not opened, in the engine's words. */
+export function refuseDrop(message: string): void {
+  change({ dropped: null, failure: toEngineError({ kind: "format", message, problems: [] }) });
 }
 
 /** Opens a picture file and starts the job from it. */

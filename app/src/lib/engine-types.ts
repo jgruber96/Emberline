@@ -222,6 +222,9 @@ export type Written =
 // What the app's commands add
 // ---------------------------------------------------------------------------
 
+/** What was dropped on the window, as the Rust side judged it: a picture to open, or why not. */
+export type Dropped = { outcome: "open"; path: string } | { outcome: "refused"; message: string };
+
 /** What `app_info` returns. */
 export interface AppInfo {
   /** The product's display name. */
@@ -232,6 +235,8 @@ export interface AppInfo {
   engine_version: string;
   /** What the app could not read of what it keeps, each a sentence; it started from its built-in values. */
   notes: string[];
+  /** How many times this run the window was restarted because its web view's own process ended. */
+  window_restarts: number;
 }
 
 /**
@@ -476,8 +481,8 @@ export interface TextAdjust {
   text: string;
   /** The names of a batch. */
   names: string[];
-  /** A font's id, from `fonts_list`. */
-  font: string;
+  /** The font, as `fonts_list` gives it: a bundled font's id, or an installed font's name. */
+  font: FontName;
   layout: "straight" | "arc" | "circle";
   /** How far round an arc bends: positive arches up, negative sags. */
   arc_deg: number;
@@ -678,11 +683,33 @@ export interface TraceReport {
   findings: { kind: "thin_stroke" | "narrow_gap"; at_mm: Rect; width_mm: number }[];
 }
 
+/** A font installed on a computer, as a draft records it. */
+export interface InstalledName {
+  family: string;
+  style: string;
+}
+
+/** The font a draft is set in: a bundled font's id, or an installed font's name. */
+export type FontName = string | InstalledName;
+
 export interface Font {
+  /** Tells it from every other choice. */
   id: string;
   name: string;
   /** Bundled with the app, so the same on every computer. */
   bundled: boolean;
+  /** What a draft set in it records. */
+  font: FontName;
+  /** What else a person should know of it, such as "variable, set at Regular". */
+  detail: string | null;
+}
+
+/** The fonts that can be chosen, and the font files on this computer that cannot be. */
+export interface FontList {
+  /** The bundled fonts, then those installed on this computer. */
+  fonts: Font[];
+  /** The font files in this computer's font folders that are not offered, and why. */
+  refused: { file: string; reason: string }[];
 }
 
 /** What an export would write. */
@@ -720,6 +747,14 @@ export interface CardSetup {
 }
 
 /** A burned grey ramp, read back. */
+/** Where a grey ramp was found in a photo of it. */
+export interface FoundCard {
+  /** In the photo's pixels: the top-left (the corner of the larger square), top-right, bottom-right and bottom-left, however the card is turned. */
+  corners: [Point, Point, Point, Point];
+  /** Whether its sides were measured to a fraction of a pixel. If not, the corners may be a pixel or two out. */
+  measured: boolean;
+}
+
 export interface ReadBack {
   operation: Operation;
   steps: { burn: number; mark: number }[];

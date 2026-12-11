@@ -84,6 +84,32 @@ button {
   pointer-events: none;
 }
 
+/*
+ * Files held over the window: the sheet is outlined, and a note says what
+ * dropping them does. Neither takes the pointer, so the drop lands on the
+ * window as ever.
+ */
+.app.dropping .panes {
+  outline: 2px dashed var(--accent);
+  outline-offset: -6px;
+}
+
+.drop-hint {
+  position: absolute;
+  top: 64px;
+  left: 50%;
+  z-index: 3;
+  transform: translateX(-50%);
+  padding: 10px 16px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: 0 6px 24px var(--shadow);
+  font-weight: 600;
+  pointer-events: none;
+}
+
 /* Toolbar */
 
 .toolbar {

@@ -6,7 +6,9 @@ are in [`CLAUDE.md`](CLAUDE.md).
 
 **Status:** Phases 0, 0.5, 1 and 2 are built and merged, and so are the
 theme picker (issue #12) and welding overlapping outlines (issue #15), whose
-sections follow Phase 2's. Next is Phase 3, at the laser
+sections follow Phase 2's. Five stubs the owner approved on 2026-12-11 are
+being built on the branch `owner-requests` ("The owner's requests of
+2026-12-11", below). Next is Phase 3, at the laser
 ([`docs/first-burn.md`](docs/first-burn.md)).
 
 ---
@@ -268,14 +270,16 @@ else is.
 | Not all damage to a JPEG is told: flipped bits often still decode, and a file cut short and given an end marker reads as whole with its lower part blank | `ember-import` (decision 18); the format has no checksums | the preview, where the picture is seen; a check inside the decoder if it ever proves needed |
 | Artwork between 0.9 and 1 thousandth of a millimetre outside its page is valid and can still be refused by the SVG writer, once rounded | `ember_export::svg::write` | nothing planned: such artwork is already off its page |
 | Pictures are always read at full size | `ember-import` has no reduced-size read; the app keeps the picture open and draws each preview to order from it (`ember_job::render`) | a reduced read, if opening the owner's largest photos proves slow |
-| The fonts installed on the computer are not offered; only those bundled with the engine are | `fonts_list` in `app/src-tauri/src/job.rs`; `ember-text` reads a font file it is handed | a dependency-free search of the system's font folders, when the owner wants it |
-| A photo of a burned grey ramp must be cropped to the card's outer corners before it is read back | `calibration_read_photo`; `ember_sim::calibration::read_ramp` is given no corners | finding the card's corners in a photo, as `ember-trace` finds a page's |
-| A picture dropped on the window is not opened | the interface does not listen for it (`docs/app-commands.md`) | the interface, when the owner wants it; `source_open` already takes a path |
+| ~~The fonts installed on the computer are not offered; only those bundled with the engine are~~ | done: the system's font folders are searched without a dependency, and the installed fonts are offered after the bundled ones (decision 32) | |
+| Fonts installed outside the system's font folders are not found, such as those some design software keeps in its own folder and registers with Windows | `emberline-fonts`; `EMBERLINE_FONT_FOLDERS` names other folders | asking Windows what is registered, if the owner misses such a font |
+| ~~A photo of a burned grey ramp must be cropped to the card's outer corners before it is read back~~ | done: the card is found by its corner squares, and the person can drag its corners before it is read (decision 31) | |
+| ~~A picture dropped on the window is not opened~~ | done: the Rust side hears the drop and the page opens it with `source_open` (decision 30) | |
 | Only PNG and JPEG are read; HEIC and the rest are refused by name | `ember-import` | the owner's decision ("For the owner", 4) |
 | ~~Line intervals are limited to whole lines per cm from 10 to 300~~ | no longer a stand-in: Studio itself takes whole numbers up to 300 (decision 20, tried 2026-12-10) | |
 | What is left of Studio's behaviour that its documentation leaves open is assumed, not known: whether "Passthrough" engraves pixel for pixel, whether a hole stays unburned in a fill, and how a greyscale picture is engraved | `docs/xtool-facts.md`, "Open" | the first burn, Phase 3 (`docs/first-burn.md`) |
 | The app's network behaviour is measured on Windows only | no smoke test on macOS or Linux | the macOS build (Phase 4) |
-| A web view whose own process has ended is not started again; the window stays empty | nothing handles it (decisions 17 and 26) | listening for WebView2's `ProcessFailed`, once the owner allows `webview2-com` as a direct dependency of the shell |
+| ~~A web view whose own process has ended is not started again; the window stays empty~~ | done: the app makes its window again or loads its page again, and says so (decision 29) | |
+| A web view that ends four times within a minute is not tried again: the app says so in a message box and closes; that box has not been seen | `webview::give_up` (decision 29) | nothing planned: the rule is unit-tested, and the cause would be outside the app |
 | The installer is not signed, so SmartScreen warns on its first run | `npm run installer` (decision 26) | a code-signing certificate, the owner's to obtain |
 | The installer's refusal when the WebView2 runtime is missing has not been seen | `app/src-tauri/windows/hooks.nsh` | a run on a PC without the runtime, if one turns up |
 
@@ -877,10 +881,9 @@ cargo run -p emberline-cli -- export check out/names-sheet.svg
   outlines", below; decision 28). Lettering may still overlap in memory.
 - **No shaping**: no ligatures, no right-to-left text, no scripts whose
   letters join or stack. They are refused by name, never set wrongly.
-- **No reading of installed fonts by name**: an installed font is given as a
-  file (`--font-file`). Finding one by its family name would need platform
-  code, which an engine crate may not have; the app can offer a file picker
-  pointed at the system's font folder.
+- ~~**No reading of installed fonts by name**~~: done on 2026-12-11, outside
+  the engine: `emberline-fonts` searches the system's font folders, and
+  `--font` and the app take an installed font by name (decision 32).
 
 #### For the owner
 
@@ -1431,6 +1434,143 @@ holes.
 2. ~~**A follow-up in `ember-trace`.**~~ Done: the curve fitter no longer
    leaves loops at sharp corners (workstream 1, "No loops at sharp
    corners").
+
+## The owner's requests of 2026-12-11
+
+Five items of "Stubs and placeholders" the owner approved, in this order,
+each committed and pushed with its tests on the branch `owner-requests`.
+Items 1 to 4 go in one pull request; item 5, reading HEIC, waits for the
+owner's choice of decoder and goes in a pull request of its own.
+
+### Done
+
+- [x] **1. A web view that ends is brought back** (decision 29). The shell
+      listens for WebView2's `ProcessFailed` through `webview2-com`
+      (allowed by the owner): when the browser process ends, the window is
+      closed and made again by the function that made it, with the same
+      guards; when the page's own process ends, the page is loaded again.
+      The page then says the window was started again and that a job that
+      was open is gone. Three restarts within a minute are the last; then
+      a message box says so and the app closes. The three COM calls need
+      `unsafe`, allowed in two blocks of `webview.rs` alone; the shell's
+      lints are written out, with `unsafe_code = "deny"`, and held to the
+      workspace's.
+      The interface's tests had stopped reading `docs/app-commands.md`
+      whenever it was edited: Vite checks an import's address with its
+      `?raw` still on, which an allowance for one file never matches, and
+      only its cache had hidden that. `tests/commands.test.ts` now reads the
+      document from the disk, and Vite is allowed nothing outside `app/`.
+- [x] **2. A picture dropped on the window is opened** (decision 30). Tauri
+      hears the drop on the Rust side (`app/src-tauri/src/dropped.rs`),
+      which judges it by its first bytes: one PNG or JPEG goes to the page,
+      which opens it with `source_open` as if it had been chosen; anything
+      else is refused in a sentence, the reader's own for a file of another
+      kind. A drop takes the owner to the job's first step, and waits there
+      for a kind of source that starts from a picture if the job has none.
+      While files are held over the window, it says a picture can be
+      dropped. The page also refuses any drop that reaches it, as a
+      backstop. The smoke test drops real files on the window from the
+      system (`tests/smoke/drop.ps1`, which moves the mouse for a moment
+      and puts it back).
+- [x] **3. The calibration card is found in a photo** (decision 31).
+      `ember_trace::marks` finds a card by its four corner squares, the
+      top-left one larger, reusing the page finder's hull, corners,
+      projection and edge measurement: marks are pixels darker (or
+      lighter) than the mean round them by a share of it, tried at three
+      depths; squares of marks are matched four at a time, the map from
+      the card fixed by their middles and checked against the card's own
+      solid and bare places; each side is then measured along the outer
+      edges of its two squares to a fraction of a pixel. However the card
+      is turned in the photo, its larger square's corner comes first, so
+      the read-back never has to turn it. `ember_job::calibration` finds
+      the grey ramp from its ticket and reads it within given corners;
+      `emberline-cli sim read --find-card` does both. In the app the photo
+      stays open, the card's corners are shown on it, the larger handle on
+      the larger square, and any can be dragged before it is read; a card
+      that is not found starts from corners a little inside the photo's.
+      The trace workspace's corner handles are now the same component.
+      The photographed fixtures: `paper::photograph_over` lays the
+      material on any desk, and `paper::busy_desk` draws one of wood
+      grain and scattered dark and light shapes.
+- [x] **4. The fonts installed on the computer are offered** (decision 32).
+      A new crate, `emberline-fonts`, outside the engine and with no
+      dependency, searches the system's font folders (on Windows the
+      `Fonts` folder and the per-person one under `LOCALAPPDATA`; the
+      usual ones on a Mac and on Linux) and reads every file through
+      `ember-text`'s parser into a catalogue, `ember_text::installed`:
+      each face of a collection is offered, a variable font once, at the
+      regular weight; a bitmap, Type 1 or web font, or a file the parser
+      refuses, is listed with the reason. A draft records an installed font
+      by its family and style (`{"family": …, "style": …}`) where a bundled
+      one is still its id, so older drafts read as they were; the job is
+      handed the computer's fonts (`Inputs::fonts`), and where the font is
+      missing the check says so on `text.font`, naming it, and nothing is
+      exported. In the app the bundled fonts are listed first, the
+      installed ones after, the search runs away from the window's thread
+      the first time it is wanted (2.8 s here from a cold disk, 0.16 s
+      after), a font missing on this computer shows as "(not on this
+      computer)" with the engine's problem under it, and the files that
+      cannot be used can be opened out. On the command line `text fonts
+      --installed` lists them, and `--font` takes an installed font's
+      name when it is not a bundled one's.
+
+### How to test it
+
+```
+cargo test -p emberline-app webview     # what is done for each kind of process, and the limit
+cargo test -p emberline-app lints       # the lints, and where unsafe is allowed
+cargo test -p emberline-app drop        # what a drop opens and what it refuses
+cargo test -p ember-trace marks         # the card found, every way
+cargo test -p ember-job photographed    # the grey ramp found and read
+cargo test -p emberline-cli --test sim  # sim read --find-card
+cargo test --release -p ember-trace --test card -- --ignored   # 12 megapixels within 3 s, twice
+cargo test -p ember-text installed      # the catalogue: collections, variable fonts, refusals
+cargo test -p emberline-fonts           # the folders, the search, a font read when used
+cargo test -p ember-job fonts           # a draft's font, set where installed and named where not
+cargo test -p emberline-cli installed   # text fonts --installed, --font by name, a job's missing font
+cargo run -p emberline-cli -- text fonts --installed   # this computer's own fonts
+cd app && npm test && npm run smoke     # the notice, the drop; the real app, crashed twice on purpose and dropped on
+```
+
+By hand: drag a PNG or a JPEG from Explorer onto the window on any screen
+(the job opens with it), then a HEIC, a text file, two files and a folder
+(each is refused in a sentence). Write the grey ramp, burn it, photograph
+it on the desk at an angle and choose the photo under Calibration: the
+corners should sit on the card's, the filled handle on the larger square.
+Start a text job and open the font list: the bundled fonts, then this
+computer's (Segoe Script, Bahnschrift as a variable font, each face of
+Cambria's collection); set a name in one and export it. Then run
+`emberline-cli job report` on a draft naming a font this computer lacks.
+
+### Testing checklist
+
+| What | Tested by |
+|---|---|
+| The browser process ending makes a new window, the page's own a reload, any other nothing; each kind is WebView2's number for it | `webview::tests::the_browser_ending_makes_a_new_window_and_the_page_ending_a_reload`, `what_webview2_recovers_by_itself_is_left_to_it_and_not_counted`, `each_kind_of_process_is_named_as_webview2_numbers_it`, `the_numbers_are_webview2s_own` |
+| Three restarts within a minute are the last, and the app gives up once, whatever ends after; restarts a minute apart go on; giving up says why | `webview::tests::three_restarts_within_a_minute_are_the_last`, `restarts_a_minute_apart_go_on_for_as_long_as_needed`, `giving_up_says_why_plainly` |
+| The shell's lints are the workspace's but for `unsafe_code`, which is allowed in the two blocks of the Windows listener alone | `lib.rs` `the_lints_are_the_workspaces_but_for_the_one_about_unsafe_code`, `unsafe_code_is_allowed_for_webview2_alone` |
+| `app_info` counts the restarts; the page says the window was started again and the job was lost, with the count past one | `lib.rs` `app_info_reports_the_engine`; `app/tests/app.test.tsx`, "says when the window was started again…" |
+| In the real app: the page's process ended is loaded again, the browser's ended makes the window again in the same process, with the proxy that leads nowhere, and the new window still refuses to leave and closes the app | `app/tests/smoke/launch.mjs`, "A web view that ends" |
+| A navigation refusal that ends the web view (decision 17) is met by the window coming back, and the attempt is made again in it | `launch.mjs`, "No way out", the last two checks |
+| A drop is judged by its first bytes: a PNG or a JPEG opens by its path whatever its name, exactly the files the reader reads; another kind is refused in the reader's words, a large one from its first bytes; one file at a time, no folders, a missing file named | `dropped::tests` (all seven) |
+| The window keeps Tauri's own handling of drops, so the web view is handed none, and listens for them | `lib.rs` `a_drop_on_the_window_is_heard_here_and_never_by_the_web_view` |
+| The page opens a dropped picture in a job that starts from one; takes the owner to the job from any screen; keeps the picture until a kind that starts from a picture is chosen; shows a refusal; says files can be dropped while they are held over it; does not listen in a plain browser | `app/tests/job.test.tsx`, "a picture dropped on the window" |
+| The page itself takes any file dragged over it and loads nothing, from its first moment | `app/tests/stay.test.ts`, "a file dropped on the page" |
+| In the real app, files dropped from the system: an HTML page is refused by name and nothing is loaded or asked for; the notice shows while it is held; a PNG is opened by the engine | `launch.mjs`, "No way out", the four checks after the window |
+| A marked card is found to a fraction of a pixel nearly square on, and within a pixel or so at an angle, steeply slanted, in light that falls off to a third, turned a quarter, a half, three quarters and an eighth, on three busy desks, cut flush on a darker desk and on a material that burns light; nothing is found on a busy desk alone, with a corner square off the photo, or for a card that cannot be looked for | `ember-trace` `marks::tests` |
+| A 12-megapixel phone photo of a card is searched within 3 s: on a busy desk (0.05 s here), and on a cloth of dark squares in the card's own proportions (0.19 s) | `ember-trace` `tests/card.rs`, `perf_a_card_in_a_phone_photo_is_found_within_its_budget`, `perf_a_card_on_a_cloth_of_squares_like_its_own_is_found_within_its_budget` |
+| The real grey ramp, burned and photographed at an angle, in uneven light, upside down, on end and on busy desks, is found within a pixel and reads as its true corners read it, never upside down; a photo without it finds nothing; only the grey ramp is looked for | `ember-job` `calibration::tests::photographed` |
+| `sim read --find-card` finds a card cut flush on a grey desk within a pixel, reads it as the given corners do, says where in words and under `--json`; no card is refused naming `--corners`; finding and giving corners together is refused | `emberline-cli` `tests/sim.rs`, `a_burned_ramp_read_back_yields_the_tone_curve_the_preview_predicts` |
+| The app finds the card when the photo is chosen and shows its corners, the first larger; reads within them only when asked; a dragged corner is read where it was left, and finding again puts it back; the photo stays open until another is chosen or the screen is left; no card found asks for the corners by hand | `app/tests/calibration.test.tsx`, "reading a ramp back" |
+| A font file offers its family and style; a collection each of its faces; a variable font once, at the regular weight, and is set there; a file that does not read is listed with the reason, and bitmap, Type 1 and web fonts by their names; the same font twice is offered once; a font is found by its full name or its family | `ember-text` `installed::tests` |
+| A collection is put together from single fonts for the tests | `ember-fixtures` `font_files::tests` |
+| The folders are searched to depth, a folder given twice once; what is not a font is passed over; a file too large is refused; a font's file is read when it is first used, and once; each kind of computer has its folders | `emberline-fonts` (all five) |
+| A draft's font is a bundled id or an installed font's family and style, in JSON; an installed font is set where it is installed, and where it is not the font is named and the person told what to do | `ember-job` `fonts::tests` |
+| A job in an installed font is checked, exported and set as a batch sheet where the font is; elsewhere the check names the font on `text.font` and nothing is made | `ember-job` `tests/whole.rs`, `a_job_in_an_installed_font_is_set_where_the_font_is_and_named_where_it_is_not` |
+| `text fonts --installed` lists the installed fonts, a collection's second face by its number, and the files refused with the reason, in words and in JSON; a computer with none says so; `--font` sets and describes an installed font by name; a name neither bundled nor installed says where to look | `emberline-cli` `tests/text.rs`, `the_fonts_installed_on_the_computer_are_listed_with_what_cannot_be_used`, `text_is_set_in_an_installed_font_by_its_name` |
+| A draft naming an installed font reports ready and exports where it is installed, and names it, exporting nothing, where it is not | `emberline-cli` `tests/job.rs`, `a_draft_set_in_an_installed_font_says_so_where_the_font_is_missing` |
+| `fonts_list` gives the bundled fonts first, then the installed ones with what a draft records of each, and the refused files | `emberline-app` `job::tests::the_bundled_fonts_come_first_then_the_installed_ones` |
+| The text workspace lists bundled and installed fonts apart, records an installed one by family and style and a bundled one by id, says an installed one may not be elsewhere, lists the files that cannot be used; a font missing here is shown as such with the engine's problem, until another is chosen | `app/tests/adjust.test.tsx`, "the text workspace" |
 
 ## Phase 3 — the real-world loop (needs the laser)
 

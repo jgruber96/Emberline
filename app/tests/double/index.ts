@@ -18,18 +18,20 @@
 
 import type { Channel } from "@tauri-apps/api/core";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import type { CardSetup, EngineErrorData, JobDraft, LogbookEntry, MachineProfile, MaterialInput, Operation, PictureSource, Preferences, PreviewStage, Progress, SourceKind, View } from "../../src/lib/engine-types";
+import type { CardSetup, EngineErrorData, JobDraft, LogbookEntry, MachineProfile, MaterialInput, Operation, PictureSource, Point, Preferences, PreviewStage, Progress, SourceKind, View } from "../../src/lib/engine-types";
 import { SAMPLE_FILES, SAMPLE_FOLDERS, fileName, sampleFile } from "./files";
 import { jobCheck, jobNew } from "./job";
 import { CHOICES, DO_NOT_LASER, materialCheck, profileProblems, profileReport } from "./reference";
 import { thumbnail } from "./render";
 import { BUILTIN_PROFILE, cancelled, copy, forget, freshPreferences, openPictures, remember, state } from "./state";
-import { FONTS } from "./text";
+import { FONTS, REFUSED_FONTS } from "./text";
 import {
   CARDS,
   IMPORT_CHECKS,
   calibrationCardExport,
   calibrationCardPreview,
+  calibrationFindCard,
+  calibrationPhotoView,
   calibrationReadPhoto,
   calibrationReadSteps,
   importFilesExport,
@@ -155,7 +157,7 @@ function putInUse(profile: MachineProfile): void {
 // ---- The commands
 
 const table: Record<string, Handler> = {
-  app_info: () => ({ name: __APP_NAME__, version: "0.0.0", engine_version: "0.0.0", notes: [] }),
+  app_info: () => ({ name: __APP_NAME__, version: "0.0.0", engine_version: "0.0.0", notes: [], window_restarts: 0 }),
   choices: () => CHOICES,
 
   profile_get: () => profileReport(copy(state().profile)),
@@ -204,7 +206,7 @@ const table: Record<string, Handler> = {
     const scene = openPictures.get(picture)?.scene;
     return scene?.kind === "art" && scene.page && scene.outside < 0.5 ? copy(scene.page) : null;
   },
-  fonts_list: () => FONTS.map(({ id, name, bundled }) => ({ id, name, bundled })),
+  fonts_list: () => ({ fonts: FONTS.map(({ id, name, bundled, font, detail }) => ({ id, name, bundled, font, detail })), refused: REFUSED_FONTS }),
   names_import: ({ path }: { path: string }) => {
     const file = sampleFile(path);
     if (file?.kind !== "names") throw { kind: "format", message: `${path}: it is not a plain text file with a name to a line`, problems: [] } satisfies EngineErrorData;
@@ -219,7 +221,9 @@ const table: Record<string, Handler> = {
   calibration_cards: () => copy(CARDS),
   calibration_card_preview: ({ setup, view }: { setup: CardSetup; view: View }) => calibrationCardPreview(setup, view),
   calibration_card_export: ({ setup, folder, replace }: { setup: CardSetup; folder: string; replace: boolean }) => calibrationCardExport(setup, folder, replace),
-  calibration_read_photo: ({ setup, operation, picture }: { setup: CardSetup; operation: Operation; picture: string }) => calibrationReadPhoto(setup, operation, picture),
+  calibration_photo_view: ({ picture, view }: { picture: string; view: View }) => calibrationPhotoView(picture, view),
+  calibration_find_card: ({ setup, operation, picture }: { setup: CardSetup; operation: Operation; picture: string }) => calibrationFindCard(setup, operation, picture),
+  calibration_read_photo: ({ setup, operation, picture, corners }: { setup: CardSetup; operation: Operation; picture: string; corners: Point[] | null }) => calibrationReadPhoto(setup, operation, picture, corners ?? null),
   calibration_read_steps: ({ setup, operation, first_visible, last_distinct }: { setup: CardSetup; operation: Operation; first_visible: number; last_distinct: number }) => calibrationReadSteps(setup, operation, first_visible, last_distinct),
   import_checks: () => copy(IMPORT_CHECKS),
   import_files_export: ({ folder, replace }: { folder: string; replace: boolean }) => importFilesExport(folder, replace),

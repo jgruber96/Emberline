@@ -926,11 +926,13 @@ dependencies = [
  "ember-photo",
  "ember-sim",
  "ember-text",
+ "emberline-fonts",
  "serde",
  "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
+ "webview2-com",
 ]
 
 [[package]]
@@ -948,8 +950,19 @@ dependencies = [
  "ember-sim",
  "ember-text",
  "ember-trace",
+ "emberline-fonts",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "emberline-fonts"
+version = "0.1.0"
+dependencies = [
+ "ember-core",
+ "ember-fixtures",
+ "ember-job",
+ "ember-text",
 ]
 
 [[package]]

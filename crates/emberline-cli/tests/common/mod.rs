@@ -15,6 +15,16 @@ pub fn run(args: &[&str]) -> Output {
         .expect("emberline-cli can be started")
 }
 
+/// Runs `emberline-cli` with `args`, as on a computer whose installed fonts
+/// are those in `folder` and no others.
+pub fn run_with_fonts(folder: &str, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_emberline-cli"))
+        .env("EMBERLINE_FONT_FOLDERS", folder)
+        .args(args)
+        .output()
+        .expect("emberline-cli can be started")
+}
+
 /// What the command wrote to standard output, with line endings normalized.
 pub fn stdout(output: &Output) -> String {
     String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n")

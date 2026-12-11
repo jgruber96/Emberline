@@ -313,6 +313,88 @@ fn a_burned_ramp_read_back_yields_the_tone_curve_the_preview_predicts() {
     ]));
     let framed_reading: Reading = document(&out);
     assert!((framed_reading.dot_gain() - reading.dot_gain()).abs() < 0.02);
+
+    // Or the card is found in it, by its corner squares.
+    let out = scratch.file("found-reading.json");
+    let output = run(&[
+        "sim",
+        "read",
+        &framed_path,
+        "--ticket",
+        &ticket,
+        "-o",
+        &out,
+        "--find-card",
+        "--json",
+    ]);
+    ok(&output);
+    let report: serde_json::Value = serde_json::from_str(&stdout(&output)).unwrap();
+    let found = &report["found"];
+    assert_eq!(found["measured"], true, "{report}");
+    let truth = [
+        (50, 30),
+        (50 + width, 30),
+        (50 + width, 30 + height),
+        (50, 30 + height),
+    ];
+    for (corner, (x, y)) in found["corners"].as_array().unwrap().iter().zip(truth) {
+        let (cx, cy) = (corner["x"].as_f64().unwrap(), corner["y"].as_f64().unwrap());
+        assert!(
+            (cx - f64::from(x)).abs() < 1.0 && (cy - f64::from(y)).abs() < 1.0,
+            "{corner} against {x},{y}"
+        );
+    }
+    let found_reading: Reading = document(&out);
+    assert!((found_reading.dot_gain() - reading.dot_gain()).abs() < 0.02);
+    // In words, it says where.
+    let output = run(&[
+        "sim",
+        "read",
+        &framed_path,
+        "--ticket",
+        &ticket,
+        "-o",
+        &out,
+        "--find-card",
+    ]);
+    ok(&output);
+    assert!(
+        stdout(&output).starts_with("the card was found in the photo at 50."),
+        "{}",
+        stdout(&output)
+    );
+    // A photo without the card says so, and how to go on.
+    let blank = ember_core::raster::RgbImage::from_fn(600, 400, |_, _| [128, 128, 128]).unwrap();
+    let blank_path = scratch.write(
+        "blank.png",
+        &png::write_picture(&Picture::Rgb8(blank)).unwrap(),
+    );
+    let output = run(&[
+        "sim",
+        "read",
+        &blank_path,
+        "--ticket",
+        &ticket,
+        "-o",
+        &out,
+        "--find-card",
+    ]);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(stderr(&output).contains("--corners"), "{}", stderr(&output));
+    // Corners are found or given, not both.
+    let output = run(&[
+        "sim",
+        "read",
+        &framed_path,
+        "--ticket",
+        &ticket,
+        "-o",
+        &out,
+        "--find-card",
+        "--corners",
+        &corners,
+    ]);
+    assert_eq!(output.status.code(), Some(2));
 }
 
 #[test]

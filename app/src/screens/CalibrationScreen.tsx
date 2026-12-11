@@ -9,14 +9,15 @@
  * against speed").
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { CornerMarks, useCornerDrag, type Corners } from "../components/CornerHandles";
 import { Banner, Button, Fact, NumberField, Section, Segmented, Select, problemFor, sentence } from "../components/controls";
 import { MaterialName } from "../components/MaterialName";
 import { PicturePane, WHOLE_PAGE, type PageView } from "../components/PicturePane";
 import { Screen } from "../components/Screen";
 import { WrittenList } from "../components/WrittenList";
 import * as engine from "../lib/engine";
-import { toEngineError, type CalibrationCard, type CardSetup, type EngineError, type ExportReport, type LogbookEntry, type Material, type Operation, type ReadBack } from "../lib/engine";
+import { toEngineError, type CalibrationCard, type CardSetup, type EngineError, type ExportReport, type LogbookEntry, type Material, type Operation, type PictureSource, type ReadBack } from "../lib/engine";
 import { interval, number, percent } from "../lib/format";
 import { navigate } from "../lib/route";
 import { refreshLogbook, refreshPreferences, useLoaded } from "../state/app";
@@ -59,6 +60,17 @@ function CurveChart({ readBack }: { readBack: ReadBack }) {
   );
 }
 
+/** Where the corners start when the card is not found: a little in from the photo's own. */
+function inset(size: { width: number; height: number }): Corners {
+  const [x, y] = [size.width * 0.1, size.height * 0.1];
+  return [
+    { x, y },
+    { x: size.width - x, y },
+    { x: size.width - x, y: size.height - y },
+    { x, y: size.height - y },
+  ];
+}
+
 /** The fields whose problems are shown beside them, not in a banner. */
 const SHOWN_BESIDE = ["first_visible", "last_distinct", "power_percent", "speed_mm_per_s", "passes"];
 
@@ -74,6 +86,30 @@ function ReadRamp({ setup, card, linesPerCm }: { setup: CardSetup; card: Calibra
   const [failure, setFailure] = useState<EngineError | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [saved, setSaved] = useState<LogbookEntry | null>(null);
+  // The photo of the burned card, kept open while its corners are placed.
+  const [photo, setPhoto] = useState<PictureSource | null>(null);
+  const [corners, setCorners] = useState<Corners | null>(null);
+  const [cardNote, setCardNote] = useState<{ tone: "ok" | "info"; text: string } | null>(null);
+  const [photoView, setPhotoView] = useState<PageView>(WHOLE_PAGE);
+  const photoSize = photo ? photo.size_px : null;
+  const { shown, tool } = useCornerDrag(corners, photoSize, (placed) => {
+    setCorners(placed);
+    setResult(null);
+  });
+
+  // The photo is let go of when another is chosen and when the reading is left.
+  const opened = useRef<string | null>(null);
+  const keep = (next: PictureSource | null) => {
+    if (opened.current !== null) void engine.sourceClose(opened.current).catch(() => undefined);
+    opened.current = next?.id ?? null;
+    setPhoto(next);
+  };
+  useEffect(
+    () => () => {
+      if (opened.current !== null) void engine.sourceClose(opened.current).catch(() => undefined);
+    },
+    [],
+  );
 
   // The logbook entry a reading belongs to: one for each material, module and operation.
   const existing = logbook.entries.find((entry) => entry.material.id === setup.material.id && entry.module === setup.module && entry.operation === operation) ?? null;
@@ -91,24 +127,65 @@ function ReadRamp({ setup, card, linesPerCm }: { setup: CardSetup; card: Calibra
     setSaved(null);
   };
 
-  const fromPhoto = async () => {
+  const findCard = async (picture: PictureSource) => {
+    setCardNote(null);
+    const found = await engine.calibrationFindCard(setup, operation, picture.id);
+    if (found) {
+      setCorners(found.corners);
+      setCardNote({
+        tone: "ok",
+        text: found.measured
+          ? "Found the card. Check that each corner sits on a corner of the card, the larger handle on the corner of the larger square, and drag any that do not."
+          : "Found the card, roughly: its edges could not be measured. Check each corner, and drag any that are off.",
+      });
+    } else {
+      setCorners(inset(picture.size_px));
+      setCardNote({ tone: "info", text: "The card could not be found in the photo. Drag the four corners onto the card's corners, the larger handle onto the corner of the larger square." });
+    }
+  };
+
+  const choosePhoto = async () => {
     const path = await engine.pictureChoose().catch((error: unknown) => {
       setFailure(toEngineError(error));
       return null;
     });
     if (path === null) return;
-    begin("Reading the photo");
-    let opened: string | null = null;
+    begin("Looking for the card");
+    setResult(null);
     try {
       const picture = await engine.sourceOpen(path);
-      opened = picture.id;
-      setResult(await engine.calibrationReadPhoto(setup, operation, picture.id));
+      keep(picture);
+      setPhotoView(WHOLE_PAGE);
+      await findCard(picture);
+    } catch (error) {
+      setFailure(toEngineError(error));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const findAgain = async () => {
+    if (!photo) return;
+    begin("Looking for the card");
+    setResult(null);
+    try {
+      await findCard(photo);
+    } catch (error) {
+      setFailure(toEngineError(error));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const fromPhoto = async () => {
+    if (!photo || !corners) return;
+    begin("Reading the card");
+    try {
+      setResult(await engine.calibrationReadPhoto(setup, operation, photo.id, corners));
     } catch (error) {
       setResult(null);
       setFailure(toEngineError(error));
     } finally {
-      // The photo is needed for nothing else.
-      if (opened !== null) void engine.sourceClose(opened).catch(() => undefined);
       setBusy(null);
     }
   };
@@ -172,12 +249,37 @@ function ReadRamp({ setup, card, linesPerCm }: { setup: CardSetup; card: Calibra
       />
       {how === "photo" ? (
         <>
-          <p className="muted small">Photograph the card square on, in even light, with nothing shining on it, and crop the photo to the card's outer corners.</p>
-          <div className="row">
-            <Button icon="photo" disabled={busy !== null} onClick={() => void fromPhoto()}>
-              Choose the photo…
+          <p className="muted small">Photograph the card in even light, with nothing shining on it and all four corner squares in the photo. It need not be square on: its corners are found by its corner squares.</p>
+          <div className="row wrap">
+            <Button icon="photo" disabled={busy !== null} onClick={() => void choosePhoto()}>
+              {photo ? "Choose another photo…" : "Choose the photo…"}
             </Button>
+            {photo && (
+              <Button icon="corners" disabled={busy !== null} onClick={() => void findAgain()}>
+                Find the card again
+              </Button>
+            )}
+            {photo && corners && (
+              <Button primary disabled={busy !== null} onClick={() => void fromPhoto()}>
+                Read the card
+              </Button>
+            )}
           </div>
+          {cardNote && <Banner tone={cardNote.tone}>{cardNote.text}</Banner>}
+          {photo && photoSize && (
+            <div className="card-preview">
+              <PicturePane
+                page={photoSize}
+                request={photo.id}
+                draw={(view) => engine.calibrationPhotoView(photo.id, view)}
+                view={photoView}
+                onView={setPhotoView}
+                label={`The photo of the burned card, ${photo.file_name}, with the card's four corners marked`}
+                tool={tool}
+                overlay={(frame) => (shown ? <CornerMarks frame={frame} corners={shown} first /> : null)}
+              />
+            </div>
+          )}
         </>
       ) : (
         <>

@@ -11,7 +11,8 @@
 //! - **A library for tests.** Any crate can list this one under
 //!   `[dev-dependencies]` and draw what its tests need: a fixture with its
 //!   ground truth ([`catalog::build`]), a shape or a line of text at any size
-//!   ([`shapes`], [`font`]), a 45-megapixel synthetic photo
+//!   ([`shapes`], [`font`]), a font collection made of single fonts
+//!   ([`font_files::collection`]), a 45-megapixel synthetic photo
 //!   ([`ramps::synthetic_photo`]), the picture of a traced result to compare
 //!   with its input ([`render::rasterize`]), a JPEG file of any of those
 //!   ([`jpeg::encode`]), or a count of the memory a piece of code takes
@@ -31,6 +32,7 @@
 pub mod alloc;
 pub mod catalog;
 pub mod font;
+pub mod font_files;
 pub mod jpeg;
 pub mod math;
 pub mod paper;

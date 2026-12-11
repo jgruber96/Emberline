@@ -16,6 +16,7 @@ use ember_core::machine::MachineProfile;
 use ember_job::check::{Inputs, Limits, check};
 use ember_job::draft::Draft;
 use ember_job::export::make;
+use ember_job::fonts::NoInstalledFonts;
 
 fn sign(profile: &MachineProfile) -> ember_core::Result<()> {
     let mut draft = Draft::new(SourceKind::Text, "Sign", None);
@@ -23,7 +24,9 @@ fn sign(profile: &MachineProfile) -> ember_core::Result<()> {
     draft.material = ember_core::material::Material::builtin().into_iter().next();
 
     let limits = Limits::default();
-    let inputs = Inputs { profile, picture: None, logbook: &[], limits: &limits };
+    // The fonts installed on this computer; a job in a bundled font needs none.
+    let fonts = NoInstalledFonts;
+    let inputs = Inputs { profile, picture: None, logbook: &[], limits: &limits, fonts: &fonts };
     let report = check(&draft, &inputs);        // problems, warnings, layers, geometry
     if report.ready {
         let made = make(&draft, &inputs, &profile.control_software, &|| false)?;
@@ -48,6 +51,17 @@ an unknown key is an error.
 `Draft::for_picture` adds, for a drawing, the corners of the page found in
 the picture (brief 4.1). `Draft::keeping` carries the material, object, size
 and placement over to a new draft.
+
+## The font (`fonts`)
+
+A text job is set in a bundled font, named by its id, or in a font installed
+on the computer, named by its family and style (`FontName`, decision 32). A
+bundled font gives the same lettering anywhere. An installed one is looked
+up through `Inputs::fonts`, an `InstalledFonts` the caller hands in, since
+this crate opens no file; `emberline-fonts` is the one the command line and
+the app use, and `NoInstalledFonts` is a computer with none. Where the font
+is not installed, the check says so on `text.font`, naming it, and the job
+is not ready.
 
 ## The check (`check`)
 
@@ -123,14 +137,17 @@ interval, the way the app offers them and `emberline-cli sim card` makes
 them: `cards` lists the four (grey ramp, dither methods, line intervals,
 legibility) with their size; `preview` draws one as the laser fires it;
 `files` names and makes a card's files, one for each operation it is
-burned with, a grey ramp with the ticket that reads it back. `read_photo`
-and `read_steps` turn a burned ramp into the material's tone curve, from a
-photo cropped to the card or from two steps picked by eye.
+burned with, a grey ramp with the ticket that reads it back. `find_card`
+(and `find_ramp`, from a ticket) finds the ramp's corners in a photo by its
+corner squares; `read_photo` and `read_steps` turn a burned ramp into the
+material's tone curve, from a photo within its corners (or cropped to the
+card) or from two steps picked by eye.
 `import_files` and `import_checks` are the 100 mm square and the layer
 colours of the first-run import check, with what to look for in the control
 software, for the app and `emberline-cli export calibration` alike.
 
-`render::thumbnail` makes a small copy of a picture, for the app's lists.
+`render::thumbnail` makes a small copy of a picture, for the app's lists;
+`render::picture` draws part of one as it is, for placing a card's corners.
 
 ## Golden jobs
 

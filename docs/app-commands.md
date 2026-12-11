@@ -117,7 +117,7 @@ The questions this document left open, and how the code answers them:
 | The measurements the fit check needs (`FitMeasurements`) | `ember_job::check::FitMeasurements`, the same that `job report` reads on the command line. |
 | The default limit for the focus error | None. No figure is published for the S1's depth of focus, so the field starts empty and the owner sets one. |
 | The parameters of each workspace | `ember_job::draft`: the draft the interface keeps is the one `ember-job` reads, field for field. |
-| A picture dropped on the window | Still not listened for. `source_open` takes a path, so it is the interface's alone to add. |
+| A picture dropped on the window | Heard on the Rust side, which tells the page in an event (below); the page opens it with `source_open` (decision 30). |
 | The job sheet | `ember-export` writes it; `job_export` reports it with its number of pages. |
 
 ## The commands
@@ -142,6 +142,7 @@ The questions this document left open, and how the code answers them:
 | [`job_export_plan`](#job_export_plan) | | `ember-export` |
 | [`job_export`](#job_export) | yes | every engine crate, `ember-export` |
 | [`calibration_cards`](#calibration_cards), [`calibration_card_preview`](#calibration_card_preview), [`calibration_card_export`](#calibration_card_export) | | `ember-sim`, `ember-export` |
+| [`calibration_photo_view`](#calibration_photo_view), [`calibration_find_card`](#calibration_find_card) | | `ember-job` (`render`), `ember-trace` (`marks`) |
 | [`calibration_read_photo`](#calibration_read_photo), [`calibration_read_steps`](#calibration_read_steps) | | `ember-sim` |
 | [`import_checks`](#import_checks), [`import_files_export`](#import_files_export) | | `ember-export` (`calibration`) |
 | [`logbook_list`](#logbook_list), [`logbook_save`](#logbook_save), [`logbook_delete`](#logbook_delete), [`logbook_set_photo`](#logbook_set_photo) | | `ember-sim` |
@@ -154,7 +155,10 @@ The questions this document left open, and how the code answers them:
 No arguments. Returns `AppInfo`: the product's name, the app's version and
 the engine's, and `notes`: a sentence for each file of what the app keeps
 that it could not read when it started. It started from the built-in values
-instead, and says so above the screen.
+instead, and says so above the screen. And `window_restarts`: how many times
+this run the window was made again or its page loaded again, because its web
+view's own process ended (decision 29). The page that asks is a fresh one, so
+whatever it held of a job is gone, and it says so above the screen.
 
 #### `choices`
 
@@ -409,8 +413,12 @@ or null if no page is found.
 
 #### `fonts_list`
 
-No arguments. Returns `Font[]`: the fonts bundled with the engine. Offering
-the fonts installed on the computer is not written yet (`PLAN.md`, stubs).
+No arguments. Returns `FontList`: `fonts`, the fonts bundled with the
+engine and then those installed on this computer, each with the `font` a
+draft set in it records (a bundled font's id, or an installed font's
+`{ family, style }`); and `refused`, the font files in the computer's font
+folders that cannot be used, each with the reason. The folders are searched
+the first time it is called, away from the window's thread (decision 32).
 
 #### `names_import`
 
@@ -458,13 +466,31 @@ per cm or null for the one that matches the module); `view`. Returns
 `setup`; `folder`; `replace`. Writes the card, a file for each operation it
 is made for. Returns `ExportReport`.
 
+#### `calibration_photo_view`
+
+`picture`: the id of an opened photo; `view`: the part of it to draw, its
+area in the photo's own pixels. Returns `Preview`: the photo as it is,
+for placing the card's corners on. Drawn to order like any preview.
+
+#### `calibration_find_card`
+
+`setup`; `operation`; `picture`: the id of an opened photo of the burned
+grey ramp. Returns `FoundCard | null`: the card's `corners` in the photo's
+pixels, top-left (the corner of the larger square) first, however the card
+is turned, and `measured`, whether its sides were measured to a fraction of
+a pixel; or null if the four corner squares cannot all be found, and then
+the person places the corners (decision 31). Fails as `invalid` for a card
+other than the grey ramp.
+
 #### `calibration_read_photo`
 
 `setup`; `operation`: which of the ramp's two files was burned; `picture`:
-the id of an opened photo of the burned card, cropped to its outer corners.
+the id of an opened photo of the burned card; `corners`: the card's four
+corners in the photo, in its pixels, as `calibration_find_card` gives them
+or as the person placed them, or null for a photo cropped to the card.
 Returns `ReadBack`: the mark read at each step, the tone curve, and the dot
-gain (decision 6). Fails as `invalid` if no ramp is found. Finding the card
-in an uncropped photo is not written yet (`PLAN.md`, stubs).
+gain (decision 6). Fails as `invalid` if no ramp is found within the
+corners, or if they are not four corners running clockwise.
 
 #### `calibration_read_steps`
 
@@ -527,3 +553,20 @@ entry.
 `task`: the name given to a long command. Asks it to stop. Returns null at
 once; the command itself fails when it has stopped. `engine.ts` sends this
 when the `AbortSignal` a long command was given is aborted.
+
+## Events
+
+The Rust side tells the page two things the page did not ask for, as
+Tauri events. `engine.ts` listens for them (`onPictureDropped`,
+`onDropHover`), in the real window only. Tests fail if this list and the
+code differ: `app/tests/commands.test.ts` for the interface, and
+`the_events_are_the_documented_ones` in `dropped.rs` for the Rust side.
+
+- **`picture_dropped`**: files were dropped on the window (decision 30).
+  `{ outcome: "open", path }` for one file that begins as a PNG or a JPEG,
+  which the page opens with `source_open`; or
+  `{ outcome: "refused", message }`, a sentence to show: for a file of
+  another kind, the reader's own refusal, as `source_open` would fail with
+  it.
+- **`drop_hover`**: `true` while files are held over the window, `false`
+  once they leave or are dropped.

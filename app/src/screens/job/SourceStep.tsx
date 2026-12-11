@@ -19,6 +19,9 @@ const KIND_ICON: Record<SourceKind, IconName> = { photo: "photo", clip_art: "sha
 
 const FORMAT: Record<PictureSource["format"], string> = { png: "PNG", jpeg: "JPEG" };
 
+/** The last part of a path, for showing. */
+const fileName = (path: string): string => path.split(/[\\/]/).pop() || path;
+
 /** What the reader found out about a picture file. */
 export function PictureFacts({ picture }: { picture: PictureSource }) {
   const profile = picture.color_profile;
@@ -73,6 +76,17 @@ export function SourceStep() {
           ))}
         </div>
 
+        {job.dropped !== null && !kind?.needs_picture && (
+          <Banner tone="info" title={`${fileName(job.dropped)} is ready to open`}>
+            Say what it is first: a photo, clip art or a drawing.
+          </Banner>
+        )}
+        {!kind && job.failure && (
+          <Banner tone="danger" title="That file could not be opened">
+            {sentence(job.failure.message)}
+          </Banner>
+        )}
+
         {kind?.needs_picture && (
           <Section title="The picture">
             {job.opening ? (
@@ -84,7 +98,7 @@ export function SourceStep() {
               </div>
             ) : (
               <>
-                {job.picture ? <PictureFacts picture={job.picture} /> : <p className="muted">A PNG or a JPEG, whatever its name says. A camera file of 45 megapixels is fine: it is worked on at the size of the screen, and at full size only when the job is exported.</p>}
+                {job.picture ? <PictureFacts picture={job.picture} /> : <p className="muted">A PNG or a JPEG, whatever its name says, chosen here or dropped on the window. A camera file of 45 megapixels is fine: it is worked on at the size of the screen, and at full size only when the job is exported.</p>}
                 <div className="row">
                   <Button primary={!job.picture} icon="folder" onClick={() => void choosePicture()}>
                     {job.picture ? "Choose another picture…" : "Choose a picture…"}

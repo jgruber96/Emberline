@@ -2,6 +2,7 @@
 //! `ember_job::calibration`.
 
 use std::path::Path;
+use std::sync::Arc;
 
 use serde::Serialize;
 use tauri::State;
@@ -9,13 +10,14 @@ use tauri::State;
 use ember_core::error::{Error, Result};
 use ember_core::job::Operation;
 use ember_job::calibration::{
-    self, CardContent, CardFile, CardInfo, CardSetup, ImportCheck, ReadBack,
+    self, CardContent, CardFile, CardInfo, CardSetup, FoundCard, ImportCheck, ReadBack,
 };
-use ember_job::render::View;
+use ember_job::draft::Point;
+use ember_job::render::{self, View};
 
 use crate::files::{self, PictureValue, ToWrite, Written};
 use crate::job::ExportReport;
-use crate::kept::AppState;
+use crate::kept::{AppState, OpenPicture};
 
 /// Every card, as the app offers them.
 #[tauri::command(rename_all = "snake_case")]
@@ -87,23 +89,58 @@ pub fn calibration_card_export(
     export_card(&state, &setup, Path::new(&folder), replace)
 }
 
-/// Reads a burned grey ramp from a photo of it, cropped to the card.
+/// An opened photo, by its id.
+fn photo(state: &AppState, picture: &str) -> Result<Arc<OpenPicture>> {
+    state.picture(picture).ok_or_else(|| {
+        Error::invalid(
+            "picture",
+            "picture",
+            format!("{picture} is not an open picture"),
+        )
+    })
+}
+
+/// A part of an opened photo, as it is, to place a card's corners on.
+#[tauri::command(rename_all = "snake_case")]
+pub fn calibration_photo_view(
+    state: State<'_, AppState>,
+    picture: String,
+    view: View,
+) -> Result<CardPreview> {
+    let open = photo(&state, &picture)?;
+    let drawn = render::picture(&open.opened.picture, &view)?;
+    Ok(CardPreview {
+        picture: files::picture_value(&drawn.picture)?,
+        notes: drawn.notes,
+    })
+}
+
+/// Where a burned grey ramp is in a photo of it, if it can be found.
+#[tauri::command(rename_all = "snake_case")]
+pub fn calibration_find_card(
+    state: State<'_, AppState>,
+    setup: CardSetup,
+    operation: Operation,
+    picture: String,
+) -> Result<Option<FoundCard>> {
+    let open = photo(&state, &picture)?;
+    let profile = state.kept().profile.clone();
+    calibration::find_card(&setup, operation, &open.opened.picture, &profile)
+}
+
+/// Reads a burned grey ramp from a photo of it: within `corners`, in the
+/// photo's pixels, or with none from a photo cropped to the card.
 #[tauri::command(rename_all = "snake_case")]
 pub fn calibration_read_photo(
     state: State<'_, AppState>,
     setup: CardSetup,
     operation: Operation,
     picture: String,
+    corners: Option<[Point; 4]>,
 ) -> Result<ReadBack> {
-    let open = state.picture(&picture).ok_or_else(|| {
-        Error::invalid(
-            "picture",
-            "picture",
-            format!("{picture} is not an open picture"),
-        )
-    })?;
+    let open = photo(&state, &picture)?;
     let profile = state.kept().profile.clone();
-    calibration::read_photo(&setup, operation, &open.opened.picture, &profile)
+    calibration::read_photo(&setup, operation, &open.opened.picture, corners, &profile)
 }
 
 /// Reads a burned grey ramp by eye, from two patches.

@@ -9,7 +9,7 @@ import { useEffect, useState } from "react";
 import { Banner, Button, IconButton, NumberField, Section, Segmented, Select, Slider, TextField, problemFor, sentence } from "../../components/controls";
 import { PicturePane, WHOLE_PAGE, type PageView } from "../../components/PicturePane";
 import * as engine from "../../lib/engine";
-import { toEngineError, type Font, type JobDraft, type TextAdjust } from "../../lib/engine";
+import { fontLabel, sameFont, toEngineError, type FontList, type JobDraft, type TextAdjust } from "../../lib/engine";
 import { count, degrees, number } from "../../lib/format";
 import { editDraft, showItem, useJob } from "../../state/job";
 import { LayerPanel } from "./LayerPanel";
@@ -20,13 +20,13 @@ const editText = (edit: (text: TextAdjust) => void) => editDraft((draft) => draf
 const asLines = (names: readonly string[]): string => names.join("\n");
 
 /** The fonts, asked for once. */
-function useFonts(): { fonts: Font[] | null; failure: string | null } {
-  const [answer, setAnswer] = useState<{ fonts: Font[] | null; failure: string | null }>({ fonts: null, failure: null });
+function useFonts(): { list: FontList | null; failure: string | null } {
+  const [answer, setAnswer] = useState<{ list: FontList | null; failure: string | null }>({ list: null, failure: null });
   useEffect(() => {
     let wanted = true;
     engine.fontsList().then(
-      (fonts) => wanted && setAnswer({ fonts, failure: null }),
-      (error: unknown) => wanted && setAnswer({ fonts: null, failure: toEngineError(error).message }),
+      (list) => wanted && setAnswer({ list, failure: null }),
+      (error: unknown) => wanted && setAnswer({ list: null, failure: toEngineError(error).message }),
     );
     return () => {
       wanted = false;
@@ -60,7 +60,8 @@ export function TextWorkspace() {
   const text = draft.text as TextAdjust;
   const report = job.report;
   const problem = (field: string) => problemFor(report?.problems, `text.${field}`);
-  const { fonts, failure: fontFailure } = useFonts();
+  const { list: fontList, failure: fontFailure } = useFonts();
+  const fonts = fontList?.fonts ?? null;
   const [view, setView] = useState<PageView>(WHOLE_PAGE);
   const [importFailure, setImportFailure] = useState<string | null>(null);
   const batch = text.mode === "batch";
@@ -80,8 +81,18 @@ export function TextWorkspace() {
     }
   };
 
-  const fontOptions = (fonts ?? []).map((font) => ({ value: font.id, label: font.name, group: font.bundled ? `Bundled with ${__APP_NAME__}` : "Installed on this computer" }));
-  const chosenFont = fonts?.find((font) => font.id === text.font);
+  const INSTALLED = "Installed on this computer";
+  const chosenFont = fonts?.find((font) => sameFont(font.font, text.font));
+  // A draft set in a font this computer does not have still shows which, so that the engine's problem below it reads true.
+  const MISSING = "missing";
+  const fontOptions = [
+    ...(fonts ?? []).map((font) => ({ value: font.id, label: font.name, group: font.bundled ? `Bundled with ${__APP_NAME__}` : INSTALLED })),
+    ...(fonts && !chosenFont ? [{ value: MISSING, label: `${fontLabel(text.font)} (not on this computer)`, group: INSTALLED, disabled: true }] : []),
+  ];
+  const chooseFont = (id: string) => {
+    const font = fonts?.find((each) => each.id === id)?.font;
+    if (font !== undefined) editText((each) => (each.font = font));
+  };
 
   return (
     <div className="workspace">
@@ -154,9 +165,26 @@ export function TextWorkspace() {
           {fonts === null && !fontFailure ? (
             <p className="muted small">Fetching the fonts…</p>
           ) : (
-            <Select label="Font" value={text.font} options={fontOptions} problem={problem("font")} onChange={(font) => editText((each) => (each.font = font))} />
+            <Select label="Font" value={chosenFont?.id ?? MISSING} options={fontOptions} problem={problem("font")} onChange={chooseFont} />
           )}
-          {chosenFont && !chosenFont.bundled && <p className="muted small">An installed font may not be on another computer; a bundled one is the same everywhere.</p>}
+          {chosenFont && !chosenFont.bundled && (
+            <p className="muted small">
+              {chosenFont.detail && `A ${chosenFont.detail}. `}
+              An installed font may not be on another computer; a bundled one is the same everywhere.
+            </p>
+          )}
+          {fontList && fontList.refused.length > 0 && (
+            <details className="sources">
+              <summary>{count(fontList.refused.length, "font file")} on this computer cannot be used</summary>
+              <ul>
+                {fontList.refused.map((refused) => (
+                  <li key={refused.file}>
+                    <span className="mono">{refused.file}</span>: {refused.reason}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
           <Slider label="Letter spacing" value={text.letter_spacing} min={-100} max={400} step={5} show={(value) => `${value > 0 ? "+" : ""}${number(value, 0)}`} problem={problem("letter_spacing")} onChange={(value) => editText((each) => (each.letter_spacing = value))} />
           {text.mode !== "monogram" && <Slider label="Line spacing" value={text.line_spacing} min={0.8} max={3} step={0.05} show={(value) => `× ${number(value)}`} problem={problem("line_spacing")} onChange={(value) => editText((each) => (each.line_spacing = value))} />}
           <div className="field">

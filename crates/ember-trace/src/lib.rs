@@ -8,6 +8,7 @@ pub mod field;
 pub mod fit;
 pub mod flatten;
 mod geom;
+pub mod marks;
 pub mod outline;
 pub mod page;
 mod region;

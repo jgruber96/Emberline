@@ -31,10 +31,6 @@ export default defineConfig({
     host: host || false,
     hmr: host ? { protocol: "ws", host, port: 1431 } : undefined,
     watch: { ignored: ["**/src-tauri/**"] },
-    // tests/commands.test.ts reads docs/app-commands.md, which is outside
-    // this folder; Vite serves nothing outside it unless told. In tests
-    // only, and that one file only.
-    fs: process.env.VITEST ? { allow: [".", "../docs/app-commands.md"] } : undefined,
   },
   build: {
     target: ["es2022", "chrome111", "safari16"],

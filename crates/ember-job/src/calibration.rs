@@ -16,7 +16,7 @@ use ember_core::material::Material;
 use ember_core::raster::{BurnRaster, Picture};
 use ember_core::tone::ToneCurve;
 use ember_core::units::{LineInterval, Mm};
-use ember_core::vector::VectorArt;
+use ember_core::vector::{Point as PathPoint, VectorArt};
 use ember_core::warp::Identity;
 use ember_photo::dither::Method;
 use ember_photo::{Settings, Source, Target};
@@ -26,7 +26,10 @@ use ember_sim::card::legibility::{self as legibility_card, LegibilitySpec};
 use ember_sim::card::ramp::{self as ramp_card, RampSpec, RampTicket};
 use ember_sim::card::{Artwork, Card};
 use ember_sim::readback::{self, Reading};
+use ember_trace::marks::{self, MarkedCard, Place};
+use ember_trace::source::{Ink, Source as TraceSource};
 
+use crate::draft::Point;
 use crate::render::{self, Cancel, Drawn, View};
 
 /// The cards.
@@ -466,16 +469,84 @@ fn read_back(reading: &Reading, ticket: &RampTicket, mut notes: Vec<String>) -> 
     }
 }
 
-/// Reads a burned grey ramp from a photo of it, cropped to the card's
-/// outer corners.
-pub fn read_photo(
+/// Where a grey ramp was found in a photo of it.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct FoundCard {
+    /// The card's corners in the photo, in its pixels: the top-left (the
+    /// corner of the larger square), top-right, bottom-right and
+    /// bottom-left, whichever way the card is turned in the photo.
+    pub corners: [Point; 4],
+    /// Whether the card's sides were measured to a fraction of a pixel. If
+    /// not, the corners may be a pixel or two out, and are worth a look.
+    pub measured: bool,
+}
+
+/// What `ember_trace::marks` looks for: the ramp's corner squares, its
+/// solid bars and the bare material beside its patches.
+fn marked_card(ticket: &RampTicket) -> MarkedCard {
+    let place = |area: &ember_sim::card::Area| Place {
+        x: area.x,
+        y: area.y,
+        width: area.width,
+        height: area.height,
+    };
+    MarkedCard {
+        size_mm: ticket.size_mm,
+        first_corner_mm: ticket.first_corner_mm,
+        corner_mm: ticket.corner_mm,
+        solid_mm: ticket
+            .steps
+            .iter()
+            .flat_map(|step| step.full_mm.iter().map(place))
+            .collect(),
+        bare_mm: ticket
+            .steps
+            .iter()
+            .flat_map(|step| step.untouched_mm.iter().map(place))
+            .collect(),
+    }
+}
+
+/// Looks for a burned grey ramp in a photo of it. `None` if it cannot be
+/// found: then a person places its corners.
+pub fn find_card(
     setup: &CardSetup,
     operation: Operation,
     photo: &Picture,
     profile: &MachineProfile,
+) -> Result<Option<FoundCard>> {
+    let ticket = ticket_of(setup, operation, profile)?;
+    Ok(find_ramp(photo, &ticket))
+}
+
+/// Looks for the grey ramp `ticket` describes in a photo of it, as
+/// [`find_card`] does: for the command line, which has the ticket.
+pub fn find_ramp(photo: &Picture, ticket: &RampTicket) -> Option<FoundCard> {
+    // The finder tries marks darker and lighter than the material both, so
+    // which side is the ink makes no difference here.
+    let source = TraceSource::new(photo, Ink::Dark);
+    marks::find_card(&source, &marked_card(ticket)).map(|found| FoundCard {
+        corners: found.corners.map(|corner| Point {
+            x: corner.x,
+            y: corner.y,
+        }),
+        measured: found.measured,
+    })
+}
+
+/// Reads a burned grey ramp from a photo of it. `corners` are the card's
+/// corners in the photo, in its pixels, as [`find_card`] gives them; with
+/// none, the photo is taken to be cropped to the card.
+pub fn read_photo(
+    setup: &CardSetup,
+    operation: Operation,
+    photo: &Picture,
+    corners: Option<[Point; 4]>,
+    profile: &MachineProfile,
 ) -> Result<ReadBack> {
     let ticket = ticket_of(setup, operation, profile)?;
-    let reading = readback::read_ramp(photo, &ticket, None)?;
+    let corners = corners.map(|corners| corners.map(|corner| PathPoint::new(corner.x, corner.y)));
+    let reading = readback::read_ramp(photo, &ticket, corners)?;
     Ok(read_back(
         &reading,
         &ticket,
@@ -754,5 +825,254 @@ mod tests {
         let odd = import_checks(&ImportNames::new(33.3), 33.3, Size::new(33.36, 33.36));
         assert!(odd[0].look_for.contains("33.3 x 33.3 mm"));
         assert!(odd[2].look_for.contains("33.36 x 33.36 mm"));
+    }
+
+    // ---- A grey ramp found in a photo of it, and read.
+
+    mod photographed {
+        use super::*;
+        use ember_core::raster::BurnPixels;
+        use ember_core::vector::Point as PathPoint;
+        use ember_fixtures::paper::{
+            Homography, Lighting, Shot, busy_desk, photograph, photograph_over,
+        };
+        use ember_fixtures::render::Plane;
+
+        /// Pixels per millimetre the burned card is drawn at.
+        const PX_PER_MM: f64 = 10.0;
+        /// Bare material round the card, in millimetres.
+        const MARGIN_MM: f64 = 12.0;
+
+        /// The grey ramp for dots, burned: the share of each pixel the
+        /// laser marked, on a piece of material larger than the card.
+        fn burned(profile: &MachineProfile) -> (Plane, RampTicket) {
+            let (card, ticket) = make(
+                &setup(CardKind::GreyRamp),
+                Operation::DitherEngrave,
+                profile,
+            )
+            .unwrap();
+            let ticket = ticket.expect("a ramp comes with its ticket");
+            let Artwork::Burn(raster) = &card.sheets[0].artwork else {
+                panic!("a ramp is a raster");
+            };
+            let pitch = raster.physical_size().width.get() / f64::from(raster.size().width);
+            let on = |x: u32, y: u32| -> f64 {
+                match &raster.pixels {
+                    BurnPixels::Dithered(bits) => {
+                        f64::from(u8::from(bits.get(x, y).copied().unwrap_or(false)))
+                    }
+                    BurnPixels::Grayscale(levels) => {
+                        f64::from(levels.get(x, y).copied().unwrap_or(0)) / 255.0
+                    }
+                }
+            };
+            let size = |mm: f64| ((mm + 2.0 * MARGIN_MM) * PX_PER_MM) as u32;
+            let (width, height) = (ticket.size_mm.width.get(), ticket.size_mm.height.get());
+            // Each pixel of the plane is the mean of the laser's pixels in it.
+            let plane = Plane::from_fn(size(width), size(height), |x, y| {
+                let mm = |at: u32| f64::from(at) / PX_PER_MM - MARGIN_MM;
+                let first = |mm: f64| (mm / pitch).floor().max(0.0) as u32;
+                let (left, top) = (first(mm(x)), first(mm(y)));
+                let (right, bottom) = (first(mm(x + 1)), first(mm(y + 1)));
+                let (mut sum, mut count) = (0.0, 0.0);
+                for ry in top..bottom.max(top + 1) {
+                    for rx in left..right.max(left + 1) {
+                        let inside =
+                            mm(x) >= 0.0 && mm(y) >= 0.0 && mm(x) < width && mm(y) < height;
+                        sum += if inside { on(rx, ry) } else { 0.0 };
+                        count += 1.0;
+                    }
+                }
+                sum / count
+            })
+            .unwrap();
+            (plane, ticket)
+        }
+
+        fn shot(corners: [PathPoint; 4]) -> Shot {
+            Shot {
+                width: 1600,
+                height: 1200,
+                paper: 0.62,
+                ink: 0.06,
+                desk: 0.25,
+                lighting: Lighting::EVEN,
+                blur_passes: 1,
+                noise: 0.008,
+                corners: Some(corners),
+                seed: 5,
+            }
+        }
+
+        /// Where the card's corners are in a photo taken with `corners`.
+        fn truth(plane: &Plane, ticket: &RampTicket, corners: [PathPoint; 4]) -> [PathPoint; 4] {
+            let to_photo = Homography::rectangle_to_quad(
+                f64::from(plane.width()),
+                f64::from(plane.height()),
+                corners,
+            )
+            .unwrap();
+            let (width, height) = (ticket.size_mm.width.get(), ticket.size_mm.height.get());
+            [(0.0, 0.0), (width, 0.0), (width, height), (0.0, height)].map(|(x, y)| {
+                to_photo.apply(PathPoint::new(
+                    (x + MARGIN_MM) * PX_PER_MM,
+                    (y + MARGIN_MM) * PX_PER_MM,
+                ))
+            })
+        }
+
+        /// Finds the card in `photo`, holds its corners to the truth, and
+        /// reads it at the corners found: the reading is the one the true
+        /// corners give.
+        fn found_and_read(
+            photo: ember_core::raster::GrayImage,
+            truth: [PathPoint; 4],
+            within: f64,
+        ) {
+            let profile = MachineProfile::xtool_s1();
+            let setup = setup(CardKind::GreyRamp);
+            let photo = Picture::Gray8(photo);
+            let found = find_card(&setup, Operation::DitherEngrave, &photo, &profile)
+                .unwrap()
+                .expect("the card is found");
+            assert!(found.measured, "{found:?}");
+            for (index, (corner, truth)) in found.corners.iter().zip(truth).enumerate() {
+                let off = PathPoint::new(corner.x, corner.y).distance(truth);
+                assert!(
+                    off <= within,
+                    "corner {index} is {off:.2} px out: {found:?}"
+                );
+            }
+            let read = read_photo(
+                &setup,
+                Operation::DitherEngrave,
+                &photo,
+                Some(found.corners),
+                &profile,
+            )
+            .unwrap();
+            let truly = truth.map(|corner| Point {
+                x: corner.x,
+                y: corner.y,
+            });
+            let expected = read_photo(
+                &setup,
+                Operation::DitherEngrave,
+                &photo,
+                Some(truly),
+                &profile,
+            )
+            .unwrap();
+            assert!(
+                !read.notes.iter().any(|note| note.contains("upside down")),
+                "{:?}",
+                read.notes
+            );
+            for (step, expected) in read.steps.iter().zip(&expected.steps) {
+                assert!(
+                    (step.mark - expected.mark).abs() < 0.02,
+                    "at {}: {} where the true corners read {}",
+                    step.burn,
+                    step.mark,
+                    expected.mark
+                );
+            }
+        }
+
+        const SLANTED: [PathPoint; 4] = [
+            PathPoint::new(260.0, 260.0),
+            PathPoint::new(1380.0, 180.0),
+            PathPoint::new(1450.0, 900.0),
+            PathPoint::new(190.0, 960.0),
+        ];
+
+        #[test]
+        fn a_ramp_photographed_at_an_angle_is_found_and_read() {
+            let (plane, ticket) = burned(&MachineProfile::xtool_s1());
+            let photo = photograph(&plane, &shot(SLANTED)).unwrap();
+            found_and_read(photo, truth(&plane, &ticket, SLANTED), 1.0);
+        }
+
+        #[test]
+        fn a_ramp_in_uneven_light_is_found_and_read() {
+            let (plane, ticket) = burned(&MachineProfile::xtool_s1());
+            let mut dim = shot(SLANTED);
+            dim.lighting = Lighting {
+                near: 1.0,
+                far: 0.4,
+                direction: PathPoint::new(1.0, 0.3),
+                vignette: 0.3,
+            };
+            let photo = photograph(&plane, &dim).unwrap();
+            found_and_read(photo, truth(&plane, &ticket, SLANTED), 1.0);
+        }
+
+        #[test]
+        fn a_ramp_turned_in_the_photo_is_found_the_right_way_up() {
+            let (plane, ticket) = burned(&MachineProfile::xtool_s1());
+            // Half a turn: the card upside down. The read-back would turn
+            // it itself, from a photo cropped to it; found, it never has to.
+            let mut turned = SLANTED;
+            turned.rotate_left(2);
+            let photo = photograph(&plane, &shot(turned)).unwrap();
+            found_and_read(photo, truth(&plane, &ticket, turned), 1.0);
+            // A quarter turn, the card standing on end in a photo taken
+            // the other way round.
+            let standing = [
+                PathPoint::new(1050.0, 120.0),
+                PathPoint::new(1120.0, 1100.0),
+                PathPoint::new(480.0, 1150.0),
+                PathPoint::new(420.0, 90.0),
+            ];
+            let photo = photograph(&plane, &shot(standing)).unwrap();
+            found_and_read(photo, truth(&plane, &ticket, standing), 1.0);
+        }
+
+        #[test]
+        fn a_ramp_on_a_busy_desk_is_found_and_read() {
+            let (plane, ticket) = burned(&MachineProfile::xtool_s1());
+            let middle = PathPoint::new(800.0, 600.0);
+            let smaller = SLANTED.map(|corner| middle + (corner - middle) * 0.75);
+            for seed in [7, 8] {
+                let desk = busy_desk(1600, 1200, seed).unwrap();
+                let photo = photograph_over(&plane, &shot(smaller), &desk).unwrap();
+                found_and_read(photo, truth(&plane, &ticket, smaller), 1.0);
+            }
+        }
+
+        #[test]
+        fn a_photo_without_the_ramp_finds_nothing() {
+            let profile = MachineProfile::xtool_s1();
+            let desk = busy_desk(1600, 1200, 9).unwrap();
+            let photo = Picture::Gray8(
+                photograph(
+                    &desk,
+                    &Shot {
+                        corners: None,
+                        ..shot(SLANTED)
+                    },
+                )
+                .unwrap(),
+            );
+            let found = find_card(
+                &setup(CardKind::GreyRamp),
+                Operation::DitherEngrave,
+                &photo,
+                &profile,
+            )
+            .unwrap();
+            assert_eq!(found, None);
+            // Only the grey ramp is looked for.
+            assert!(
+                find_card(
+                    &setup(CardKind::DitherMethods),
+                    Operation::DitherEngrave,
+                    &photo,
+                    &profile
+                )
+                .is_err()
+            );
+        }
     }
 }

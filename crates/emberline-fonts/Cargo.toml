@@ -1,0 +1,21 @@
+[package]
+name = "emberline-fonts"
+description = "Emberline: the fonts installed on this computer, for the command line and the app"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+# No third-party dependency: the folders are searched with the standard
+# library, and every file is read through ember-text's parser.
+[dependencies]
+ember-core = { workspace = true }
+ember-text = { workspace = true }
+ember-job = { workspace = true }
+
+[dev-dependencies]
+ember-fixtures = { workspace = true }
+
+[lints]
+workspace = true

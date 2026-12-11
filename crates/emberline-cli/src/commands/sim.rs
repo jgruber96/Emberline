@@ -36,6 +36,7 @@ use ember_core::units::LineInterval;
 use ember_core::vector::{Point, VectorArt};
 use ember_core::warp::{Identity, Warp};
 use ember_geom::rotary::RotarySetup;
+use ember_job::calibration::{self, FoundCard};
 use ember_photo::dither::Method;
 use ember_photo::{Settings, Source, Target};
 use ember_sim::card::dither::{self as dither_card, Panel};
@@ -352,6 +353,11 @@ struct ReadArgs {
     /// Left out, the photo is taken to be cropped to the card
     #[arg(long, value_name = "X,Y,...", value_parser = parse_corners, requires = "photo")]
     corners: Option<[Point; 4]>,
+
+    /// Find the card in the photo by its corner squares, however it is
+    /// turned, instead of giving its corners
+    #[arg(long, requires = "photo", conflicts_with = "corners")]
+    find_card: bool,
 
     /// By eye: the number of the first patch on which any mark shows,
     /// counting the blank patch as 0
@@ -1363,6 +1369,8 @@ fn dither_panels(
 #[derive(Debug, Serialize)]
 struct ReadReport<'a> {
     wrote: Vec<Written>,
+    /// Where the card was found in the photo, with `--find-card`.
+    found: Option<FoundCard>,
     reading: &'a Reading,
     /// How much stronger than asked a half burn comes out.
     dot_gain: f64,
@@ -1374,10 +1382,31 @@ fn read(args: &ReadArgs, context: &Context) -> Result<()> {
         io::keep_apart(photo, &args.output)?;
     }
     let ticket: RampTicket = io::read_document(&args.ticket)?;
+    let mut found = None;
     let reading = match (&args.photo, args.first, args.last) {
         (Some(photo), _, _) => {
             let image = io::read_picture(photo, context)?;
-            readback::read_ramp(&image.picture, &ticket, args.corners)?
+            let corners = if args.find_card {
+                let card = calibration::find_ramp(&image.picture, &ticket).ok_or_else(|| {
+                    Error::invalid(
+                        "photo",
+                        "photo",
+                        "the card cannot be found in it: all four corner squares must be in \
+                         the photo and clear of glare. Give its corners with --corners",
+                    )
+                })?;
+                if !card.measured {
+                    context.note(
+                        "the card's sides could not be measured along its corner squares; \
+                         its corners are where the squares' middles put them",
+                    );
+                }
+                found = Some(card);
+                Some(card.corners.map(|corner| Point::new(corner.x, corner.y)))
+            } else {
+                args.corners
+            };
+            readback::read_ramp(&image.picture, &ticket, corners)?
         }
         (None, Some(first), Some(last)) => readback::read_taps(&ticket, first, last)?,
         _ => {
@@ -1397,14 +1426,29 @@ fn read(args: &ReadArgs, context: &Context) -> Result<()> {
     let written = io::write_document(&args.output, &reading)?;
     let report = ReadReport {
         wrote: vec![written],
+        found,
         reading: &reading,
         dot_gain: reading.dot_gain(),
     };
     if context.json {
         return print_json(&report);
     }
-    let mut text = format!(
-        "the tone curve of a {} at {}:\n",
+    let mut text = String::new();
+    if let Some(found) = &report.found {
+        let corners: Vec<String> = found
+            .corners
+            .iter()
+            .map(|corner| format!("{:.1},{:.1}", corner.x, corner.y))
+            .collect();
+        let _ = writeln!(
+            text,
+            "the card was found in the photo at {}",
+            corners.join(" ")
+        );
+    }
+    let _ = writeln!(
+        text,
+        "the tone curve of a {} at {}:",
         reading.operation, reading.line_interval_mm
     );
     for &(burn, mark) in reading.tone_curve.points() {

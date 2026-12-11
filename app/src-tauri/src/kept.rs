@@ -231,6 +231,8 @@ pub struct AppState {
     /// What could not be read at the start, each a sentence: the app starts
     /// all the same, and the next save writes the file again.
     unread: Vec<String>,
+    /// The fonts installed on this computer, searched when first wanted.
+    fonts: Arc<emberline_fonts::ThisComputer>,
 }
 
 /// Locks a mutex, taking it over if a command panicked while it held it:
@@ -276,7 +278,13 @@ impl AppState {
             opened: AtomicU64::new(0),
             cancelled: Mutex::new(HashSet::new()),
             unread,
+            fonts: Arc::new(emberline_fonts::ThisComputer::new()),
         }
+    }
+
+    /// The fonts installed on this computer.
+    pub fn fonts(&self) -> Arc<emberline_fonts::ThisComputer> {
+        Arc::clone(&self.fonts)
     }
 
     /// What could not be read at the start.

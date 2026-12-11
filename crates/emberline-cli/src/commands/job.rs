@@ -7,7 +7,9 @@
 //! follows from it; `job preview` draws any stage of it; `job export`
 //! writes its files. The draft names its picture by a path, which a
 //! relative one is taken from the draft's own folder, or `--picture` gives
-//! another.
+//! another. A draft set in a font installed on the computer names it by
+//! family and style; the fonts installed here are searched for it
+//! (`emberline-fonts`), and if it is not one of them the report says so.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -334,6 +336,9 @@ struct Loaded {
     logbook: Vec<ember_sim::logbook::LogbookEntry>,
     profile: MachineProfile,
     limits: Limits,
+    /// The fonts installed on this computer, searched only if the draft is
+    /// set in one.
+    fonts: emberline_fonts::ThisComputer,
 }
 
 impl Loaded {
@@ -399,6 +404,7 @@ impl Loaded {
             logbook,
             profile: context.profile.clone(),
             limits,
+            fonts: emberline_fonts::ThisComputer::new(),
         })
     }
 
@@ -408,6 +414,7 @@ impl Loaded {
             picture: self.picture.as_ref(),
             logbook: &self.logbook,
             limits: &self.limits,
+            fonts: &self.fonts,
         }
     }
 }

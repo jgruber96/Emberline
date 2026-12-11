@@ -922,3 +922,130 @@ fn text_has_help_for_itself_and_for_each_action() {
         stderr(&output)
     );
 }
+
+/// A folder standing for a computer's installed fonts: Pacifico, a
+/// collection of Bebas Neue and Alfa Slab One, and a bitmap font.
+fn installed_fonts(scratch: &TempDir) -> String {
+    let read = |file: &str| std::fs::read(font_file(file)).unwrap();
+    let folder = scratch.file("fonts");
+    std::fs::create_dir_all(&folder).unwrap();
+    let pacifico = read("pacifico/Pacifico-Regular.ttf");
+    let pair = ember_fixtures::font_files::collection(&[
+        &read("bebasneue/BebasNeue-Regular.ttf"),
+        &read("alfaslabone/AlfaSlabOne-Regular.ttf"),
+    ])
+    .unwrap();
+    scratch.write("fonts/Pacifico-Regular.ttf", &pacifico);
+    scratch.write("fonts/pair.ttc", &pair);
+    scratch.write("fonts/SERIFE.FON", b"MZ");
+    folder
+}
+
+#[test]
+fn the_fonts_installed_on_the_computer_are_listed_with_what_cannot_be_used() {
+    let scratch = TempDir::new("text-installed");
+    let folder = installed_fonts(&scratch);
+    let output = common::run_with_fonts(&folder, &["text", "fonts", "--installed"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = stdout(&output);
+    let lines: Vec<&str> = text.lines().collect();
+    assert!(
+        lines[0].starts_with("The fonts installed on this computer, in "),
+        "{text}"
+    );
+    assert!(
+        lines[1].starts_with("  Alfa Slab One Regular  ") && lines[1].ends_with("pair.ttc, face 1"),
+        "{text}"
+    );
+    assert!(
+        lines[2].starts_with("  Bebas Neue Regular     ") && lines[2].ends_with("pair.ttc"),
+        "{text}"
+    );
+    assert!(lines[3].starts_with("  Pacifico Regular       "), "{text}");
+    assert_eq!(lines[4], "Font files that are not offered:");
+    assert!(lines[5].ends_with("SERIFE.FON: a bitmap font: its letters are dots of one size, with no outlines to engrave"), "{text}");
+
+    let output = common::run_with_fonts(&folder, &["--json", "text", "fonts", "--installed"]);
+    let listed: serde_json::Value = serde_json::from_str(&stdout(&output)).unwrap();
+    assert_eq!(listed["folders"][0], folder.as_str());
+    assert_eq!(listed["fonts"].as_array().unwrap().len(), 3);
+    assert_eq!(listed["fonts"][0]["name"]["family"], "Alfa Slab One");
+    assert_eq!(listed["fonts"][0]["face"], 1);
+    assert_eq!(listed["refused"].as_array().unwrap().len(), 1);
+
+    // A computer with none.
+    let empty = scratch.file("none");
+    let output = common::run_with_fonts(&empty, &["text", "fonts", "--installed"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        stdout(&output).lines().nth(1) == Some("  none"),
+        "{}",
+        stdout(&output)
+    );
+}
+
+#[test]
+fn text_is_set_in_an_installed_font_by_its_name() {
+    let scratch = TempDir::new("text-installed-use");
+    let folder = installed_fonts(&scratch);
+    let file = scratch.file("slab.svg");
+    // Not a bundled font's name, so the installed fonts are searched; the
+    // font is the second of a collection.
+    let output = common::run_with_fonts(
+        &folder,
+        &[
+            "text",
+            "line",
+            "Ember",
+            "--font",
+            "alfa slab one regular",
+            "--width-mm",
+            "50",
+            "-o",
+            &file,
+        ],
+    );
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        stdout(&output).contains("  Font            Alfa Slab One Regular"),
+        "{}",
+        stdout(&output)
+    );
+    let (width, _, _) = path_only_svg(&file);
+    assert_eq!(width, 50.0);
+
+    // Described, by the same name.
+    let output = common::run_with_fonts(
+        &folder,
+        &["text", "fonts", "--font", "Alfa Slab One Regular"],
+    );
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        stdout(&output).contains("pair.ttc: Alfa Slab One Regular"),
+        "{}",
+        stdout(&output)
+    );
+
+    // A name that is neither bundled nor installed says where to look.
+    let output = common::run_with_fonts(
+        &folder,
+        &[
+            "text",
+            "line",
+            "Ember",
+            "--font",
+            "Segoe Script",
+            "--width-mm",
+            "50",
+            "-o",
+            &scratch.file("x.svg"),
+        ],
+    );
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    let said = stderr(&output);
+    assert!(
+        said.contains("no font installed on this computer is"),
+        "{said}"
+    );
+    assert!(said.contains("`text fonts --installed`"), "{said}");
+}

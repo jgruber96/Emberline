@@ -472,6 +472,14 @@ export const RAMP_STEPS = 11;
 export const sampleResponse = (burn: number): number => 1 - Math.pow(1 - clamp(burn), 1.6);
 
 /** A photo of a wooden card with a burned grey ramp on it. */
+/** Where the card's corners are in the ramp photo, as shares of its width and height: the photo is not cropped to it. */
+export const RAMP_CARD_CORNERS: [Point, Point, Point, Point] = [
+  { x: 0.03, y: 0.12 },
+  { x: 0.97, y: 0.1 },
+  { x: 0.965, y: 0.9 },
+  { x: 0.035, y: 0.88 },
+];
+
 export const rampPhoto: PhotoScene = {
   kind: "photo",
   aspect: 3,

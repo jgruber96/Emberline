@@ -36,7 +36,7 @@ describe("the window", () => {
     const calls: string[] = [];
     mockIPC((cmd, payload) => {
       calls.push(cmd);
-      if (cmd === "app_info") return { name: "Test", version: "1.2.3", engine_version: "4.5.6", notes: [] };
+      if (cmd === "app_info") return { name: "Test", version: "1.2.3", engine_version: "4.5.6", notes: [], window_restarts: 0 };
       return standIn.answer(cmd, payload);
     });
     await show();
@@ -50,11 +50,26 @@ describe("the window", () => {
   it("says what it could not read of what it keeps, and starts all the same", async () => {
     inTauri(true);
     const note = "preferences.json: expected value at line 1 column 1. Emberline started from its built-in values; saving writes the file again.";
-    mockIPC((cmd, payload) => (cmd === "app_info" ? { name: "Test", version: "1.2.3", engine_version: "4.5.6", notes: [note] } : standIn.answer(cmd, payload)));
+    mockIPC((cmd, payload) => (cmd === "app_info" ? { name: "Test", version: "1.2.3", engine_version: "4.5.6", notes: [note], window_restarts: 0 } : standIn.answer(cmd, payload)));
     await show("#/settings");
     expect(text(".start-notes")).toContain("Some of what was kept could not be read");
     expect(text(".start-notes")).toContain(note);
     expect(all(".screen")).toHaveLength(1);
+  });
+
+  it("says when the window was started again after its web view stopped, and that the job was lost", async () => {
+    inTauri(true);
+    let restarts = 1;
+    mockIPC((cmd, payload) => (cmd === "app_info" ? { name: "Test", version: "1.2.3", engine_version: "4.5.6", notes: [], window_restarts: restarts } : standIn.answer(cmd, payload)));
+    await show("#/settings");
+    expect(text(".restarted")).toContain("The window was started again");
+    expect(text(".restarted")).toContain("A job that was open is not here any more");
+    expect(text(".restarted")).not.toContain("times so far");
+    expect(all(".screen")).toHaveLength(1);
+    close();
+    restarts = 2;
+    await show("#/settings");
+    expect(text(".restarted")).toContain("(2 times so far)");
   });
 
   it("says so when the engine does not answer", async () => {
@@ -174,7 +189,7 @@ describe("the look, in Settings", () => {
     mockWindows("main");
     const themes: unknown[] = [];
     mockIPC((cmd, payload) => {
-      if (cmd === "app_info") return { name: "Test", version: "1.2.3", engine_version: "4.5.6", notes: [] };
+      if (cmd === "app_info") return { name: "Test", version: "1.2.3", engine_version: "4.5.6", notes: [], window_restarts: 0 };
       if (cmd === "plugin:window|set_theme") return void themes.push((payload as { value: unknown }).value);
       return standIn.answer(cmd, payload);
     });

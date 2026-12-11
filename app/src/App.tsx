@@ -1,9 +1,9 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { Banner, Button } from "./components/controls";
 import { Sidebar } from "./components/Sidebar";
 import { TitleBar } from "./components/TitleBar";
-import { appInfo } from "./lib/engine";
+import { appInfo, onDropHover, onPictureDropped } from "./lib/engine";
 import { navigate, useRoute, type Route } from "./lib/route";
 import { useStore } from "./lib/store";
 import { CalibrationScreen } from "./screens/CalibrationScreen";
@@ -15,8 +15,8 @@ import { MaterialStep } from "./screens/job/MaterialStep";
 import { PreviewStep } from "./screens/job/PreviewStep";
 import { SourceStep } from "./screens/job/SourceStep";
 import { SettingsScreen } from "./screens/SettingsScreen";
-import { engineStore, loadApp, useAppState } from "./state/app";
-import { useJob } from "./state/job";
+import { appStore, engineStore, loadApp, useAppState } from "./state/app";
+import { dropPicture, refuseDrop, useJob } from "./state/job";
 
 /** The screen an address names. */
 function CurrentScreen({ route }: { route: Route }) {
@@ -74,6 +74,29 @@ export default function App() {
     };
   }, []);
 
+  // A picture dropped on the window opens in the job's first step, as if it
+  // had been chosen there. The Rust side hears the drop and judges it; the
+  // web view itself never sees the file.
+  const [dropping, setDropping] = useState(false);
+  useEffect(() => {
+    if (!isTauri()) return;
+    const stopHover = onDropHover(setDropping);
+    const stopDrop = onPictureDropped((dropped) => {
+      setDropping(false);
+      navigate({ screen: "job", step: "source" });
+      if (dropped.outcome === "refused") refuseDrop(dropped.message);
+      else {
+        const state = appStore.get();
+        const kinds = state.status === "ready" ? state.choices.source_kinds : [];
+        void dropPicture(dropped.path, (source) => kinds.some((kind) => kind.id === source && kind.needs_picture));
+      }
+    });
+    return () => {
+      stopHover();
+      stopDrop();
+    };
+  }, []);
+
   // A first run starts at the checklist, once; after that the owner goes where they like.
   const firstRun = app.status === "ready" && !app.preferences.checklist.finished;
   useEffect(() => {
@@ -81,8 +104,13 @@ export default function App() {
   }, [firstRun]);
 
   return (
-    <div className="app">
+    <div className={dropping ? "app dropping" : "app"}>
       <TitleBar title={__APP_NAME__} />
+      {dropping && (
+        <div className="drop-hint" role="status">
+          Drop a picture to open it: a PNG or a JPEG.
+        </div>
+      )}
 
       <div className="body">
         <Sidebar route={route} />
@@ -91,6 +119,13 @@ export default function App() {
             <div className="start-notes">
               <Banner tone="caution" title="Some of what was kept could not be read">
                 {engine.info.notes.join(" ")}
+              </Banner>
+            </div>
+          )}
+          {engine.state === "ready" && engine.info.window_restarts > 0 && (
+            <div className="start-notes restarted">
+              <Banner tone="caution" title="The window was started again">
+                Its web view stopped unexpectedly{engine.info.window_restarts > 1 ? ` (${engine.info.window_restarts} times so far)` : ""}, and {__APP_NAME__} started it again. A job that was open is not here any more: start it again from its picture. Files already written are as they were.
               </Banner>
             </div>
           )}

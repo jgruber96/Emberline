@@ -7,7 +7,7 @@
 //! | `text circle` | text round a circle: over the top, under the bottom, or both |
 //! | `text monogram` | initials as a monogram |
 //! | `text batch` | every name of a list, each fitted to one width: a file per name, a sheet of them all, or both |
-//! | `text fonts` | nothing: lists the bundled fonts, describes a font, or prints a licence |
+//! | `text fonts` | nothing: lists the bundled fonts or the installed ones, describes a font, or prints a licence |
 //!
 //! Every action that sets text writes SVG through [`crate::io::write_art`],
 //! so what comes out is paths and nothing else, in millimetres, as xTool
@@ -16,13 +16,16 @@
 //!
 //! # Fonts
 //!
-//! `--font <NAME>` picks a bundled font. `--font-file <FILE>` takes any
-//! TrueType or OpenType font file on the computer, which is how an installed
-//! font is used. The shared file layer has no reader for a font file, so
-//! this one file is read here: it is announced with [`crate::io::input`],
-//! which is there for "a file that is read by other means" and keeps any
-//! output from being written over it, and its bytes are then read and handed
-//! to `ember-text`. The owner approved this on 2026-12-09.
+//! `--font <NAME>` picks a bundled font, or else a font installed on this
+//! computer, by the name `text fonts --installed` lists it under; the
+//! installed fonts are searched only when the name is not a bundled font's
+//! (`emberline-fonts`, decision 32). `--font-file <FILE>` takes any
+//! TrueType or OpenType font file. The shared file layer has no reader for a
+//! font file, so the one file used is read here: it is announced with
+//! [`crate::io::input`], which is there for "a file that is read by other
+//! means" and keeps any output from being written over it, and its bytes are
+//! then read and handed to `ember-text`. The owner approved this on
+//! 2026-12-09, and the search of the font folders on 2026-12-11.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -39,10 +42,13 @@ use ember_text::arc::{Arc, Circle, Curve, DEFAULT_GAP_DEG, On, Side};
 use ember_text::batch::{self, Batch, Fit, Grid, NameLayout};
 use ember_text::bundled::{self, Bundled};
 use ember_text::font::{FaceInfo, Font, weight_name};
+use ember_text::installed::{Installed, Refused};
 use ember_text::lettering::{DEFAULT_LAYER, Lettering, Page, Sizing, TextSize};
 use ember_text::monogram::{self, Arrangement, Frame, Level, Monogram, TRADITIONAL_EMPHASIS};
 use ember_text::shape::{Replaced, Spacing};
 use ember_text::straight::{Align, Straight};
+
+use emberline_fonts::ThisComputer;
 
 use crate::context::{Context, print_json, print_text};
 use crate::io::{self, Written};
@@ -97,7 +103,8 @@ enum Action {
 /// Which font to set in.
 #[derive(Debug, clap::Args)]
 struct FontArgs {
-    /// A bundled font, by name; `text fonts` lists them
+    /// A bundled font, or one installed on this computer, by name; `text
+    /// fonts` lists the bundled ones and `text fonts --installed` the others
     #[arg(long, value_name = "NAME", conflicts_with = "font_file")]
     font: Option<String>,
 
@@ -116,29 +123,11 @@ struct FontArgs {
     weight: Option<f64>,
 }
 
-/// The largest font file that is read. The largest fonts there are, which
-/// hold every Chinese, Japanese and Korean character in several styles,
-/// are a few tens of megabytes.
-const MAX_FONT_FILE_BYTES: u64 = 256 << 20;
-
 /// The bytes of the font file at `path`. See the module's introduction for
 /// why this file is read here.
 fn read_font_file(path: &Path) -> Result<Vec<u8>> {
     io::input(path)?;
-    let length = std::fs::metadata(path)
-        .map_err(|error| Error::io(path, error))?
-        .len();
-    if length > MAX_FONT_FILE_BYTES {
-        return Err(Error::format(
-            path.display().to_string(),
-            format!(
-                "it is {} MB, more than the {} MB a font file may be",
-                length >> 20,
-                MAX_FONT_FILE_BYTES >> 20
-            ),
-        ));
-    }
-    std::fs::read(path).map_err(|error| Error::io(path, error))
+    emberline_fonts::read(path)
 }
 
 /// `error`, which is about a font's bytes, said of the file they came from.
@@ -166,6 +155,44 @@ fn bundled_font(name: &str) -> Result<&'static Bundled> {
     bundled::find(name).ok_or_else(|| no_such_font(name))
 }
 
+/// A font named with `--font`.
+enum Named {
+    Bundled(&'static Bundled),
+    Installed(Installed),
+}
+
+/// The font `name` names: a bundled one, or else one installed on this
+/// computer, which is searched only then.
+fn named_font(name: &str) -> Result<Named> {
+    if let Some(font) = bundled::find(name) {
+        return Ok(Named::Bundled(font));
+    }
+    let computer = ThisComputer::new();
+    match computer.catalogue().named(name) {
+        Some(installed) => Ok(Named::Installed(installed.clone())),
+        None => {
+            let known: Vec<&str> = bundled::ALL.iter().map(|font| font.id).collect();
+            Err(Error::invalid(
+                "arguments",
+                "font",
+                format!(
+                    "there is no bundled font called {name:?}, and no font installed on this \
+                     computer is; the bundled fonts are {}; `text fonts --installed` lists the \
+                     installed ones; any other font is given as a file, with --font-file",
+                    known.join(", ")
+                ),
+            ))
+        }
+    }
+}
+
+/// An installed font, read from its file and set as it is offered.
+fn installed_font(installed: &Installed) -> Result<Font> {
+    let path = Path::new(&installed.file);
+    let bytes = read_font_file(path)?;
+    installed.font(bytes).map_err(|error| of_file(error, path))
+}
+
 impl FontArgs {
     fn load(&self) -> Result<Font> {
         let font = match (&self.font_file, &self.font) {
@@ -174,7 +201,10 @@ impl FontArgs {
                 Font::from_bytes(bytes, self.face.unwrap_or(0))
                     .map_err(|error| of_file(error, path))?
             }
-            (None, Some(name)) => bundled_font(name)?.font()?,
+            (None, Some(name)) => match named_font(name)? {
+                Named::Bundled(font) => font.font()?,
+                Named::Installed(installed) => installed_font(&installed)?,
+            },
             (None, None) => bundled::default().font()?,
         };
         match self.weight {
@@ -669,9 +699,14 @@ struct BatchArgs {
 
 #[derive(Debug, clap::Args)]
 struct FontsArgs {
-    /// Describe this bundled font
+    /// Describe this font: a bundled one, or one installed on this computer
     #[arg(long, value_name = "NAME", conflicts_with_all = ["font_file", "license"])]
     font: Option<String>,
+
+    /// List the fonts installed on this computer, and the font files in its
+    /// font folders that cannot be used, with the reason
+    #[arg(long, conflicts_with_all = ["font", "font_file", "license"])]
+    installed: bool,
 
     /// Describe this font file: every face it holds
     #[arg(long, value_name = "FILE", conflicts_with = "license")]
@@ -1203,10 +1238,79 @@ fn bundled_list(fonts: &[BundledReport]) -> String {
         let _ = writeln!(text, "  {:<id_width$}  {}", "", font.suits);
     }
     text.push_str(
-        "Any other font on this computer is given as a file: --font-file <FILE>.\n\
+        "`text fonts --installed` lists the fonts installed on this computer, which are\n\
+         given by name the same way; any other font is given as a file: --font-file <FILE>.\n\
          `text fonts --license <NAME>` prints a font's licence.\n",
     );
     text
+}
+
+/// What `text fonts --installed` reports.
+#[derive(Debug, Serialize)]
+struct InstalledReport<'a> {
+    /// The folders searched.
+    folders: Vec<String>,
+    /// What is offered.
+    fonts: &'a [Installed],
+    /// The font files that are not, and why.
+    refused: &'a [Refused],
+}
+
+fn installed_list(report: &InstalledReport<'_>) -> String {
+    let mut text = format!(
+        "The fonts installed on this computer, in {}:\n",
+        report.folders.join(", ")
+    );
+    if report.fonts.is_empty() {
+        text.push_str("  none\n");
+    }
+    let width = report
+        .fonts
+        .iter()
+        .map(|font| font.name.label().chars().count())
+        .max()
+        .unwrap_or(0);
+    for font in report.fonts {
+        let mut from = font.file.clone();
+        if font.face > 0 {
+            let _ = write!(from, ", face {}", font.face);
+        }
+        if let Some(kind) = font.kind() {
+            let _ = write!(from, "; {kind}");
+        }
+        let _ = writeln!(text, "  {:<width$}  {from}", font.name.label());
+    }
+    if !report.refused.is_empty() {
+        text.push_str("Font files that are not offered:\n");
+        for refused in report.refused {
+            let _ = writeln!(text, "  {}: {}", refused.file, refused.reason);
+        }
+    }
+    text.push_str(
+        "Set text in one with --font and its name as listed. A job set in an installed font\n\
+         is set the same only where that font is installed; a bundled font is the same anywhere.\n",
+    );
+    text
+}
+
+fn installed(context: &Context) -> Result<()> {
+    let computer = ThisComputer::new();
+    let catalogue = computer.catalogue();
+    let report = InstalledReport {
+        folders: computer
+            .folders()
+            .iter()
+            .map(|folder| folder.display().to_string())
+            .collect(),
+        fonts: &catalogue.fonts,
+        refused: &catalogue.refused,
+    };
+    if context.json {
+        print_json(&report)
+    } else {
+        print_text(&installed_list(&report));
+        Ok(())
+    }
 }
 
 /// What `text fonts` says of one font or font file.
@@ -1295,6 +1399,9 @@ fn fonts(args: &FontsArgs, context: &Context) -> Result<()> {
             Ok(())
         };
     }
+    if args.installed {
+        return installed(context);
+    }
     let described = match (&args.font_file, &args.font) {
         (Some(path), _) => {
             let bytes = read_font_file(path)?;
@@ -1305,16 +1412,26 @@ fn fonts(args: &FontsArgs, context: &Context) -> Result<()> {
                 faces: Font::faces(&bytes).map_err(|error| of_file(error, path))?,
             })
         }
-        (None, Some(name)) => {
-            let bundled = bundled_font(name)?;
-            let font = bundled.font()?;
-            Some(Described {
-                font: bundled.id.to_owned(),
-                license: Some(bundled::LICENSE_NAME),
-                set_as: Some(font.label()),
-                faces: vec![font.info().clone()],
-            })
-        }
+        (None, Some(name)) => Some(match named_font(name)? {
+            Named::Bundled(bundled) => {
+                let font = bundled.font()?;
+                Described {
+                    font: bundled.id.to_owned(),
+                    license: Some(bundled::LICENSE_NAME),
+                    set_as: Some(font.label()),
+                    faces: vec![font.info().clone()],
+                }
+            }
+            Named::Installed(installed) => {
+                let font = installed_font(&installed)?;
+                Described {
+                    font: installed.file.clone(),
+                    license: None,
+                    set_as: Some(installed.name.label()),
+                    faces: vec![font.info().clone()],
+                }
+            }
+        }),
         (None, None) => None,
     };
     match described {

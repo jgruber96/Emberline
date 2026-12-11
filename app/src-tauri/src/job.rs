@@ -17,8 +17,10 @@ use ember_job::art::{self, Opened};
 use ember_job::check::{self, Inputs, Limits};
 use ember_job::draft::{Draft, Point};
 use ember_job::export::{self, Content};
+use ember_job::fonts::FontName;
 use ember_job::render::{self, Cancel, Stage, View};
 use ember_job::report::{JobReport, TraceReport};
+use ember_text::installed::{Catalogue, Refused};
 
 use crate::files::{self, PictureValue, ToWrite, Wanted, Written};
 use crate::kept::{AppState, Kept, OpenPicture};
@@ -146,6 +148,7 @@ struct Context {
     kept: Kept,
     limits: Limits,
     picture: Option<Arc<OpenPicture>>,
+    fonts: Arc<emberline_fonts::ThisComputer>,
 }
 
 impl Context {
@@ -156,6 +159,7 @@ impl Context {
             picture: draft.picture.as_deref().and_then(|id| state.picture(id)),
             kept,
             limits,
+            fonts: state.fonts(),
         }
     }
 
@@ -165,6 +169,7 @@ impl Context {
             picture: self.picture.as_deref().map(|open| &open.opened),
             logbook: &self.kept.logbook,
             limits: &self.limits,
+            fonts: self.fonts.as_ref(),
         }
     }
 }
@@ -276,24 +281,64 @@ pub fn trace_find_page(state: State<'_, AppState>, picture: String) -> Result<Op
 }
 
 /// A font that can be chosen.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct FontChoice {
-    id: &'static str,
-    name: &'static str,
+    /// Tells it from every other choice.
+    id: String,
+    /// What it is called.
+    name: String,
+    /// Bundled with the app, so the same on every computer.
     bundled: bool,
+    /// What a draft set in it records.
+    font: FontName,
+    /// What else a person should know of it: `variable, set at Regular`.
+    detail: Option<String>,
 }
 
-/// The fonts that can be used: those bundled with the app.
+/// The fonts that can be chosen, and the font files on this computer that
+/// cannot be.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct FontList {
+    /// The bundled fonts, then those installed on this computer.
+    fonts: Vec<FontChoice>,
+    /// The font files in this computer's font folders that are not offered,
+    /// and why.
+    refused: Vec<Refused>,
+}
+
+/// The fonts that can be chosen: those bundled with the app, first, then
+/// those installed on this computer, in `catalogue`.
+fn font_list(catalogue: &Catalogue) -> FontList {
+    let bundled = ember_text::bundled::ALL.iter().map(|font| FontChoice {
+        id: font.id.to_owned(),
+        name: font.family.to_owned(),
+        bundled: true,
+        font: FontName::Bundled(font.id.to_owned()),
+        detail: None,
+    });
+    let installed = catalogue.fonts.iter().map(|font| FontChoice {
+        id: format!("installed/{}/{}", font.name.family, font.name.style),
+        name: font.name.label(),
+        bundled: false,
+        font: FontName::Installed(font.name.clone()),
+        detail: font.kind(),
+    });
+    FontList {
+        fonts: bundled.chain(installed).collect(),
+        refused: catalogue.refused.clone(),
+    }
+}
+
+/// The fonts that can be used: those bundled with the app, then those
+/// installed on this computer. The computer's font folders are searched the
+/// first time, away from the window's thread: the first search can take a
+/// few seconds.
 #[tauri::command(rename_all = "snake_case")]
-pub fn fonts_list() -> Vec<FontChoice> {
-    ember_text::bundled::ALL
-        .iter()
-        .map(|font| FontChoice {
-            id: font.id,
-            name: font.family,
-            bundled: true,
-        })
-        .collect()
+pub async fn fonts_list(state: State<'_, AppState>) -> Result<FontList> {
+    let computer = state.fonts();
+    tauri::async_runtime::spawn_blocking(move || font_list(computer.catalogue()))
+        .await
+        .map_err(|error| Error::other("fonts", error.to_string()))
 }
 
 /// Reads a list of names from a plain text file, a name to a line.
@@ -499,9 +544,44 @@ mod tests {
     }
 
     #[test]
-    fn the_fonts_are_the_bundled_ones() {
-        let fonts = fonts_list();
-        assert_eq!(fonts.len(), ember_text::bundled::ALL.len());
-        assert!(fonts.iter().all(|font| font.bundled));
+    fn the_bundled_fonts_come_first_then_the_installed_ones() {
+        let folder =
+            std::env::temp_dir().join(format!("emberline-app-fonts-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        let montserrat = ember_text::bundled::find("montserrat").unwrap().bytes();
+        std::fs::write(folder.join("Montserrat[wght].ttf"), montserrat).unwrap();
+        std::fs::write(folder.join("OLD.FON"), b"MZ").unwrap();
+        let catalogue = emberline_fonts::search(std::slice::from_ref(&folder));
+        let list = font_list(&catalogue);
+        let bundled = ember_text::bundled::ALL.len();
+        assert_eq!(list.fonts.len(), bundled + 1);
+        assert!(list.fonts[..bundled].iter().all(|font| font.bundled));
+        assert_eq!(
+            list.fonts[0].font,
+            FontName::Bundled("montserrat".to_owned())
+        );
+        let installed = &list.fonts[bundled];
+        assert!(!installed.bundled);
+        assert_eq!(installed.name, "Montserrat Regular");
+        assert_eq!(installed.id, "installed/Montserrat/Regular");
+        assert_eq!(
+            installed.detail.as_deref(),
+            Some("variable, set at Regular")
+        );
+        let FontName::Installed(name) = &installed.font else {
+            panic!("{installed:?}");
+        };
+        assert_eq!(
+            (name.family.as_str(), name.style.as_str()),
+            ("Montserrat", "Regular")
+        );
+        assert_eq!(list.refused.len(), 1);
+        assert!(list.refused[0].reason.starts_with("a bitmap font"));
+        // As the interface reads it.
+        let json = serde_json::to_value(&list).unwrap();
+        assert_eq!(json["fonts"][bundled]["font"]["family"], "Montserrat");
+        assert_eq!(json["fonts"][0]["font"], "montserrat");
+        let _ = std::fs::remove_dir_all(&folder);
     }
 }

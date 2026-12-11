@@ -8,7 +8,8 @@
  * file.
  */
 
-import type { Font, TextAdjust } from "../../src/lib/engine-types";
+import { sameFont } from "../../src/lib/engine";
+import type { Font, FontName, TextAdjust } from "../../src/lib/engine-types";
 import { StrokeSet, type Stroke } from "./scenes";
 
 /** A stand-in font: the same letters, drawn with a different pen. */
@@ -19,14 +20,34 @@ interface PenFont extends Font {
   slant: number;
 }
 
+/** A bundled stand-in, recorded by its id. */
+const bundled = (id: string, name: string, weight: number, slant: number): PenFont => ({ id, name, bundled: true, font: id, detail: null, weight, slant });
+
+/** An installed stand-in, recorded by its family and style. */
+const installed = (family: string, style: string, weight: number, slant: number, detail: string | null = null): PenFont => ({
+  id: `installed/${family}/${style}`,
+  name: `${family} ${style}`,
+  bundled: false,
+  font: { family, style },
+  detail,
+  weight,
+  slant,
+});
+
 export const FONTS: PenFont[] = [
-  { id: "sample-regular", name: "Sample Regular", bundled: true, weight: 0.11, slant: 0 },
-  { id: "sample-light", name: "Sample Light", bundled: true, weight: 0.06, slant: 0 },
-  { id: "sample-bold", name: "Sample Bold", bundled: true, weight: 0.19, slant: 0 },
-  { id: "sample-slanted", name: "Sample Slanted", bundled: true, weight: 0.1, slant: 0.22 },
-  { id: "installed-one", name: "An installed font", bundled: false, weight: 0.13, slant: 0 },
-  { id: "installed-two", name: "Another installed font", bundled: false, weight: 0.08, slant: 0.12 },
+  bundled("sample-regular", "Sample Regular", 0.11, 0),
+  bundled("sample-light", "Sample Light", 0.06, 0),
+  bundled("sample-bold", "Sample Bold", 0.19, 0),
+  bundled("sample-slanted", "Sample Slanted", 0.1, 0.22),
+  installed("Installed Serif", "Regular", 0.13, 0),
+  installed("Installed Script", "Regular", 0.08, 0.12, "variable font, set at Regular"),
 ];
+
+/** The font files on the double's computer that are not offered. */
+export const REFUSED_FONTS = [{ file: "C:\\Windows\\Fonts\\SERIFE.FON", reason: "a bitmap font: its letters are dots of one size, with no outlines to engrave" }];
+
+/** The double's font named `font`, if it has one. */
+export const fontNamed = (font: FontName): PenFont | undefined => FONTS.find((each) => sameFont(each.font, font));
 
 /** Each letter as pen strokes on a grid 4 wide and 6 tall, y downwards. */
 const round = [1, 0, 3, 0, 4, 1, 4, 5, 3, 6, 1, 6, 0, 5, 0, 1, 1, 0];
@@ -239,7 +260,7 @@ export function layOut(adjust: TextAdjust, item: number | null): Lettering {
   const known = cache.get(key);
   if (known) return known;
 
-  const font = FONTS.find((each) => each.id === adjust.font) ?? FONTS[0];
+  const font = fontNamed(adjust.font) ?? FONTS[0];
   let strokes: Stroke[] = [];
   let height = 0.25;
   const names = adjust.names.filter((name) => name.trim() !== "");

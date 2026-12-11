@@ -499,6 +499,11 @@
   stroke-width: 2.5;
 }
 
+/* The corner a card is read from: the corner of its larger square. */
+.marks .handle.first {
+  fill: var(--accent);
+}
+
 .marks .finding {
   fill: none;
   stroke: var(--pop-pink);
