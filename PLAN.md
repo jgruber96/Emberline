@@ -224,12 +224,13 @@ Nothing here blocks Phase 1. Decisions are in `docs/decisions.md`.
 
 1. **Review what changed in the shared types**: `docs/shared-types.md`, "What
    Phase 0.5 changed".
-2. **Five minutes in xTool Studio would settle most of what its
-   documentation leaves open.** `emberline-cli export calibration -o
-   <folder>` writes four files and says what to look for in each;
-   `docs/xtool-facts.md`, "Open", lists the questions, among them the brief's
-   open questions 3, 6 and 7. Trying 166.67 and 333 in the lines-per-cm
-   field is what would lift the rule of whole numbers from 10 to 300.
+2. ~~**Five minutes in xTool Studio would settle most of what its
+   documentation leaves open.**~~ Done on 2026-12-10, in two checks: sizes,
+   layers, fills and holes on the canvas all come through as written, and
+   Studio takes whole lines per cm up to 300, so that rule stays
+   (`docs/xtool-facts.md`, "Checked on the owner's Studio"; the brief's
+   open questions 3, 6 and 7 are answered). What is left needs a burn:
+   `docs/first-burn.md`.
 3. **Choices made in Phase 0.5 that are yours to overrule:**
    - Colour profiles are reported, not converted; every file is read as
      sRGB (decision 18).
@@ -271,8 +272,8 @@ else is.
 | A photo of a burned grey ramp must be cropped to the card's outer corners before it is read back | `calibration_read_photo`; `ember_sim::calibration::read_ramp` is given no corners | finding the card's corners in a photo, as `ember-trace` finds a page's |
 | A picture dropped on the window is not opened | the interface does not listen for it (`docs/app-commands.md`) | the interface, when the owner wants it; `source_open` already takes a path |
 | Only PNG and JPEG are read; HEIC and the rest are refused by name | `ember-import` | the owner's decision ("For the owner", 4) |
-| Line intervals are limited to whole lines per cm from 10 to 300 | `LineInterval::OFFERED_LINES_PER_CM` (decision 20) | the owner's trial in Studio |
-| What xTool's documentation leaves open about Studio's import is assumed, not known | `docs/xtool-facts.md`, "Open" | the owner's trial with the calibration files, or Phase 3 |
+| ~~Line intervals are limited to whole lines per cm from 10 to 300~~ | no longer a stand-in: Studio itself takes whole numbers up to 300 (decision 20, tried 2026-12-10) | |
+| What is left of Studio's behaviour that its documentation leaves open is assumed, not known: whether "Passthrough" engraves pixel for pixel, whether a hole stays unburned in a fill, and how a greyscale picture is engraved | `docs/xtool-facts.md`, "Open" | the first burn, Phase 3 (`docs/first-burn.md`) |
 | The app's network behaviour is measured on Windows only | no smoke test on macOS or Linux | the macOS build (Phase 4) |
 | A web view whose own process has ended is not started again; the window stays empty | nothing handles it (decisions 17 and 26) | listening for WebView2's `ProcessFailed`, once the owner allows `webview2-com` as a direct dependency of the shell |
 | The installer is not signed, so SmartScreen warns on its first run | `npm run installer` (decision 26) | a code-signing certificate, the owner's to obtain |
@@ -885,7 +886,8 @@ cargo run -p emberline-cli -- export check out/names-sheet.svg
 
 1. ~~**Overlaps in Studio.**~~ Answered on 2026-12-10: Studio cuts a hole
    where letters cross (`docs/xtool-facts.md`), so they are now welded.
-2. `docs/decisions.md`, decision 15, gains a row for `ttf-parser`.
+2. ~~`docs/decisions.md`, decision 15, gains a row for `ttf-parser`.~~
+   Done: the row is there.
 
 ### Workstream 5 — preview and calibration (`ws-sim`, `ember-sim`)
 
@@ -1424,8 +1426,8 @@ holes.
 
 ### For the owner
 
-1. **Check in Studio** with the monogram above: the letters filled right
-   through where they cross.
+1. ~~**Check in Studio** with the monogram above.~~ Done on 2026-12-10:
+   the letters are filled right through where they cross.
 2. ~~**A follow-up in `ember-trace`.**~~ Done: the curve fitter no longer
    leaves loops at sharp corners (workstream 1, "No loops at sharp
    corners").

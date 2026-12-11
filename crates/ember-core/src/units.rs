@@ -197,8 +197,9 @@ impl Mm {
 /// person choose an interval builds it with [`LineInterval::offered`] or
 /// lists [`LineInterval::all_offered`]; anything that is handed one checks it
 /// with [`LineInterval::check_offered`], as [`crate::job::Job::validate`]
-/// does. The owner decided this on 2026-12-08, until other values have been
-/// tried in xTool Studio (`docs/decisions.md`, decision 20).
+/// does. The owner decided this on 2026-12-08; tried on 2026-12-10, xTool
+/// Studio itself takes whole numbers only, at most 300, for the S1
+/// (`docs/decisions.md`, decision 20).
 ///
 /// ```
 /// use ember_core::geometry::Size;

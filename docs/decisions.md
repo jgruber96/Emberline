@@ -897,6 +897,11 @@ per cm is and most other spacings are not.
   tried a fraction and a value above 300 in Studio, the result goes into
   `xtool-facts.md`, and the constant is widened, removed, or made a property
   of the control software in the profile, whichever the result calls for.
+- **Tried on 2026-12-10, and kept.** Studio rounds 166.67 to 167 and sets
+  333 to 300 (`xtool-facts.md`, "Checked on the owner's Studio"): it takes
+  whole numbers only, at most 300, for the S1. The rule is no longer only
+  caution; at the top it is Studio's own limit, and the constant stays as
+  it is. The bottom, 10, is still Emberline's own and was not tried.
 
 ## 21. The warp
 
