@@ -40,6 +40,11 @@ This settles the six questions about Studio that its documentation leaves
 open, listed under "Open" in [`xtool-facts.md`](xtool-facts.md). Nothing
 else in Emberline can be trusted on the machine until they are answered.
 
+**Done so far (2026-12-10):** everything here that needs no laser, the
+import and the two values typed into the lines-per-cm field; the answers
+are in `xtool-facts.md`, "Checked on the owner's Studio". What is left is
+"Burn the square", below.
+
 **Write the files.** In the app: the first-run checklist, item 2, "Write
 the calibration files…", and choose an empty folder. On the command line:
 

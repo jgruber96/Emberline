@@ -381,11 +381,13 @@ file output if the format proves safe to write, more machine profiles.
 2. Rotary stack heights: with the RA2 Pro in roller mode and in chuck mode,
    how far is the top of a standard tumbler from the bed? (Needed for the fit
    check; a tape measure is fine.)
-3. Does Studio split an imported multi-colour SVG into layers by colour on
-   his version? (Five-minute test with a file Emberline generates.)
+3. Answered 2026-12-10: yes, an SVG in Emberline's eight colours comes in
+   as eight layers, each filled shape on the layer of its colour
+   (`docs/xtool-facts.md`).
 4. Final name.
 5. Where should the logbook folder live by default, and should it sync
    between the Windows PC and the Mac?
-6. Answered 2026-12-10: Studio rounds 166.67 to 167 and refuses 333, so
-   Emberline keeps whole numbers from 10 to 300 (`docs/xtool-facts.md`).
+6. Answered 2026-12-10: Studio rounds 166.67 to 167 and sets 333 to 300,
+   its highest value, so Emberline keeps whole numbers from 10 to 300
+   (`docs/xtool-facts.md`).
 7. Answered 2026-12-10: yes, an imported PNG lands at its recorded size.

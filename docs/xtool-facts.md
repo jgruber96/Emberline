@@ -66,7 +66,9 @@ is here because it stands in for one that is missing (decision 20 in
   `Job::validate` refuses a layer whose interval is not offered, and
   `ember-export` refuses to write a PNG whose resolution it could not record
   exactly.
-- **What would change it** is the first row of the table under "Open" below.
+- **Tried on the owner's Studio** on 2026-12-10: it takes whole numbers
+  only, at most 300 ("Checked on the owner's Studio", below). The rule
+  matches it, and stays.
 
 ### Layers go by the colour of a vector's line, and there are eight colours
 
@@ -94,8 +96,8 @@ is here because it stands in for one that is missing (decision 20 in
   `#000000`, red `#FF0000`, blue `#0000FF`, green `#00FF00`, yellow
   `#FFFF00`, cyan `#00FFFF`, purple `#800080`, orange `#FF8000`). **Those
   values are Emberline's, not xTool's**; if the closest-match rule holds,
-  values near enough to Studio's own will do, and whether they are near
-  enough is in the table under "Open".
+  values near enough to Studio's own will do, and they are: each came in
+  on a layer of its own ("Checked on the owner's Studio", below).
 
 ### The size of an imported SVG depends on a setting
 
@@ -111,7 +113,8 @@ is here because it stands in for one that is missing (decision 20 in
   2026).
 - **Limits of the sources.** Neither gives the default of either setting,
   and neither says what happens to an SVG that states its own size in
-  millimetres, as Emberline's do. That is in the table under "Open".
+  millimetres, as Emberline's do. On the owner's Studio it lands at its
+  size whatever the setting ("Checked on the owner's Studio", below).
 - **Used by.** `emberline-cli export calibration`, whose instructions name
   the setting to change if the 100 mm square does not measure 100 mm.
 
@@ -138,7 +141,8 @@ is here because it stands in for one that is missing (decision 20 in
 - **Used by.** Nothing depends on it. It is recorded because it bears on
   every name and logo Emberline exports: a letter "o" is a shape with a
   hole. `layers-filled.svg` from `export calibration` has a square with a
-  hole in it, to find out (the table under "Open").
+  hole in it: on Studio's canvas the hole stays ("Checked on the owner's
+  Studio", below); whether it stays unburned is for the first burn.
 
 ### The image files Studio imports
 
@@ -381,13 +385,20 @@ monogram from pull request #9. The Studio version was not recorded; note it
 with the next check. Nothing was burned for these, so each answer is about
 what Studio does with a file, not about the engraving.
 
-### Lines per cm: whole numbers only, and 333 is refused
+The owner checked again later on 2026-12-10, on the latest version of
+Studio then available (its number was not noted), with the same files and
+the welded monogram of issue #15. What that second check added is marked
+"second check" below.
 
-Typed into the lines-per-cm field, 166.67 is rounded to 167. The field
-refuses 333. So Studio itself takes whole numbers only, and Emberline's rule
-(whole lines per cm, above) matches it. Its ceiling of 300 stays: the
-highest value Studio accepts lies somewhere from 300 to 332 and was not
-found.
+### Lines per cm: whole numbers only, at most 300
+
+Typed into the lines-per-cm field, 166.67 is rounded to 167. The first
+check had the field refuse 333; on the second check Studio set 333 to 300.
+So Studio itself takes whole numbers only, and holds the field to 300,
+which is its highest value for the S1: values from 301 to 332 were not
+typed, but a field that turns 333 into 300 is clamping to its limit.
+Emberline's rule, whole lines per cm from 10 to 300 (decision 20), matches
+it at the top; 10 at the bottom is Emberline's and was not tried.
 
 A spot-matched interval is therefore never exact in Studio: the 0.06 mm
 spot's 166.67 lines per cm becomes 167, a 0.2% difference. Emberline offers
@@ -400,10 +411,20 @@ offered, not the spot.
 once imported. An SVG sized in millimetres and a PNG with its resolution
 recorded each land at their stated size.
 
+Second check: with "DPI value for SVG import" changed, `square-100mm.svg`
+still came in at 100 mm. An SVG that states its size in millimetres does
+not depend on that setting.
+
 ### Layers go by colour
 
 `layers-filled.svg` and `layers-scored.svg` came in as separate layers, one
 for each of Emberline's colours.
+
+Second check: each square of `layers-filled.svg`, which has a fill and a
+line of the same colour, came in as a filled shape on the layer of its
+colour, and the black square kept the hole in its middle. Whether the hole
+also stays unburned when the square is engraved as a fill is for the first
+burn (the open table below).
 
 ### Passthrough is there
 
@@ -421,21 +442,22 @@ welds the outlines of every filled layer before it writes an SVG (issue
 #15, decision 28): an exported file has no overlaps and fills the same by
 either rule.
 
+Second check: the same tight monogram, written welded, came in filled right
+through where the letters cross.
+
 ## Open: what the documentation does not say
 
 Each of these is a question about the owner's own copy of Studio that no
-page found answers. `emberline-cli export calibration -o <folder>` writes
-four files that settle most of them in a few minutes; it prints what to look
-for. **Write the answers here**, with the version of Studio they were found
-on, and move the row to "Sourced".
+page found answers. What could be settled without a laser was, on
+2026-12-10 ("Checked on the owner's Studio", above); what is left needs a
+burn, with the files `emberline-cli export calibration -o <folder>` writes
+(`docs/first-burn.md`). **Write the answers here**, with the version of
+Studio they were found on, and move the row to "Sourced".
 
 | Question | What Emberline does meanwhile | What settles it |
 |---|---|---|
-| Does an SVG that states its size in millimetres land at that size whatever "DPI value for SVG import" is set to? It did at the owner's setting (above); other settings were not tried. | Writes millimetres on the root and a matching viewBox (brief 4.7). | Import `square-100mm.svg` again with the DPI setting changed. |
-| Does a path with a fill and a line of the same colour import as a filled shape, on the layer of that colour? | Assumes yes. | `layers-filled.svg`. |
-| Does a shape with a hole keep the hole when engraved as a fill? | Writes the hole as a second contour running the other way, and assumes yes. | The first square of `layers-filled.svg`, which has a hole. |
+| Does a shape with a hole keep the hole when engraved as a fill? It does on Studio's canvas (above). | Writes the hole as a second contour running the other way, and assumes yes. | Engrave the black square of `layers-filled.svg` as a fill. |
 | Studio has "Passthrough" for the S1 (above). Does it engrave one pixel of the file as one dot when lines per cm matches the file? | Assumes so; a dithered PNG is useless otherwise. | Burn `square-100mm.png`: its three fine patches engrave evenly if so, and show bands if the image was resampled. |
-| What is the highest lines per cm Studio accepts for the S1? It lies from 300 to 332. | Offers up to 300. | Typing values from 301 upward into the field. |
 | How is a greyscale PNG engraved when it must not be dithered again (power-modulated output)? | Nothing depends on it yet. | Workstream 2 or Phase 2, with a greyscale card. |
 
 ## Assumed, not yet sourced
