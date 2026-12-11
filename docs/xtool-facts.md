@@ -373,6 +373,53 @@ this one, were read on 2026-12-09 by workstream 3; article 1036 on
   It is what the drift of the focus over a tilted surface is held against,
   and it can be set to anything else.
 
+## Checked on the owner's Studio
+
+The owner checked these on his own copy of Studio for the S1 on 2026-12-10,
+with the files `emberline-cli export calibration` writes and the overlapping
+monogram from pull request #9. The Studio version was not recorded; note it
+with the next check. Nothing was burned for these, so each answer is about
+what Studio does with a file, not about the engraving.
+
+### Lines per cm: whole numbers only, and 333 is refused
+
+Typed into the lines-per-cm field, 166.67 is rounded to 167. The field
+refuses 333. So Studio itself takes whole numbers only, and Emberline's rule
+(whole lines per cm, above) matches it. Its ceiling of 300 stays: the
+highest value Studio accepts lies somewhere from 300 to 332 and was not
+found.
+
+A spot-matched interval is therefore never exact in Studio: the 0.06 mm
+spot's 166.67 lines per cm becomes 167, a 0.2% difference. Emberline offers
+the nearest whole number, and the raster's pixel pitch follows the number
+offered, not the spot.
+
+### Sizes come through as written
+
+`square-100mm.svg` and `square-100mm.png` both measured 100 mm by 100 mm
+once imported. An SVG sized in millimetres and a PNG with its resolution
+recorded each land at their stated size.
+
+### Layers go by colour
+
+`layers-filled.svg` and `layers-scored.svg` came in as separate layers, one
+for each of Emberline's colours.
+
+### Passthrough is there
+
+Studio offers the "Passthrough" bitmap mode for the S1. Whether it engraves
+one pixel of the file as one dot is still to be seen on a burn (the open
+table below).
+
+### Overlapping outlines cut holes
+
+Where two outlines overlap, as letters do in a tight monogram, Studio leaves
+the overlap unfilled: the crossing comes out as a hole. Studio's fill
+therefore behaves like the even-odd rule, not the non-zero rule that
+Emberline's vectors are drawn to (`CLAUDE.md`, "Vectors"). Until Emberline
+merges overlapping outlines before export, any overlap in exported artwork
+is engraved as a hole. Issue #15 tracks the fix.
+
 ## Open: what the documentation does not say
 
 Each of these is a question about the owner's own copy of Studio that no
@@ -383,13 +430,11 @@ on, and move the row to "Sourced".
 
 | Question | What Emberline does meanwhile | What settles it |
 |---|---|---|
-| In the lines-per-cm field, is a fraction such as 166.67 accepted, and a value above 300? (Brief, open question 6.) | Offers whole numbers from 10 to 300 only (above). | Typing 166.67 and 333 into the field for the S1. |
-| Does an SVG that states its size in millimetres land at that size, whatever "DPI value for SVG import" is set to? | Writes millimetres on the root and a matching viewBox (brief 4.7), and assumes yes. | `square-100mm.svg` should measure 100 mm by 100 mm. |
-| Does Studio put each of Emberline's eight layer colours on a layer of its own? (Brief, open question 3.) | Uses the plain forms of the eight names xTool gives. | `layers-filled.svg` and `layers-scored.svg`: eight squares, eight layers. |
+| Does an SVG that states its size in millimetres land at that size whatever "DPI value for SVG import" is set to? It did at the owner's setting (above); other settings were not tried. | Writes millimetres on the root and a matching viewBox (brief 4.7). | Import `square-100mm.svg` again with the DPI setting changed. |
 | Does a path with a fill and a line of the same colour import as a filled shape, on the layer of that colour? | Assumes yes. | `layers-filled.svg`. |
 | Does a shape with a hole keep the hole when engraved as a fill? | Writes the hole as a second contour running the other way, and assumes yes. | The first square of `layers-filled.svg`, which has a hole. |
-| Does an imported PNG land on the canvas at the size its recorded resolution says? (Brief, open question 7.) | Records the resolution (brief 4.7), and assumes yes. | `square-100mm.png` should measure 100 mm by 100 mm. |
-| Does the owner's Studio have "Passthrough" for the S1, and does it engrave one pixel of the file as one dot when lines per cm matches the file? | Assumes so; a dithered PNG is useless otherwise. | The three fine patches of `square-100mm.png` engrave evenly if so, and show bands if the image was resampled. |
+| Studio has "Passthrough" for the S1 (above). Does it engrave one pixel of the file as one dot when lines per cm matches the file? | Assumes so; a dithered PNG is useless otherwise. | Burn `square-100mm.png`: its three fine patches engrave evenly if so, and show bands if the image was resampled. |
+| What is the highest lines per cm Studio accepts for the S1? It lies from 300 to 332. | Offers up to 300. | Typing values from 301 upward into the field. |
 | How is a greyscale PNG engraved when it must not be dithered again (power-modulated output)? | Nothing depends on it yet. | Workstream 2 or Phase 2, with a greyscale card. |
 
 ## Assumed, not yet sourced

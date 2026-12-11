@@ -382,8 +382,6 @@ file output if the format proves safe to write, more machine profiles.
 4. Final name.
 5. Where should the logbook folder live by default, and should it sync
    between the Windows PC and the Mac?
-6. In Studio's lines-per-cm field: is a fraction such as 166.67 accepted, and
-   is a value above 300 accepted? Until answered, Emberline offers whole
-   numbers from 10 to 300 only.
-7. Does an imported PNG land on Studio's canvas at the size its recorded
-   resolution says?
+6. Answered 2026-12-10: Studio rounds 166.67 to 167 and refuses 333, so
+   Emberline keeps whole numbers from 10 to 300 (`docs/xtool-facts.md`).
+7. Answered 2026-12-10: yes, an imported PNG lands at its recorded size.
