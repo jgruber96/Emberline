@@ -44,6 +44,10 @@ jobs:
         with:
           shared-key: installer
       - run: npm ci
+      # The notices check reads the crates offline (cargo metadata
+      # --offline), so they must be downloaded first.
+      - name: Download the crates
+        run: cargo fetch --locked --manifest-path src-tauri/Cargo.toml
       - name: Build the installer
         run: npm run installer
       - name: Keep the installer
