@@ -4,8 +4,9 @@ What is done, what is next, and how to test it. Keep this current (brief
 section 9). The specification is [`docs/brief.md`](docs/brief.md); the rules
 are in [`CLAUDE.md`](CLAUDE.md).
 
-**Status:** Phases 0, 0.5, 1 and 2 are built and merged. The theme picker
-(issue #12) is on the branch `theme-picker`; its section follows Phase 2's.
+**Status:** Phases 0, 0.5, 1 and 2 are built and merged, and so is the
+theme picker (issue #12). Welding overlapping outlines (issue #15) is on the
+branch `weld-overlaps`; its section follows the theme picker's.
 
 ---
 
@@ -258,7 +259,7 @@ else is.
 
 | What | Where | Replaced by |
 |---|---|---|
-| Overlapping outlines are not welded | `ember-text` (workstream 4, "Not done") | the owner's trial in Studio says whether it is needed |
+| ~~Overlapping outlines are not welded~~ | done: `svg::write` welds every filled layer (issue #15, decision 28) | |
 | ~~The app icon is a placeholder~~ | done: each theme has an icon the owner chose (`app/src/assets/icon-ember.svg`, `icon-aurora.svg`; decision 27) | |
 | No JSON migration yet | `ember_core::json::from_json` refuses older versions | the first format change |
 | Colour profiles are reported, not converted | `ember-import` (decision 18) | only if real jobs come out wrong for it |
@@ -817,14 +818,10 @@ cargo run -p emberline-cli -- export check out/names-sheet.svg
 
 #### Not done, and why
 
-- **Overlapping outlines are not welded into one.** Filled with the non-zero
-  rule, as Emberline's SVG says, overlaps are simply ink. But variable fonts
-  (Montserrat, Libre Baskerville, Cinzel are three) may keep overlapping
-  contours inside a letter, and letters drawn together, a joined script or
-  a tight monogram, overlap one another. Whether Studio fills those the same way is
-  not known: `docs/xtool-facts.md` records only that XCS filled engraved
-  SVGs entirely. If the owner's trial shows Studio leaving a hole where two
-  shapes overlap, a union of outlines is the next piece of work here.
+- ~~**Overlapping outlines are not welded into one.**~~ Done (issue #15):
+  the owner's trial showed Studio cutting a hole where two letters cross,
+  so the SVG writer now welds every filled layer ("Welding overlapping
+  outlines", below; decision 28). Lettering may still overlap in memory.
 - **No shaping**: no ligatures, no right-to-left text, no scripts whose
   letters join or stack. They are refused by name, never set wrongly.
 - **No reading of installed fonts by name**: an installed font is given as a
@@ -834,11 +831,8 @@ cargo run -p emberline-cli -- export check out/names-sheet.svg
 
 #### For the owner
 
-1. **Overlaps in Studio.** With `emberline-cli text monogram ABC
-   --letter-spacing -0.3 --cap-height-mm 20 -o tight.svg`, whose letters
-   overlap, see whether Studio fills
-   letters that overlap, or cuts a hole where they cross. That decides
-   whether welding is needed (above).
+1. ~~**Overlaps in Studio.**~~ Answered on 2026-12-10: Studio cuts a hole
+   where letters cross (`docs/xtool-facts.md`), so they are now welded.
 2. `docs/decisions.md`, decision 15, gains a row for `ttf-parser`.
 
 ### Workstream 5 — preview and calibration (`ws-sim`, `ember-sim`)
@@ -1308,6 +1302,81 @@ and the mode; close and reopen the app, and both are as they were left.
 | Settings offers both choices, starts on Ember and System, and switches and remembers each without touching the other | `app/tests/app.test.tsx` "the look, in Settings" |
 | Each theme's icon is drawn in that theme's colours only | `tokens.test.ts` "draws each theme's icon…" |
 | The real app starts in Ember, and shows each theme's colours and icon in light and dark | `app/tests/smoke/launch.mjs`, "The look" |
+
+## Welding overlapping outlines (issue #15)
+
+The owner found in Studio that a crossing of two outlines is engraved as a
+hole (`docs/xtool-facts.md`, "Overlapping outlines cut holes"). Every filled
+layer is now welded when its SVG is written. Decision 28 has the whole of
+it. Work is on the branch `weld-overlaps`; this is shared code
+(`ember-export`, `ember-fixtures`), done by one session alone.
+
+### Done
+
+- [x] **The weld**, `ember_export::weld`, written here from published
+      methods: iterated snap rounding (Hobby 1999; Halperin and Packer
+      2002), a planar map with every face's winding number (de Berg et al.
+      2008), and the union's boundary (Martínez, Rueda and Feito 2009).
+      Exact integer arithmetic on the file's grid; no new dependency.
+- [x] **Applied by default**: `svg::write` welds every filled layer, so
+      every SVG Emberline writes, from any crate, the app and the command
+      line, has no overlaps and fills the same by either rule.
+- [x] **Curves**: a layer with nothing covered twice is untouched, and in a
+      welded layer an outline nothing comes near keeps its curves. Outlines
+      that overlap are flattened within 0.002 mm, a fifteenth of the
+      infrared spot, because cutting cubics where they cross has no exact
+      answer (decision 28).
+- [x] **The fixtures' rasterizer fills by either rule**
+      (`ember_fixtures::render::FillRule`, `fill_layer`), so tests can see
+      what Studio would.
+- [x] Tests that counted paths now count welded ones, and ten golden SVGs
+      changed: before, the text jobs had 3.4 mm² of overlap each that Studio
+      would have cut out, and the drawings had specks (decision 28).
+- [x] Decision 28, CLAUDE.md ("Vectors"), the `ember-export` README,
+      `docs/shared-types.md` and `docs/xtool-facts.md` say so.
+
+### How to test it
+
+```sh
+cargo test -p ember-export weld                  # the weld's own tests
+cargo test -p ember-export --test contract       # every filled layer, both rules
+cargo test --release -p ember-export -- --ignored perf_weld
+cargo run -p emberline-cli -- text monogram ABC --letter-spacing -0.3 --cap-height-mm 20 -o tight.svg
+```
+
+By hand: open `tight.svg` in Studio. The letters overlap, and each is filled
+right through where they cross; before this change the crossings were
+holes.
+
+### Testing checklist
+
+| What | Tested by |
+|---|---|
+| A layer with nothing covered twice comes out exactly as it went in | `weld::tests::a_layer_with_nothing_covered_twice_is_left_exactly_as_it_was` |
+| Overlapping shapes become one exact outline; the same shape twice, or one lying on another, is drawn once | `weld::tests::two_overlapping_squares_become_one_outline`, `the_same_shape_twice_is_drawn_once`, `a_shape_lying_on_another_disappears_into_it` |
+| Holes: one survives a bar across its outline, is cut in two by a bar across it, goes with its own outline, and stays a hole of its own where it touches the outline, or another hole, at a point; no contour touches itself | `weld::tests::a_hole_survives_a_bar_across_its_outline`, `a_bar_right_across_a_hole_cuts_it_in_two`, `holes_go_with_the_outline_they_are_cut_from`, `a_hole_that_touches_its_outline_at_a_point_stays_a_hole`, `holes_that_touch_at_a_point_stay_two_holes` |
+| A star drawn in one stroke keeps its middle; shapes touching at a corner stay two | `weld::tests::a_star_drawn_in_one_stroke_keeps_its_middle`, `outlines_that_touch_at_a_corner_stay_two` |
+| Curves nothing comes near are kept; overlapping circles are flattened within the tolerance | `weld::tests::curves_that_nothing_comes_near_are_kept`, `overlapping_circles_are_flattened_within_the_tolerance` |
+| Paths keep their order; scored layers are never changed | `weld::tests::paths_come_out_in_the_order_they_went_in`, `scored_layers_are_never_changed` |
+| Random crowded layers come out well formed, with nothing covered twice, and fill as before by both rules | `weld::tests::a_welded_layer_has_nothing_covered_twice_and_fills_as_before` |
+| Welding twice changes nothing; the same artwork is welded the same every time | `weld::tests::welding_twice_changes_nothing`, `the_same_artwork_is_welded_the_same_every_time` |
+| Artwork too far from its page corner, or invalid, is refused by name, a vast curve before it is flattened | `weld::tests::artwork_too_far_from_its_page_corner_is_refused`, `invalid_artwork_is_refused` |
+| The exact tests, the grid, the snap rounding and the planar map each do what they rely on; crossing edges are refused as a fault | `weld::exact::tests`, `weld::grid::tests`, `weld::snap::tests`, `weld::arrangement::tests` |
+| The SVG writer welds: overlapping shapes are written as one | `svg::tests::overlapping_shapes_are_written_as_one` |
+| Every filled layer of every exported file fills the same by the even-odd and the non-zero rule, and as the artwork did | `ember-export` `tests/contract.rs`, `every_filled_layer_fills_the_same_by_either_rule_and_as_the_artwork_did` |
+| The fixtures' rasterizer fills by either rule, and a layer as one shape | `render::tests::by_the_even_odd_rule_an_overlap_is_a_hole`, `a_layer_is_filled_as_one_shape` |
+| Lettering in every bundled font is written with nothing covered twice | `ember-text` `tests/contract.rs`, `straight_text_in_every_bundled_font_is_a_valid_path_only_svg` |
+| A warped badge whose parts overlap is written welded, and fills as drawn | `ember-geom` `tests/vector.rs`, `the_warped_artwork_is_a_valid_file` |
+| 600 overlapping shapes weld within 3 s in a release build (0.2 s measured) | `weld::tests::perf_weld_a_crowded_layer` |
+
+### For the owner
+
+1. **Check in Studio** with the monogram above: the letters filled right
+   through where they cross.
+2. **A follow-up in `ember-trace`.** Its curve fitter leaves small loops
+   that cross themselves at some sharp corners; they were the specks in
+   the drawing golden files. The weld now removes them at export, but the
+   fitter could avoid making them.
 
 ## Phase 3 — the real-world loop (needs the laser)
 

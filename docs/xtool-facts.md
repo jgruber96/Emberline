@@ -416,9 +416,10 @@ table below).
 Where two outlines overlap, as letters do in a tight monogram, Studio leaves
 the overlap unfilled: the crossing comes out as a hole. Studio's fill
 therefore behaves like the even-odd rule, not the non-zero rule that
-Emberline's vectors are drawn to (`CLAUDE.md`, "Vectors"). Until Emberline
-merges overlapping outlines before export, any overlap in exported artwork
-is engraved as a hole. Issue #15 tracks the fix.
+Emberline's vectors are drawn to (`CLAUDE.md`, "Vectors"). So Emberline
+welds the outlines of every filled layer before it writes an SVG (issue
+#15, decision 28): an exported file has no overlaps and fills the same by
+either rule.
 
 ## Open: what the documentation does not say
 

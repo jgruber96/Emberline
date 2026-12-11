@@ -746,7 +746,8 @@ fn what_cannot_be_warped_is_refused() {
 /// export contract and reads back as it was written.
 #[test]
 fn the_warped_artwork_is_a_valid_file() {
-    use ember_export::svg;
+    use ember_export::{svg, weld};
+    use ember_fixtures::render::{FillRule, fill_layer};
     let design = busy_art();
     for warp in [
         tumbler_warp(Turn::Clockwise),
@@ -761,10 +762,43 @@ fn the_warped_artwork_is_a_valid_file() {
         assert!(close(info.size_mm.height.get(), page.height.get(), 5e-5));
         assert_eq!(info.layers.len(), 2);
         let back = svg::read(&text).unwrap();
-        assert_eq!(back.segment_count(), warped.segment_count());
-        // And what was read back is still where the warp puts the design,
-        // give or take the file's rounding.
-        let off = deviation(&design, &back, &warp);
+
+        // The badge's blob overlaps its disc, so the filled layer is welded
+        // on the way out (`ember_export::weld`) and comes back as other
+        // outlines: it must fill what the warped badge filled, with
+        // nothing covered twice.
+        assert!(weld::has_overlaps(&warped.layers[0]).unwrap());
+        assert!(!weld::has_overlaps(&back.layers[0]).unwrap());
+        let page = |layer: &VectorLayer| VectorArt {
+            size_mm: back.size_mm,
+            layers: vec![layer.clone()],
+        };
+        let pixels_per_mm = 8.0;
+        let before = fill_layer(
+            &page(&warped.layers[0]),
+            0,
+            pixels_per_mm,
+            FillRule::NonZero,
+        );
+        let after = fill_layer(&page(&back.layers[0]), 0, pixels_per_mm, FillRule::EvenOdd);
+        let worst = before
+            .unwrap()
+            .as_slice()
+            .iter()
+            .zip(after.unwrap().as_slice())
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0, f64::max);
+        assert!(worst < 0.1, "a pixel of the badge differs by {worst}");
+
+        // The scored lines are never welded: they come back as written,
+        // still where the warp puts the design, give or take the file's
+        // rounding.
+        let lines = |art: &VectorArt| VectorArt {
+            size_mm: art.size_mm,
+            layers: vec![art.layers[1].clone()],
+        };
+        assert_eq!(lines(&back).segment_count(), lines(&warped).segment_count());
+        let off = deviation(&lines(&design), &lines(&back), &warp);
         assert!(off <= DEFAULT_TOLERANCE_MM + 1e-4, "{off}");
     }
 }

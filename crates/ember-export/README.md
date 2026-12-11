@@ -3,7 +3,8 @@
 The files Emberline hands over: SVG and PNG for xTool Studio, and the job
 sheet for the person at the laser (brief section 4.7).
 
-**Status: the two writers are built (Phase 0.5), and the job sheet (Phase 2).**
+**Status: the two writers are built (Phase 0.5), the job sheet (Phase 2)
+and the weld (issue #15).**
 This is a shared crate, like `ember-core`: the engine crates use it and do
 not change it. If it lacks something, stop and describe what. A whole job is
 put together by `ember-job`, which hands this crate what to write.
@@ -44,8 +45,34 @@ fn hand_over(art: &VectorArt, raster: &BurnRaster, preview: &Picture) -> ember_c
 - **Four decimals**, a tenth of a micrometre. The artwork is rounded to that
   first and checked with `VectorArt::validate` second, so nothing invalid is
   written and what is checked is exactly what is written.
+- **No overlaps in a filled layer.** Studio engraves a crossing of two
+  outlines as a hole, so every filled layer is welded before it is written
+  (below): the file fills the same by the even-odd rule as by the non-zero
+  rule, and the same as the artwork did.
 - Layers and paths with nothing to draw are left out.
 - Each path names its layer in a `data-layer` attribute, for reading back.
+
+## Welding, `weld`
+
+`weld::weld` merges the outlines of each filled layer where they overlap,
+so that nothing is covered twice; `weld::has_overlaps` says whether a layer
+needs it. `svg::write` calls it on every artwork it writes (decision 28).
+
+- **A layer with nothing covered twice is left exactly as it is**, and so
+  is its file. Welding a welded layer changes nothing.
+- In a layer that is welded, **outlines that nothing comes near keep their
+  curves**. The outlines that overlap are flattened to straight lines
+  within `weld::TOLERANCE_MM`, two micrometres, a fifteenth of the S1's
+  finest spot, and their union is taken exactly on the file's grid.
+- Each outline runs clockwise, with its holes after it running the other
+  way, as one path, in the order of the paths it came from. Shapes that
+  only touch at a point stay apart.
+- Scored layers are lines and are never changed.
+- The method is iterated snap rounding (Hobby 1999; Halperin and Packer
+  2002), a planar map with the winding number of every face (de Berg et al.
+  2008) and the union's boundary taken from it (Martínez, Rueda and Feito
+  2009), written here from the papers; `src/weld.rs` and its modules say
+  which part is which.
 
 ## PNG, from `BurnRaster`
 
@@ -89,6 +116,9 @@ and resolution."
   the artwork it was drawn from, and checks each file a second way that
   shares nothing with this crate's reader: a scan of the text for tags, and
   the fixtures' rasterizer drawing what was written and what was read back.
+  It also draws every filled layer of every file it writes, overlapping
+  artwork included, by the even-odd rule and by the non-zero rule, and asks
+  that the two agree and match the artwork as drawn.
 - The SVG reader is this crate's own (`src/xml.rs`), written from the XML
   specification rather than to suit the writer, because an XML parser from
   elsewhere is outside the dependencies the brief allows.

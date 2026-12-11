@@ -16,6 +16,12 @@
 //!   element and `path` elements, nothing else. One [`Path`] of the artwork,
 //!   with its holes, is one `path` element; filled shapes rely on the
 //!   non-zero rule, which is what a `path` uses when nothing is said.
+//! - **No overlaps in a filled layer.** xTool Studio fills as if by the
+//!   even-odd rule and leaves a hole where outlines overlap
+//!   (`docs/xtool-facts.md`), so every filled layer is first welded
+//!   ([`crate::weld`]): where nothing overlaps it is written as it is, and
+//!   where something does, the overlapping outlines are merged into one.
+//!   Either way it fills the same by both rules.
 //! - **One colour per layer, as the colour of the line.** xTool Studio sorts
 //!   what it imports into layers by the colour of its lines
 //!   (`docs/xtool-facts.md`), so every path carries its layer's colour as its
@@ -117,7 +123,7 @@ pub const LAYER_COLORS: [LayerColor; 8] = [
 /// A coordinate is written with four decimals: a tenth of a micrometre, far
 /// finer than the laser, and short enough to keep files small. This is ten
 /// to that power; [`number`] writes the same four.
-const SCALE: f64 = 10_000.0;
+pub(crate) const SCALE: f64 = 10_000.0;
 
 /// The width of a scored layer's line, in millimetres: about the width of
 /// the line the laser burns, so that a viewer shows what will be engraved.
@@ -177,9 +183,10 @@ fn as_written(art: &VectorArt) -> VectorArt {
 /// The artwork is rounded to the file's four decimals and then checked with
 /// [`VectorArt::validate`], so nothing invalid is written and what is
 /// written is exactly what was checked. Layers and paths with nothing to
-/// draw are left out. Fails for invalid artwork, for more layers with
-/// artwork than there are [`LAYER_COLORS`], and for a layer name that holds
-/// a character an XML file cannot carry.
+/// draw are left out. Filled layers are then welded ([`crate::weld::weld`]),
+/// so that no part of one is covered twice. Fails for invalid artwork, for
+/// more layers with artwork than there are [`LAYER_COLORS`], and for a
+/// layer name that holds a character an XML file cannot carry.
 ///
 /// The artwork is checked twice, as given and as rounded to four decimals.
 /// So artwork that is valid only by the last tenth of the page's tolerance
@@ -191,7 +198,9 @@ pub fn write(art: &VectorArt) -> Result<String> {
     // them; then again as it will be written.
     art.validate()?;
     let art = as_written(art);
-    art.validate()?;
+    // Welded after rounding, so that what is welded is what is written;
+    // the weld checks the artwork again first, as rounded.
+    let art = crate::weld::weld(&art)?;
     if art.layers.len() > LAYER_COLORS.len() {
         return Err(Error::invalid(
             "vector artwork",
@@ -678,12 +687,13 @@ mod tests {
         .unwrap()
     }
 
-    /// A filled layer with a shape that has a hole and a curved edge, and a
-    /// scored layer with an open stroke.
+    /// A filled layer with a shape that has a hole, and a shape with a
+    /// curved edge standing in the hole; and a scored layer with an open
+    /// stroke. Nothing in it overlaps, so it is written as it is.
     fn sample() -> VectorArt {
         let outline = rectangle(10.0, 10.0, 80.0, 42.5);
         // The hole runs the other way round.
-        let hole = rectangle(20.0, 20.0, 10.0, 10.0).reversed();
+        let hole = rectangle(20.0, 15.0, 60.0, 30.0).reversed();
         let curved = Contour::new(pt(50.0, 20.0))
             .cubic_to(pt(60.0, 20.0), pt(70.0, 30.0), pt(70.0, 40.0))
             .line_to(pt(50.0, 40.0))
@@ -727,12 +737,43 @@ mod tests {
         let expected = "\
 <?xml version=\"1.0\" encoding=\"UTF-8\"?>
 <svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100mm\" height=\"62.5mm\" viewBox=\"0 0 100 62.5\">
-<path data-layer=\"Name\" fill=\"#000000\" stroke=\"#000000\" stroke-width=\"0.01\" d=\"M 10 10 L 90 10 L 90 52.5 L 10 52.5 Z M 20 30 L 30 30 L 30 20 L 20 20 Z\"/>
+<path data-layer=\"Name\" fill=\"#000000\" stroke=\"#000000\" stroke-width=\"0.01\" d=\"M 10 10 L 90 10 L 90 52.5 L 10 52.5 Z M 20 45 L 80 45 L 80 15 L 20 15 Z\"/>
 <path data-layer=\"Name\" fill=\"#000000\" stroke=\"#000000\" stroke-width=\"0.01\" d=\"M 50 20 C 60 20 70 30 70 40 L 50 40 Z\"/>
 <path data-layer=\"Outline\" fill=\"none\" stroke=\"#FF0000\" stroke-width=\"0.1\" d=\"M 5 5 L 95 5\"/>
 </svg>
 ";
         assert_eq!(write(&sample()).unwrap(), expected);
+    }
+
+    /// Shapes that overlap in a filled layer are written welded into one,
+    /// so that xTool Studio, which fills by the even-odd rule, leaves no
+    /// hole where they cross.
+    #[test]
+    fn overlapping_shapes_are_written_as_one() {
+        let art = VectorArt {
+            size_mm: Size::new(30.0, 30.0),
+            layers: vec![VectorLayer {
+                name: "Name".to_owned(),
+                operation: Operation::FillEngrave,
+                paths: vec![
+                    Path::from(rectangle(5.0, 5.0, 10.0, 10.0)),
+                    Path::from(rectangle(10.0, 10.0, 10.0, 10.5)),
+                ],
+            }],
+        };
+        let expected = "\
+<?xml version=\"1.0\" encoding=\"UTF-8\"?>
+<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"30mm\" height=\"30mm\" viewBox=\"0 0 30 30\">
+<path data-layer=\"Name\" fill=\"#000000\" stroke=\"#000000\" stroke-width=\"0.01\" d=\"M 5 5 L 15 5 L 15 10 L 20 10 L 20 20.5 L 10 20.5 L 10 15 L 5 15 Z\"/>
+</svg>
+";
+        let text = write(&art).unwrap();
+        assert_eq!(text, expected);
+        assert_eq!(inspect(&text).unwrap().layers[0].paths, 1);
+        // What is read back is welded already, and writes the same file.
+        let back = read(&text).unwrap();
+        assert!(!crate::weld::has_overlaps(&back.layers[0]).unwrap());
+        assert_eq!(write(&back).unwrap(), text);
     }
 
     #[test]

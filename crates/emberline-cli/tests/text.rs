@@ -147,9 +147,11 @@ fn arced_text_is_written_as_a_valid_path_only_svg() {
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
     assert!(stdout(&output).contains("Pacifico Regular"));
     let (width, height, paths) = path_only_svg(&over);
-    // Thirteen letters, on a curve: wider than tall, and taller than the
-    // letters alone.
-    assert_eq!(paths, 13);
+    // Thirteen letters of a joined script, on a curve. Where letters join
+    // they overlap, and the file welds them into one outline: "Happy",
+    // "B", the dot of the i and "irthday" are four shapes. The lettering
+    // is wider than tall, and taller than the letters alone.
+    assert_eq!(paths, 4);
     assert!(
         width > 40.0 && height > 12.0 && height < width,
         "{width} x {height}"

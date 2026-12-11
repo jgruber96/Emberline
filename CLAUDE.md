@@ -208,6 +208,9 @@ add dependencies; resolve it by taking `main`'s copy and running
 - **Vectors.** Lines and cubic Béziers only; filled layers use the non-zero
   winding rule, with holes running the opposite way to their outline. A
   vector layer and the job layer that holds its settings are paired by name.
+  Studio fills by the even-odd rule, so `svg::write` welds every filled
+  layer and the file has no overlaps (decision 28); artwork may overlap,
+  and nothing else needs to weld it.
 - **JSON.** `snake_case` keys; a key ending in `_mm` holds millimetres;
   unknown keys are an error. Files use the wrapper in `ember_core::json`.
 - **Errors.** Return `ember_core::Result`. Validation reports every problem

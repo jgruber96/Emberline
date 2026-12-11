@@ -37,6 +37,27 @@ fn require_finite(points: impl IntoIterator<Item = Point>, what: &str) -> Result
     }
 }
 
+/// Which points a set of closed outlines fills, from how many times they
+/// wind round the point.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FillRule {
+    /// Every point they wind round at all, either way: Emberline's rule, and
+    /// an SVG path's when nothing is said.
+    NonZero,
+    /// Every point they wind round an odd number of times: how xTool Studio
+    /// fills a layer (`docs/xtool-facts.md`), and SVG's `evenodd`.
+    EvenOdd,
+}
+
+impl FillRule {
+    fn fills(self, winding: i32) -> bool {
+        match self {
+            FillRule::NonZero => winding != 0,
+            FillRule::EvenOdd => winding % 2 != 0,
+        }
+    }
+}
+
 /// Fills closed polygons, given in pixel coordinates, with the non-zero
 /// winding rule, and returns how much of each pixel is covered (0 to 1).
 ///
@@ -46,6 +67,16 @@ fn require_finite(points: impl IntoIterator<Item = Point>, what: &str) -> Result
 ///
 /// Coverage is exact along each row and sampled on 32 lines down each pixel.
 pub fn fill_polygons(polygons: &[Vec<Point>], width: u32, height: u32) -> Result<Plane> {
+    fill_polygons_by(FillRule::NonZero, polygons, width, height)
+}
+
+/// Fills closed polygons as [`fill_polygons`] does, by the rule given.
+pub fn fill_polygons_by(
+    rule: FillRule,
+    polygons: &[Vec<Point>],
+    width: u32,
+    height: u32,
+) -> Result<Plane> {
     require_finite(polygons.iter().flatten().copied(), "polygons")?;
     let mut plane = Plane::new(width, height, 0.0)?;
 
@@ -78,7 +109,7 @@ pub fn fill_polygons(polygons: &[Vec<Point>], width: u32, height: u32) -> Result
             let mut winding = 0;
             let mut span_start = 0.0;
             for &(x, direction) in &crossings {
-                if winding != 0 {
+                if rule.fills(winding) {
                     add_span(row, span_start, x, weight);
                 }
                 winding += direction;
@@ -223,20 +254,7 @@ pub fn rasterize(art: &VectorArt, options: RasterizeOptions) -> Result<Plane> {
         ));
     }
     art.validate()?;
-    let dimension = |mm: f64| -> Result<u32> {
-        let pixels = (mm * scale).round();
-        if (1.0..=f64::from(u32::MAX)).contains(&pixels) {
-            Ok(pixels as u32)
-        } else {
-            Err(Error::invalid(
-                "rasterize",
-                "size_mm",
-                format!("{mm} mm does not fit the image"),
-            ))
-        }
-    };
-    let width = dimension(art.size_mm.width.get())?;
-    let height = dimension(art.size_mm.height.get())?;
+    let (width, height) = page_pixels(art, scale)?;
 
     let mut plane = Plane::new(width, height, 0.0)?;
     let to_pixels = |point: Point| point * scale;
@@ -267,6 +285,72 @@ pub fn rasterize(art: &VectorArt, options: RasterizeOptions) -> Result<Plane> {
         }
     }
     Ok(plane)
+}
+
+/// The size in pixels of `art`'s page at `scale` pixels per millimetre.
+fn page_pixels(art: &VectorArt, scale: f64) -> Result<(u32, u32)> {
+    let dimension = |mm: f64| -> Result<u32> {
+        let pixels = (mm * scale).round();
+        if (1.0..=f64::from(u32::MAX)).contains(&pixels) {
+            Ok(pixels as u32)
+        } else {
+            Err(Error::invalid(
+                "rasterize",
+                "size_mm",
+                format!("{mm} mm does not fit the image"),
+            ))
+        }
+    };
+    Ok((
+        dimension(art.size_mm.width.get())?,
+        dimension(art.size_mm.height.get())?,
+    ))
+}
+
+/// Fills one filled layer of `art`, all its paths together as one shape, by
+/// `rule`: the way xTool Studio fills a layer when `rule` is
+/// [`FillRule::EvenOdd`]. The plane has the page's size at `pixels_per_mm`,
+/// as [`rasterize`] makes it.
+pub fn fill_layer(
+    art: &VectorArt,
+    layer: usize,
+    pixels_per_mm: f64,
+    rule: FillRule,
+) -> Result<Plane> {
+    if !(pixels_per_mm.is_finite() && pixels_per_mm > 0.0) {
+        return Err(Error::invalid(
+            "rasterize",
+            "pixels_per_mm",
+            "must be greater than zero",
+        ));
+    }
+    art.validate()?;
+    let Some(found) = art.layers.get(layer) else {
+        return Err(Error::invalid(
+            "rasterize",
+            "layer",
+            "there is no such layer",
+        ));
+    };
+    if found.operation != Operation::FillEngrave {
+        return Err(Error::invalid(
+            "rasterize",
+            "layer",
+            "is not a filled layer",
+        ));
+    }
+    let (width, height) = page_pixels(art, pixels_per_mm)?;
+    let outlines: Vec<Vec<Point>> = found
+        .paths
+        .iter()
+        .flat_map(|path| &path.contours)
+        .map(|contour| {
+            contour
+                .map_points(|point| point * pixels_per_mm)
+                .flatten(FLATTEN_TOLERANCE_PX)
+        })
+        .collect();
+    fill_polygons_by(rule, &outlines, width, height)
 }
 
 /// Raises each pixel of `plane` to the value in `other` where that is larger.
@@ -384,6 +468,54 @@ mod tests {
         .unwrap();
         assert_eq!(plane[(5, 5)], 1.0);
         assert!((total(&plane) - (25.0 + 25.0 - 4.0)).abs() < 1e-12);
+    }
+
+    #[test]
+    fn by_the_even_odd_rule_an_overlap_is_a_hole() {
+        let overlapping = [square(1.0, 1.0, 6.0, 6.0), square(4.0, 4.0, 9.0, 9.0)];
+        let plane = fill_polygons_by(FillRule::EvenOdd, &overlapping, 10, 10).unwrap();
+        assert_eq!(plane[(4, 4)], 0.0);
+        assert_eq!(plane[(2, 2)], 1.0);
+        assert!((total(&plane) - (25.0 + 25.0 - 2.0 * 4.0)).abs() < 1e-12);
+        // A hole that runs the other way is a hole by either rule.
+        let outer = square(1.0, 1.0, 9.0, 9.0);
+        let mut hole = square(3.0, 3.0, 7.0, 7.0);
+        hole.reverse();
+        let shape = [outer, hole];
+        assert_eq!(
+            fill_polygons_by(FillRule::EvenOdd, &shape, 10, 10).unwrap(),
+            fill_polygons(&shape, 10, 10).unwrap()
+        );
+    }
+
+    #[test]
+    fn a_layer_is_filled_as_one_shape() {
+        let art = VectorArt {
+            size_mm: Size::new(10.0, 10.0),
+            layers: vec![
+                VectorLayer {
+                    name: "Fill".to_owned(),
+                    operation: Operation::FillEngrave,
+                    paths: vec![
+                        Path::from(Contour::polygon(&square(1.0, 1.0, 6.0, 6.0)).unwrap()),
+                        Path::from(Contour::polygon(&square(4.0, 4.0, 9.0, 9.0)).unwrap()),
+                    ],
+                },
+                VectorLayer {
+                    name: "Score".to_owned(),
+                    operation: Operation::Score,
+                    paths: Vec::new(),
+                },
+            ],
+        };
+        let non_zero = fill_layer(&art, 0, 2.0, FillRule::NonZero).unwrap();
+        let even_odd = fill_layer(&art, 0, 2.0, FillRule::EvenOdd).unwrap();
+        assert_eq!(non_zero.size(), even_odd.size());
+        assert!((total(&non_zero) - 4.0 * 46.0).abs() < 1e-9);
+        assert!((total(&even_odd) - 4.0 * 42.0).abs() < 1e-9);
+        assert!(fill_layer(&art, 1, 2.0, FillRule::NonZero).is_err());
+        assert!(fill_layer(&art, 2, 2.0, FillRule::NonZero).is_err());
+        assert!(fill_layer(&art, 0, 0.0, FillRule::NonZero).is_err());
     }
 
     #[test]

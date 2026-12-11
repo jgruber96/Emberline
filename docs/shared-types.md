@@ -411,6 +411,10 @@ the wrong unit, such as a trace still in pixels.
 An SVG holds at most eight layers that have artwork, because xTool Studio
 has eight layer colours: `ember-export` refuses a ninth.
 
+Artwork may overlap itself; the SVG writer welds each filled layer, so the
+file has no overlaps and reads the same by Studio's even-odd fill
+(`ember_export::weld`, decision 28).
+
 ## The warp
 
 A design for a tapered tumbler has to be redrawn so that it engraves

@@ -1236,3 +1236,87 @@ neutral theme as the default and Aurora kept as a choice. This reverses the
   folders it also makes) are Ember's, the default's, because Windows shows
   them before any theme is read. Each icon is drawn only in its own theme's
   colours (`tokens.test.ts`).
+
+## 28. Overlapping outlines are welded at export
+
+On 2026-12-10 the owner found that xTool Studio engraves a crossing of two
+outlines as a hole (`xtool-facts.md`, "Overlapping outlines cut holes"):
+its fill behaves like the even-odd rule, and Emberline's artwork is drawn to
+the non-zero rule (decision 9). Issue #15 asked for a union of the outlines
+of each filled layer, so that what is exported has no overlaps and its holes
+read the same by either rule.
+
+- **Every filled layer is welded by `svg::write`**, after the rounding to
+  the file's grid and its check, so every file Emberline writes is welded,
+  whichever crate drew the artwork. The weld is `ember_export::weld`, also
+  callable on its own; `weld::has_overlaps` says whether a layer needs it.
+  Scored layers are lines, not areas, and are never touched. Decision 9
+  stands: the artwork in memory is still non-zero, and the weld makes the
+  file mean the same under Studio's rule.
+- **A layer with nothing covered twice is left exactly as it is.** Most
+  artwork is: a trace, a font without overlapping parts. Its file is
+  byte for byte what it was. The test is the same computation as the weld,
+  so the two cannot disagree. Because a welded layer has nothing covered
+  twice, welding a second time changes nothing.
+- **Overlapping outlines are flattened; the rest keep their curves.** An
+  outline that nothing touches or comes within twice the tolerance of is
+  written with its own curves, turned round if need be. The outlines that
+  overlap become straight lines within `weld::TOLERANCE_MM`, 0.002 mm, of
+  their curves, and the union is taken of those. The alternative, keeping
+  Béziers, would mean cutting cubics where they cross other cubics: that
+  has no exact answer, so the welded edges would be as good as a numerical
+  root-finder and no better, and the checks below could not be exact. Two
+  micrometres is a fifteenth of the infrared module's 0.03 mm spot and a
+  fortieth of the blue module's; the price is a longer file where outlines
+  were welded. The two narrow cases where keeping curves falls short of
+  exact, a sliver below the tolerance and a theoretical one, are set out
+  beside `CLEARANCE` in `weld.rs`.
+- **Exact arithmetic on the file's grid.** Every point is first put on the
+  SVG's grid of a tenth of a micrometre, as `i64`, and every test after
+  that (orientation, crossing, which side, which pixel) is exact in `i128`.
+  Coordinates are limited to 2^38 units (27 km from the page's corner),
+  which keeps every product in range; artwork beyond that is refused by
+  name. Floating point is used only to judge how near outlines come, for
+  keeping curves, and only with + − × ÷ and square roots, which round the
+  same everywhere; so the result is the same on every platform (decision 10).
+- **The method**, each step written here from its paper:
+  1. *Iterated snap rounding* (J. D. Hobby, "Practical segment
+     intersection with finite precision output", Computational Geometry
+     13, 1999; D. Halperin and E. Packer, "Iterated snap rounding",
+     Computational Geometry 23, 2002): crossings are rounded to the grid
+     as "hot pixels", and every edge that passes through a hot pixel is
+     bent through its centre, each new piece checked again in turn. The
+     rounded edges cannot cross anew, and every point stays on the grid.
+  2. *The arrangement* (M. de Berg, O. Cheong, M. van Kreveld and
+     M. Overmars, *Computational Geometry: Algorithms and Applications*,
+     3rd ed., 2008, chapter 2): the pieces become a doubly connected edge
+     list, edges drawn twice merged with their counts added, and the
+     winding number of every face found by one ray per connected piece and
+     a walk across the edges.
+  3. *The result* (F. Martínez, A. J. Rueda and F. R. Feito, "A new
+     algorithm for computing Boolean operations on polygons", Computers &
+     Geosciences 35, 2009): the union is the edges with a winding number
+     other than zero on one side and zero on the other, joined into
+     contours that turn inward where two meet at a point, so that shapes
+     touching at a corner stay two. A contour that passes through a point
+     twice, as where a hole touches its outline, is cut there into
+     contours that pass through each point once.
+  No code was taken from any library.
+- **Laid out the same way every time.** Each outline runs clockwise as
+  drawn, with its holes after it, running the other way, as one path; paths
+  come in the order of the artwork they came from.
+- **Checked, not trusted.** The arrangement checks that it is planar before
+  winding numbers are taken, and the snap rounding has a budget; either
+  failing is an error that names a fault in Emberline, not a wrong file.
+  The tests fill every welded layer by both rules, with the fixtures'
+  rasterizer, which shares no code with the weld, and compare it with the
+  artwork as drawn: in the weld's own tests, on random layers, in the
+  export contract and in the text and geometry crates' tests.
+- **What it changed.** Ten golden SVGs changed (the drawing and the text
+  for each material). Measured before the change, the text files would
+  have engraved 3.4 mm² of holes each, where letters of the script overlap,
+  and the drawings had specks: small loops the trace's curve fitter leaves
+  at sharp corners. Welded, both rules agree. The arced "Happy Birthday" in
+  Pacifico is four shapes, not thirteen: letters that join are one outline.
+- **Cost.** A layer of 600 overlapping shapes welds in 0.2 s in a release
+  build; the budget, `perf_weld_a_crowded_layer`, is 3 s.
