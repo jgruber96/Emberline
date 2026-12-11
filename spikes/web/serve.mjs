@@ -20,6 +20,8 @@ import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL(".", import.meta.url));
 const port = Number(process.argv[2] ?? 8137);
+// --log: print every request, for a driver that checks what was asked.
+const logging = process.argv.includes("--log");
 
 const types = {
   ".html": "text/html; charset=utf-8",
@@ -58,6 +60,7 @@ const headers = {
 };
 
 createServer(async (request, response) => {
+  if (logging) console.log(`request ${request.method} ${request.url}`);
   if (request.method !== "GET" && request.method !== "HEAD") {
     response.writeHead(405, headers).end();
     return;

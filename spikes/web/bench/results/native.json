@@ -1,0 +1,662 @@
+[
+  {
+    "file": "photo-12mp.jpg",
+    "cli": {
+      "job_new_ms": 80.4268,
+      "job_export_ms": [
+        180.6757,
+        171.0212,
+        185.0306
+      ],
+      "job_export_peak_working_set_bytes": 112144384.0,
+      "files": [
+        {
+          "name": "photo-12mp - job sheet.pdf",
+          "bytes": 90133,
+          "sha256": "f1d9b02c8a118fbfc4dbd825fc7c0b6f174843d5c7cf4a80705704470dd8fb90"
+        },
+        {
+          "name": "photo-12mp.png",
+          "bytes": 52055,
+          "sha256": "fad8e0c5e2b9ba450e0414987a664c671a367419d48b115b5ecd038ff76da35e"
+        }
+      ]
+    },
+    "native_all_threads": {
+      "platform": "x86_64",
+      "threads": 32,
+      "picture": "photo-12mp.jpg",
+      "picture_bytes": 2193719,
+      "size_px": {
+        "width": 4032,
+        "height": 3024
+      },
+      "files": [
+        [
+          "photo-12mp.png",
+          52055
+        ],
+        [
+          "photo-12mp - job sheet.pdf",
+          90133
+        ]
+      ],
+      "runs": [
+        {
+          "open_ms": 48.1399,
+          "open_peak_bytes": 73156611,
+          "draft_ms": 0.0108,
+          "export_ms": 106.5393,
+          "job_peak_bytes": 104140113
+        },
+        {
+          "open_ms": 48.3747,
+          "open_peak_bytes": 73156611,
+          "draft_ms": 0.0044,
+          "export_ms": 103.9085,
+          "job_peak_bytes": 104139953
+        },
+        {
+          "open_ms": 47.664,
+          "open_peak_bytes": 73156611,
+          "draft_ms": 0.0043,
+          "export_ms": 106.3016,
+          "job_peak_bytes": 104139793
+        }
+      ]
+    },
+    "native_one_processor": {
+      "platform": "x86_64",
+      "threads": 32,
+      "picture": "photo-12mp.jpg",
+      "picture_bytes": 2193719,
+      "size_px": {
+        "width": 4032,
+        "height": 3024
+      },
+      "files": [
+        [
+          "photo-12mp.png",
+          52055
+        ],
+        [
+          "photo-12mp - job sheet.pdf",
+          90133
+        ]
+      ],
+      "runs": [
+        {
+          "open_ms": 48.0925,
+          "open_peak_bytes": 73156611,
+          "draft_ms": 0.0122,
+          "export_ms": 230.26260000000002,
+          "job_peak_bytes": 104120033
+        },
+        {
+          "open_ms": 48.641999999999996,
+          "open_peak_bytes": 73156435,
+          "draft_ms": 0.0036,
+          "export_ms": 233.0283,
+          "job_peak_bytes": 104119857
+        },
+        {
+          "open_ms": 48.4786,
+          "open_peak_bytes": 73156435,
+          "draft_ms": 0.0061,
+          "export_ms": 230.81650000000002,
+          "job_peak_bytes": 104119857
+        }
+      ]
+    }
+  },
+  {
+    "file": "photo-12mp.png",
+    "cli": {
+      "job_new_ms": 93.4706,
+      "job_export_ms": [
+        187.564,
+        187.4444,
+        186.333
+      ],
+      "job_export_peak_working_set_bytes": 111902720.0,
+      "files": [
+        {
+          "name": "photo-12mp - job sheet.pdf",
+          "bytes": 90179,
+          "sha256": "dbe9162eed17d64ab5fcd61764484e727a526b7a68c1a269812705c26577d1c7"
+        },
+        {
+          "name": "photo-12mp.png",
+          "bytes": 52078,
+          "sha256": "3246386c09a9ce9a1da0764e6711e5947df5425b92d75d0131aefecd9dc27746"
+        }
+      ]
+    },
+    "native_all_threads": {
+      "platform": "x86_64",
+      "threads": 32,
+      "picture": "photo-12mp.png",
+      "picture_bytes": 12210503,
+      "size_px": {
+        "width": 4032,
+        "height": 3024
+      },
+      "files": [
+        [
+          "photo-12mp.png",
+          52078
+        ],
+        [
+          "photo-12mp - job sheet.pdf",
+          90179
+        ]
+      ],
+      "runs": [
+        {
+          "open_ms": 59.699000000000005,
+          "open_peak_bytes": 73438712,
+          "draft_ms": 0.011899999999999999,
+          "export_ms": 110.19460000000001,
+          "job_peak_bytes": 104135977
+        },
+        {
+          "open_ms": 59.5924,
+          "open_peak_bytes": 73438712,
+          "draft_ms": 0.0031,
+          "export_ms": 105.5484,
+          "job_peak_bytes": 104136137
+        },
+        {
+          "open_ms": 60.050399999999996,
+          "open_peak_bytes": 73438712,
+          "draft_ms": 0.0054,
+          "export_ms": 105.3144,
+          "job_peak_bytes": 104137025
+        }
+      ]
+    },
+    "native_one_processor": {
+      "platform": "x86_64",
+      "threads": 32,
+      "picture": "photo-12mp.png",
+      "picture_bytes": 12210503,
+      "size_px": {
+        "width": 4032,
+        "height": 3024
+      },
+      "files": [
+        [
+          "photo-12mp.png",
+          52078
+        ],
+        [
+          "photo-12mp - job sheet.pdf",
+          90179
+        ]
+      ],
+      "runs": [
+        {
+          "open_ms": 59.3918,
+          "open_peak_bytes": 73438712,
+          "draft_ms": 0.0103,
+          "export_ms": 236.7239,
+          "job_peak_bytes": 104120033
+        },
+        {
+          "open_ms": 60.237,
+          "open_peak_bytes": 73438712,
+          "draft_ms": 0.0040999999999999995,
+          "export_ms": 232.5294,
+          "job_peak_bytes": 104120033
+        },
+        {
+          "open_ms": 59.9029,
+          "open_peak_bytes": 73438536,
+          "draft_ms": 0.0042,
+          "export_ms": 234.12060000000002,
+          "job_peak_bytes": 104119857
+        }
+      ]
+    }
+  },
+  {
+    "file": "photo-12mp.heic",
+    "cli": {
+      "job_new_ms": 217.9104,
+      "job_export_ms": [
+        313.2589,
+        312.0614,
+        311.7135
+      ],
+      "job_export_peak_working_set_bytes": 112046080.0,
+      "files": [
+        {
+          "name": "photo-12mp - job sheet.pdf",
+          "bytes": 90917,
+          "sha256": "23b1978ab916c65a8e07300d514779163436d861bfd15cee4bbc0d08d7295d34"
+        },
+        {
+          "name": "photo-12mp.png",
+          "bytes": 52147,
+          "sha256": "5682a4511fcdc361af6537d8e0b1962bdaae2a621287eeb316f7edb45beb8e9a"
+        }
+      ]
+    },
+    "native_all_threads": {
+      "platform": "x86_64",
+      "threads": 32,
+      "picture": "photo-12mp.heic",
+      "picture_bytes": 22447106,
+      "size_px": {
+        "width": 4032,
+        "height": 3024
+      },
+      "files": [
+        [
+          "photo-12mp.png",
+          52147
+        ],
+        [
+          "photo-12mp - job sheet.pdf",
+          90917
+        ]
+      ],
+      "runs": [
+        {
+          "open_ms": 181.9236,
+          "open_peak_bytes": 74389617,
+          "draft_ms": 0.0125,
+          "export_ms": 107.086,
+          "job_peak_bytes": 104140776
+        },
+        {
+          "open_ms": 179.96419999999998,
+          "open_peak_bytes": 74389617,
+          "draft_ms": 0.007500000000000001,
+          "export_ms": 103.58630000000001,
+          "job_peak_bytes": 104144752
+        },
+        {
+          "open_ms": 179.9927,
+          "open_peak_bytes": 74389617,
+          "draft_ms": 0.0046,
+          "export_ms": 105.40990000000001,
+          "job_peak_bytes": 104138168
+        }
+      ]
+    },
+    "native_one_processor": {
+      "platform": "x86_64",
+      "threads": 32,
+      "picture": "photo-12mp.heic",
+      "picture_bytes": 22447106,
+      "size_px": {
+        "width": 4032,
+        "height": 3024
+      },
+      "files": [
+        [
+          "photo-12mp.png",
+          52147
+        ],
+        [
+          "photo-12mp - job sheet.pdf",
+          90917
+        ]
+      ],
+      "runs": [
+        {
+          "open_ms": 182.93,
+          "open_peak_bytes": 74389617,
+          "draft_ms": 0.0098,
+          "export_ms": 233.1104,
+          "job_peak_bytes": 104120856
+        },
+        {
+          "open_ms": 181.7029,
+          "open_peak_bytes": 74389617,
+          "draft_ms": 0.0051,
+          "export_ms": 236.12120000000002,
+          "job_peak_bytes": 104120856
+        },
+        {
+          "open_ms": 182.0813,
+          "open_peak_bytes": 74389617,
+          "draft_ms": 0.0045000000000000005,
+          "export_ms": 232.7324,
+          "job_peak_bytes": 104120856
+        }
+      ]
+    }
+  },
+  {
+    "file": "photo-45mp.jpg",
+    "cli": {
+      "job_new_ms": 204.1206,
+      "job_export_ms": [
+        483.5333,
+        481.8598,
+        485.304
+      ],
+      "job_export_peak_working_set_bytes": 337965056.0,
+      "files": [
+        {
+          "name": "photo-45mp - job sheet.pdf",
+          "bytes": 80677,
+          "sha256": "73143fe82dc070c61983727f5884fc7fa9d47a1fcbae7dc1aee7891672d66c82"
+        },
+        {
+          "name": "photo-45mp.png",
+          "bytes": 46572,
+          "sha256": "d25d80686b9c5bc2445fdca54c12bd227511de6d295c71b5d408c7909e42ae9d"
+        }
+      ]
+    },
+    "native_all_threads": {
+      "platform": "x86_64",
+      "threads": 32,
+      "picture": "photo-45mp.jpg",
+      "picture_bytes": 8016100,
+      "size_px": {
+        "width": 8192,
+        "height": 5464
+      },
+      "files": [
+        [
+          "photo-45mp.png",
+          46572
+        ],
+        [
+          "photo-45mp - job sheet.pdf",
+          80677
+        ]
+      ],
+      "runs": [
+        {
+          "open_ms": 178.5541,
+          "open_peak_bytes": 268566531,
+          "draft_ms": 0.0109,
+          "export_ms": 275.1769,
+          "job_peak_bytes": 330030917
+        },
+        {
+          "open_ms": 175.91580000000002,
+          "open_peak_bytes": 268566531,
+          "draft_ms": 0.0045000000000000005,
+          "export_ms": 269.185,
+          "job_peak_bytes": 330032233
+        },
+        {
+          "open_ms": 179.2677,
+          "open_peak_bytes": 268566531,
+          "draft_ms": 0.0045000000000000005,
+          "export_ms": 273.4648,
+          "job_peak_bytes": 330038205
+        }
+      ]
+    },
+    "native_one_processor": {
+      "platform": "x86_64",
+      "threads": 32,
+      "picture": "photo-45mp.jpg",
+      "picture_bytes": 8016100,
+      "size_px": {
+        "width": 8192,
+        "height": 5464
+      },
+      "files": [
+        [
+          "photo-45mp.png",
+          46572
+        ],
+        [
+          "photo-45mp - job sheet.pdf",
+          80677
+        ]
+      ],
+      "runs": [
+        {
+          "open_ms": 183.9434,
+          "open_peak_bytes": 268566531,
+          "draft_ms": 0.0099,
+          "export_ms": 717.1054,
+          "job_peak_bytes": 330022781
+        },
+        {
+          "open_ms": 181.9935,
+          "open_peak_bytes": 268566531,
+          "draft_ms": 0.0042,
+          "export_ms": 715.8691,
+          "job_peak_bytes": 330022781
+        },
+        {
+          "open_ms": 178.57909999999998,
+          "open_peak_bytes": 268566531,
+          "draft_ms": 0.005,
+          "export_ms": 720.8081,
+          "job_peak_bytes": 330022781
+        }
+      ]
+    }
+  },
+  {
+    "file": "photo-45mp.png",
+    "cli": {
+      "job_new_ms": 265.1835,
+      "job_export_ms": [
+        546.2829,
+        545.7983,
+        529.9557
+      ],
+      "job_export_peak_working_set_bytes": 337940480.0,
+      "files": [
+        {
+          "name": "photo-45mp - job sheet.pdf",
+          "bytes": 80698,
+          "sha256": "2f509353f246137c4b880377b2d33e8b74ed3d822f1525148eec5c838c976b3e"
+        },
+        {
+          "name": "photo-45mp.png",
+          "bytes": 46799,
+          "sha256": "0538fc91b8ac1d25cc8e7a845fc3a8b497e67c57ac89d96d6ebae97f821c6f69"
+        }
+      ]
+    },
+    "native_all_threads": {
+      "platform": "x86_64",
+      "threads": 32,
+      "picture": "photo-45mp.png",
+      "picture_bytes": 44621229,
+      "size_px": {
+        "width": 8192,
+        "height": 5464
+      },
+      "files": [
+        [
+          "photo-45mp.png",
+          46799
+        ],
+        [
+          "photo-45mp - job sheet.pdf",
+          80698
+        ]
+      ],
+      "runs": [
+        {
+          "open_ms": 218.0625,
+          "open_peak_bytes": 268848632,
+          "draft_ms": 0.0117,
+          "export_ms": 279.7113,
+          "job_peak_bytes": 330034893
+        },
+        {
+          "open_ms": 222.5994,
+          "open_peak_bytes": 268848632,
+          "draft_ms": 0.0037,
+          "export_ms": 276.1728,
+          "job_peak_bytes": 330030917
+        },
+        {
+          "open_ms": 217.45069999999998,
+          "open_peak_bytes": 268848632,
+          "draft_ms": 0.004,
+          "export_ms": 276.25100000000003,
+          "job_peak_bytes": 330038709
+        }
+      ]
+    },
+    "native_one_processor": {
+      "platform": "x86_64",
+      "threads": 32,
+      "picture": "photo-45mp.png",
+      "picture_bytes": 44621229,
+      "size_px": {
+        "width": 8192,
+        "height": 5464
+      },
+      "files": [
+        [
+          "photo-45mp.png",
+          46799
+        ],
+        [
+          "photo-45mp - job sheet.pdf",
+          80698
+        ]
+      ],
+      "runs": [
+        {
+          "open_ms": 216.3646,
+          "open_peak_bytes": 268848632,
+          "draft_ms": 0.0094,
+          "export_ms": 719.6093999999999,
+          "job_peak_bytes": 330022781
+        },
+        {
+          "open_ms": 223.8931,
+          "open_peak_bytes": 268848632,
+          "draft_ms": 0.0038,
+          "export_ms": 720.591,
+          "job_peak_bytes": 330022781
+        },
+        {
+          "open_ms": 218.84629999999999,
+          "open_peak_bytes": 268848632,
+          "draft_ms": 0.0035,
+          "export_ms": 723.7099999999999,
+          "job_peak_bytes": 330022781
+        }
+      ]
+    }
+  },
+  {
+    "file": "photo-45mp.heic",
+    "cli": {
+      "job_new_ms": 627.4961,
+      "job_export_ms": [
+        916.6952,
+        901.1996,
+        901.0544
+      ],
+      "job_export_peak_working_set_bytes": 350576640.0,
+      "files": [
+        {
+          "name": "photo-45mp - job sheet.pdf",
+          "bytes": 80438,
+          "sha256": "15832b24b75a3e605da06a820076532cb8892836df1fa398545a83607e2e33a5"
+        },
+        {
+          "name": "photo-45mp.png",
+          "bytes": 46798,
+          "sha256": "7f5a9ae479a01bfb18206e9f6d6b880464e85d0848a2cec4888ada8c91148171"
+        }
+      ]
+    },
+    "native_all_threads": {
+      "platform": "x86_64",
+      "threads": 32,
+      "picture": "photo-45mp.heic",
+      "picture_bytes": 69305727,
+      "size_px": {
+        "width": 8192,
+        "height": 5464
+      },
+      "files": [
+        [
+          "photo-45mp.png",
+          46798
+        ],
+        [
+          "photo-45mp - job sheet.pdf",
+          80438
+        ]
+      ],
+      "runs": [
+        {
+          "open_ms": 597.9449,
+          "open_peak_bytes": 272876975,
+          "draft_ms": 0.01,
+          "export_ms": 277.9499,
+          "job_peak_bytes": 330034894
+        },
+        {
+          "open_ms": 601.8254,
+          "open_peak_bytes": 272876975,
+          "draft_ms": 0.0052,
+          "export_ms": 279.6953,
+          "job_peak_bytes": 330034574
+        },
+        {
+          "open_ms": 598.5076,
+          "open_peak_bytes": 272876975,
+          "draft_ms": 0.0051,
+          "export_ms": 271.5169,
+          "job_peak_bytes": 330038710
+        }
+      ]
+    },
+    "native_one_processor": {
+      "platform": "x86_64",
+      "threads": 32,
+      "picture": "photo-45mp.heic",
+      "picture_bytes": 69305727,
+      "size_px": {
+        "width": 8192,
+        "height": 5464
+      },
+      "files": [
+        [
+          "photo-45mp.png",
+          46798
+        ],
+        [
+          "photo-45mp - job sheet.pdf",
+          80438
+        ]
+      ],
+      "runs": [
+        {
+          "open_ms": 612.9052,
+          "open_peak_bytes": 272876975,
+          "draft_ms": 0.0112,
+          "export_ms": 726.9331,
+          "job_peak_bytes": 330022782
+        },
+        {
+          "open_ms": 621.75,
+          "open_peak_bytes": 272876975,
+          "draft_ms": 0.0043,
+          "export_ms": 766.1649,
+          "job_peak_bytes": 330022782
+        },
+        {
+          "open_ms": 641.3016,
+          "open_peak_bytes": 272876975,
+          "draft_ms": 0.0056,
+          "export_ms": 760.0160999999999,
+          "job_peak_bytes": 330022462
+        }
+      ]
+    }
+  }
+]

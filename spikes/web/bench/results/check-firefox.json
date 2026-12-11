@@ -1,0 +1,106 @@
+{
+  "browser": "firefox",
+  "steps": [
+    {
+      "name": "the page loads and keeps its files for offline use",
+      "ok": true,
+      "detail": {
+        "kept": true,
+        "controlled": true,
+        "pictures": [
+          "photo-12mp.jpg",
+          "photo-12mp.heic",
+          "badge.png"
+        ]
+      }
+    },
+    {
+      "name": "with the server stopped, the page loads again from its offline copy and the engine starts",
+      "ok": true,
+      "detail": {
+        "server_gone": true,
+        "controlled": true
+      }
+    },
+    {
+      "name": "offline, photo-12mp.jpg makes the command line's files, byte for byte",
+      "ok": true,
+      "detail": {
+        "photo-12mp.png": "fad8e0c5e2b9ba450e0414987a664c671a367419d48b115b5ecd038ff76da35e",
+        "photo-12mp - job sheet.pdf": "f1d9b02c8a118fbfc4dbd825fc7c0b6f174843d5c7cf4a80705704470dd8fb90"
+      }
+    },
+    {
+      "name": "offline, photo-12mp.heic makes the command line's files, byte for byte",
+      "ok": true,
+      "detail": {
+        "photo-12mp.png": "5682a4511fcdc361af6537d8e0b1962bdaae2a621287eeb316f7edb45beb8e9a",
+        "photo-12mp - job sheet.pdf": "23b1978ab916c65a8e07300d514779163436d861bfd15cee4bbc0d08d7295d34"
+      }
+    },
+    {
+      "name": "offline, badge.png makes the command line's files, byte for byte",
+      "ok": true,
+      "detail": {
+        "badge.svg": "163eafa083dd61265fbfceea308994aa50dbbb05c4dea54de7f03892bada84d7",
+        "badge - job sheet.pdf": "3a7cce800cc716c31a5170048d753df7f77de6fe3d495b9de763760aa45855f1"
+      }
+    },
+    {
+      "name": "a script's every way to reach another server is refused, and that server hears nothing",
+      "ok": true,
+      "detail": {
+        "attempts": {
+          "fetch": "refused",
+          "image": "refused",
+          "beacon": "refused",
+          "websocket": "refused",
+          "event_source": "refused",
+          "worker": "refused"
+        },
+        "heard": []
+      }
+    },
+    {
+      "name": "every request the server was asked was a GET for the page's own files or the test pictures",
+      "ok": true,
+      "detail": "19 requests, 1 of them Firefox's own favicon request"
+    }
+  ],
+  "asked": [
+    "GET /page/selfcheck.html",
+    "GET /page/style.css",
+    "GET /page/selfcheck.js",
+    "GET /page/engine.js",
+    "GET /page/sw.js",
+    "GET /favicon.ico",
+    "GET /page/style.css",
+    "GET /page/engine.js",
+    "GET /page/selfcheck.html",
+    "GET /page/selfcheck.js",
+    "GET /page/",
+    "GET /page/index.html",
+    "GET /page/worker.js",
+    "GET /page/main.js",
+    "GET /page/pkg/emberline_web.js",
+    "GET /page/pkg/emberline_web_bg.wasm",
+    "GET /photos/photo-12mp.jpg",
+    "GET /photos/photo-12mp.heic",
+    "GET /photos/badge.png"
+  ],
+  "heard": [],
+  "expected": {
+    "photo-12mp.jpg": {
+      "photo-12mp - job sheet.pdf": "f1d9b02c8a118fbfc4dbd825fc7c0b6f174843d5c7cf4a80705704470dd8fb90",
+      "photo-12mp.png": "fad8e0c5e2b9ba450e0414987a664c671a367419d48b115b5ecd038ff76da35e"
+    },
+    "photo-12mp.heic": {
+      "photo-12mp - job sheet.pdf": "23b1978ab916c65a8e07300d514779163436d861bfd15cee4bbc0d08d7295d34",
+      "photo-12mp.png": "5682a4511fcdc361af6537d8e0b1962bdaae2a621287eeb316f7edb45beb8e9a"
+    },
+    "badge.png": {
+      "badge - job sheet.pdf": "3a7cce800cc716c31a5170048d753df7f77de6fe3d495b9de763760aa45855f1",
+      "badge.svg": "163eafa083dd61265fbfceea308994aa50dbbb05c4dea54de7f03892bada84d7"
+    }
+  }
+}

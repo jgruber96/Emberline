@@ -76,11 +76,28 @@ async function measure() {
   return result;
 }
 
+// With save=1 the result is also handed to the browser as a file to save,
+// for a browser no driver can read the page of (bench/firefox.mjs). It is
+// a download from the page itself; nothing is sent.
+function save(result) {
+  if (params.get("save") !== "1") return;
+  const blob = new Blob([JSON.stringify(result)], { type: "application/json" });
+  const link = Object.assign(document.createElement("a"), {
+    href: URL.createObjectURL(blob),
+    download: `bench-${only ?? "job"}-${file}.json`,
+  });
+  document.body.append(link);
+  link.click();
+}
+
 measure()
   .then((result) => {
+    result.resources = performance.getEntriesByType("resource").map((entry) => entry.name);
     window.benchResult = result;
+    save(result);
   })
   .catch((error) => {
     log(`failed: ${error.message}`);
     window.benchResult = { file, error: error.message, engine: error.engine ?? null };
+    save(window.benchResult);
   });

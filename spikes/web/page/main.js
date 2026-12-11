@@ -37,7 +37,25 @@ function showProblems(report) {
   box.replaceChildren(...lines.map((text) => Object.assign(document.createElement("p"), { textContent: text })));
 }
 
-async function openFile(file) {
+// While a picture is being opened or a job made, <body data-busy> says so:
+// for the checks (bench/check.mjs), which must not take one job's files for
+// the next's.
+let busy = 0;
+async function busyWhile(work) {
+  busy++;
+  document.body.dataset.busy = "";
+  try {
+    return await work();
+  } finally {
+    if (--busy === 0) delete document.body.dataset.busy;
+  }
+}
+
+function openFile(file) {
+  return busyWhile(() => openPicture(file));
+}
+
+async function openPicture(file) {
   release();
   $("run").disabled = true;
   $("files").replaceChildren(Object.assign(document.createElement("li"), { className: "muted", textContent: "None yet." }));
@@ -52,14 +70,18 @@ async function openFile(file) {
     for (const note of info.notes) log(`Note: ${note}`);
     opened = { name: file.name, stem: file.name.replace(/\.[^.]*$/, "") };
     $("run").disabled = false;
-    await run();
+    await makeJob();
   } catch (error) {
     opened = null;
     log(`Could not open ${file.name}: ${error.message}`);
   }
 }
 
-async function run() {
+function run() {
+  return busyWhile(makeJob);
+}
+
+async function makeJob() {
   if (!opened) return;
   release();
   $("run").disabled = true;

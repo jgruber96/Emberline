@@ -13,6 +13,9 @@ const FILES = [
   "./worker.js",
   "./pkg/emberline_web.js",
   "./pkg/emberline_web_bg.wasm",
+  // The self-check, for a browser no driver can reach (bench/firefox-check.mjs).
+  "./selfcheck.html",
+  "./selfcheck.js",
 ];
 
 self.addEventListener("install", (event) => {

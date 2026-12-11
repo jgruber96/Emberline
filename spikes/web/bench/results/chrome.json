@@ -1,0 +1,1128 @@
+{
+  "browser": "chrome",
+  "baseline": {
+    "file": "photo-12mp.jpg",
+    "source": "photo",
+    "material": "wood",
+    "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+    "hardware_concurrency": 32,
+    "cross_origin_isolated": true,
+    "runs": [
+      {
+        "init_ms": 14.99499997496605,
+        "threads": 1,
+        "linear_bytes": 3276800
+      }
+    ],
+    "files": null,
+    "picture_bytes": 2193719,
+    "browser": {
+      "kind": "chrome",
+      "name": "chromium",
+      "version": "158.0.8127.109"
+    },
+    "processes": {
+      "sum_of_peaks_bytes": 531922944,
+      "largest_peak_bytes": 130400256,
+      "processes": [
+        {
+          "pid": 32416,
+          "name": "chrome.exe",
+          "peak_bytes": 130400256
+        },
+        {
+          "pid": 23044,
+          "name": "chrome.exe",
+          "peak_bytes": 13475840
+        },
+        {
+          "pid": 34732,
+          "name": "chrome.exe",
+          "peak_bytes": 98951168
+        },
+        {
+          "pid": 28576,
+          "name": "chrome.exe",
+          "peak_bytes": 54386688
+        },
+        {
+          "pid": 5052,
+          "name": "chrome.exe",
+          "peak_bytes": 21606400
+        },
+        {
+          "pid": 19840,
+          "name": "chrome.exe",
+          "peak_bytes": 76431360
+        },
+        {
+          "pid": 21592,
+          "name": "chrome.exe",
+          "peak_bytes": 102408192
+        },
+        {
+          "pid": 26592,
+          "name": "chrome.exe",
+          "peak_bytes": 34263040
+        }
+      ]
+    },
+    "requests": [
+      {
+        "method": "GET",
+        "url": "http://127.0.0.1:8137/page/bench.html?file=photo-12mp.jpg&source=photo&material=wood&runs=1&only=init"
+      },
+      {
+        "method": "GET",
+        "url": "http://127.0.0.1:8137/page/style.css"
+      },
+      {
+        "method": "GET",
+        "url": "http://127.0.0.1:8137/page/bench.js"
+      },
+      {
+        "method": "GET",
+        "url": "http://127.0.0.1:8137/page/engine.js"
+      },
+      {
+        "method": "GET",
+        "url": "http://127.0.0.1:8137/photos/photo-12mp.jpg"
+      },
+      {
+        "method": "GET",
+        "url": "http://127.0.0.1:8137/page/worker.js"
+      },
+      {
+        "method": "GET",
+        "url": "http://127.0.0.1:8137/page/pkg/emberline_web.js"
+      },
+      {
+        "method": "GET",
+        "url": "http://127.0.0.1:8137/page/pkg/emberline_web_bg.wasm"
+      }
+    ],
+    "requests_elsewhere": []
+  },
+  "measurements": [
+    {
+      "file": "photo-12mp.jpg",
+      "source": "photo",
+      "material": "wood",
+      "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+      "hardware_concurrency": 32,
+      "cross_origin_isolated": true,
+      "runs": [
+        {
+          "init_ms": 14.514999985694885,
+          "threads": 1,
+          "open_ms": 93.12999999523163,
+          "open_engine_peak_bytes": 75350330,
+          "draft_ms": 3.8499999940395355,
+          "export_ms": 324.8250000178814,
+          "job_engine_peak_bytes": 104114393,
+          "linear_bytes": 128188416,
+          "wall_ms": 443.71000000834465
+        },
+        {
+          "init_ms": 12.674999982118607,
+          "threads": 1,
+          "open_ms": 92.71000000834465,
+          "open_engine_peak_bytes": 75350330,
+          "draft_ms": 3.9200000166893005,
+          "export_ms": 323.6099999845028,
+          "job_engine_peak_bytes": 104114393,
+          "linear_bytes": 128188416,
+          "wall_ms": 441.8449999988079
+        },
+        {
+          "init_ms": 11.820000022649765,
+          "threads": 1,
+          "open_ms": 93.23999997973442,
+          "open_engine_peak_bytes": 75350330,
+          "draft_ms": 3.844999998807907,
+          "export_ms": 328.05500000715256,
+          "job_engine_peak_bytes": 104114393,
+          "linear_bytes": 128188416,
+          "wall_ms": 445.19499999284744
+        }
+      ],
+      "files": [
+        {
+          "name": "photo-12mp.png",
+          "bytes": 52055,
+          "sha256": "fad8e0c5e2b9ba450e0414987a664c671a367419d48b115b5ecd038ff76da35e"
+        },
+        {
+          "name": "photo-12mp - job sheet.pdf",
+          "bytes": 90133,
+          "sha256": "f1d9b02c8a118fbfc4dbd825fc7c0b6f174843d5c7cf4a80705704470dd8fb90"
+        }
+      ],
+      "picture_bytes": 2193719,
+      "size_px": {
+        "width": 4032,
+        "height": 3024
+      },
+      "browser": {
+        "kind": "chrome",
+        "name": "chromium",
+        "version": "158.0.8127.109"
+      },
+      "processes": {
+        "sum_of_peaks_bytes": 662949888,
+        "largest_peak_bytes": 233934848,
+        "processes": [
+          {
+            "pid": 6316,
+            "name": "chrome.exe",
+            "peak_bytes": 130658304
+          },
+          {
+            "pid": 22388,
+            "name": "chrome.exe",
+            "peak_bytes": 13471744
+          },
+          {
+            "pid": 40508,
+            "name": "chrome.exe",
+            "peak_bytes": 98824192
+          },
+          {
+            "pid": 988,
+            "name": "chrome.exe",
+            "peak_bytes": 54374400
+          },
+          {
+            "pid": 41512,
+            "name": "chrome.exe",
+            "peak_bytes": 21786624
+          },
+          {
+            "pid": 40408,
+            "name": "chrome.exe",
+            "peak_bytes": 75681792
+          },
+          {
+            "pid": 32520,
+            "name": "chrome.exe",
+            "peak_bytes": 233934848
+          },
+          {
+            "pid": 40420,
+            "name": "chrome.exe",
+            "peak_bytes": 34217984
+          }
+        ]
+      },
+      "requests": [
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/bench.html?file=photo-12mp.jpg&source=photo&material=wood&runs=3"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/style.css"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/bench.js"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/engine.js"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/photos/photo-12mp.jpg"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/worker.js"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/pkg/emberline_web.js"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/pkg/emberline_web_bg.wasm"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/worker.js"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/pkg/emberline_web.js"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/pkg/emberline_web_bg.wasm"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/worker.js"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/pkg/emberline_web.js"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/pkg/emberline_web_bg.wasm"
+        }
+      ],
+      "requests_elsewhere": []
+    },
+    {
+      "file": "photo-12mp.png",
+      "source": "photo",
+      "material": "wood",
+      "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+      "hardware_concurrency": 32,
+      "cross_origin_isolated": true,
+      "runs": [
+        {
+          "init_ms": 14.8299999833107,
+          "threads": 1,
+          "open_ms": 76.24500000476837,
+          "open_engine_peak_bytes": 85649135,
+          "draft_ms": 3.875,
+          "export_ms": 329.7450000047684,
+          "job_engine_peak_bytes": 104114393,
+          "linear_bytes": 138149888,
+          "wall_ms": 443.52000001072884
+        },
+        {
+          "init_ms": 11.314999997615814,
+          "threads": 1,
+          "open_ms": 76.3250000178814,
+          "open_engine_peak_bytes": 85649135,
+          "draft_ms": 3.8700000047683716,
+          "export_ms": 326.4850000143051,
+          "job_engine_peak_bytes": 104114393,
+          "linear_bytes": 138149888,
+          "wall_ms": 428.8449999988079
+        },
+        {
+          "init_ms": 12.189999997615814,
+          "threads": 1,
+          "open_ms": 76.2999999821186,
+          "open_engine_peak_bytes": 85649135,
+          "draft_ms": 3.9149999916553497,
+          "export_ms": 327.1550000011921,
+          "job_engine_peak_bytes": 104114393,
+          "linear_bytes": 138149888,
+          "wall_ms": 430.44000002741814
+        }
+      ],
+      "files": [
+        {
+          "name": "photo-12mp.png",
+          "bytes": 52078,
+          "sha256": "3246386c09a9ce9a1da0764e6711e5947df5425b92d75d0131aefecd9dc27746"
+        },
+        {
+          "name": "photo-12mp - job sheet.pdf",
+          "bytes": 90179,
+          "sha256": "dbe9162eed17d64ab5fcd61764484e727a526b7a68c1a269812705c26577d1c7"
+        }
+      ],
+      "picture_bytes": 12210503,
+      "size_px": {
+        "width": 4032,
+        "height": 3024
+      },
+      "browser": {
+        "kind": "chrome",
+        "name": "chromium",
+        "version": "158.0.8127.109"
+      },
+      "processes": {
+        "sum_of_peaks_bytes": 703901696,
+        "largest_peak_bytes": 278749184,
+        "processes": [
+          {
+            "pid": 26416,
+            "name": "chrome.exe",
+            "peak_bytes": 130813952
+          },
+          {
+            "pid": 11000,
+            "name": "chrome.exe",
+            "peak_bytes": 13479936
+          },
+          {
+            "pid": 41292,
+            "name": "chrome.exe",
+            "peak_bytes": 98824192
+          },
+          {
+            "pid": 41244,
+            "name": "chrome.exe",
+            "peak_bytes": 52772864
+          },
+          {
+            "pid": 3236,
+            "name": "chrome.exe",
+            "peak_bytes": 21721088
+          },
+          {
+            "pid": 7272,
+            "name": "chrome.exe",
+            "peak_bytes": 73318400
+          },
+          {
+            "pid": 6224,
+            "name": "chrome.exe",
+            "peak_bytes": 278749184
+          },
+          {
+            "pid": 16848,
+            "name": "chrome.exe",
+            "peak_bytes": 34222080
+          }
+        ]
+      },
+      "requests": [
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/bench.html?file=photo-12mp.png&source=photo&material=wood&runs=3"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/style.css"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/bench.js"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/engine.js"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/photos/photo-12mp.png"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/worker.js"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/pkg/emberline_web.js"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/pkg/emberline_web_bg.wasm"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/worker.js"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/pkg/emberline_web.js"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/pkg/emberline_web_bg.wasm"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/worker.js"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/pkg/emberline_web.js"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/pkg/emberline_web_bg.wasm"
+        }
+      ],
+      "requests_elsewhere": []
+    },
+    {
+      "file": "photo-12mp.heic",
+      "source": "photo",
+      "material": "wood",
+      "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+      "hardware_concurrency": 32,
+      "cross_origin_isolated": true,
+      "runs": [
+        {
+          "init_ms": 15.509999990463257,
+          "threads": 1,
+          "open_ms": 280.4399999976158,
+          "open_engine_peak_bytes": 96830911,
+          "draft_ms": 3.875,
+          "export_ms": 323.3400000035763,
+          "job_engine_peak_bytes": 104115205,
+          "linear_bytes": 150339584,
+          "wall_ms": 646.9399999976158
+        },
+        {
+          "init_ms": 12.674999982118607,
+          "threads": 1,
+          "open_ms": 281.72499999403954,
+          "open_engine_peak_bytes": 96830911,
+          "draft_ms": 3.7849999964237213,
+          "export_ms": 322.83500000834465,
+          "job_engine_peak_bytes": 104115205,
+          "linear_bytes": 150339584,
+          "wall_ms": 634.3899999856949
+        },
+        {
+          "init_ms": 12.520000010728836,
+          "threads": 1,
+          "open_ms": 278.52500000596046,
+          "open_engine_peak_bytes": 96830911,
+          "draft_ms": 3.774999976158142,
+          "export_ms": 322.55000001192093,
+          "job_engine_peak_bytes": 104115205,
+          "linear_bytes": 150339584,
+          "wall_ms": 630.1349999904633
+        }
+      ],
+      "files": [
+        {
+          "name": "photo-12mp.png",
+          "bytes": 52147,
+          "sha256": "5682a4511fcdc361af6537d8e0b1962bdaae2a621287eeb316f7edb45beb8e9a"
+        },
+        {
+          "name": "photo-12mp - job sheet.pdf",
+          "bytes": 90917,
+          "sha256": "23b1978ab916c65a8e07300d514779163436d861bfd15cee4bbc0d08d7295d34"
+        }
+      ],
+      "picture_bytes": 22447106,
+      "size_px": {
+        "width": 4032,
+        "height": 3024
+      },
+      "browser": {
+        "kind": "chrome",
+        "name": "chromium",
+        "version": "158.0.8127.109"
+      },
+      "processes": {
+        "sum_of_peaks_bytes": 698343424,
+        "largest_peak_bytes": 255885312,
+        "processes": [
+          {
+            "pid": 20444,
+            "name": "chrome.exe",
+            "peak_bytes": 147668992
+          },
+          {
+            "pid": 35212,
+            "name": "chrome.exe",
+            "peak_bytes": 13488128
+          },
+          {
+            "pid": 37784,
+            "name": "chrome.exe",
+            "peak_bytes": 98824192
+          },
+          {
+            "pid": 31804,
+            "name": "chrome.exe",
+            "peak_bytes": 52875264
+          },
+          {
+            "pid": 26060,
+            "name": "chrome.exe",
+            "peak_bytes": 21790720
+          },
+          {
+            "pid": 18080,
+            "name": "chrome.exe",
+            "peak_bytes": 73539584
+          },
+          {
+            "pid": 20396,
+            "name": "chrome.exe",
+            "peak_bytes": 255885312
+          },
+          {
+            "pid": 7820,
+            "name": "chrome.exe",
+            "peak_bytes": 34271232
+          }
+        ]
+      },
+      "requests": [
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/bench.html?file=photo-12mp.heic&source=photo&material=wood&runs=3"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/style.css"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/bench.js"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/engine.js"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/photos/photo-12mp.heic"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/worker.js"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/pkg/emberline_web.js"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/pkg/emberline_web_bg.wasm"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/worker.js"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/pkg/emberline_web.js"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/pkg/emberline_web_bg.wasm"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/worker.js"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/pkg/emberline_web.js"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/pkg/emberline_web_bg.wasm"
+        }
+      ],
+      "requests_elsewhere": []
+    },
+    {
+      "file": "photo-45mp.jpg",
+      "source": "photo",
+      "material": "wood",
+      "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+      "hardware_concurrency": 32,
+      "cross_origin_isolated": true,
+      "runs": [
+        {
+          "init_ms": 14.444999992847443,
+          "threads": 1,
+          "open_ms": 329.6200000047684,
+          "open_engine_peak_bytes": 276582631,
+          "draft_ms": 3.935000002384186,
+          "export_ms": 848.3700000047684,
+          "job_engine_peak_bytes": 330017301,
+          "linear_bytes": 460521472,
+          "wall_ms": 1210.5299999713898
+        },
+        {
+          "init_ms": 12.605000019073486,
+          "threads": 1,
+          "open_ms": 328.6299999952316,
+          "open_engine_peak_bytes": 276582631,
+          "draft_ms": 4,
+          "export_ms": 848.3449999988079,
+          "job_engine_peak_bytes": 330017301,
+          "linear_bytes": 460521472,
+          "wall_ms": 1202.5199999809265
+        },
+        {
+          "init_ms": 14.245000004768372,
+          "threads": 1,
+          "open_ms": 331.4099999964237,
+          "open_engine_peak_bytes": 276582631,
+          "draft_ms": 3.9650000035762787,
+          "export_ms": 856.0900000035763,
+          "job_engine_peak_bytes": 330017301,
+          "linear_bytes": 460521472,
+          "wall_ms": 1214.8700000047684
+        }
+      ],
+      "files": [
+        {
+          "name": "photo-45mp.png",
+          "bytes": 46572,
+          "sha256": "d25d80686b9c5bc2445fdca54c12bd227511de6d295c71b5d408c7909e42ae9d"
+        },
+        {
+          "name": "photo-45mp - job sheet.pdf",
+          "bytes": 80677,
+          "sha256": "73143fe82dc070c61983727f5884fc7fa9d47a1fcbae7dc1aee7891672d66c82"
+        }
+      ],
+      "picture_bytes": 8016100,
+      "size_px": {
+        "width": 8192,
+        "height": 5464
+      },
+      "browser": {
+        "kind": "chrome",
+        "name": "chromium",
+        "version": "158.0.8127.109"
+      },
+      "processes": {
+        "sum_of_peaks_bytes": 1033011200,
+        "largest_peak_bytes": 587169792,
+        "processes": [
+          {
+            "pid": 22420,
+            "name": "chrome.exe",
+            "peak_bytes": 148447232
+          },
+          {
+            "pid": 39608,
+            "name": "chrome.exe",
+            "peak_bytes": 13484032
+          },
+          {
+            "pid": 36920,
+            "name": "chrome.exe",
+            "peak_bytes": 98971648
+          },
+          {
+            "pid": 33948,
+            "name": "chrome.exe",
+            "peak_bytes": 52772864
+          },
+          {
+            "pid": 20948,
+            "name": "chrome.exe",
+            "peak_bytes": 21741568
+          },
+          {
+            "pid": 25264,
+            "name": "chrome.exe",
+            "peak_bytes": 73342976
+          },
+          {
+            "pid": 26032,
+            "name": "chrome.exe",
+            "peak_bytes": 587169792
+          },
+          {
+            "pid": 37428,
+            "name": "chrome.exe",
+            "peak_bytes": 37081088
+          }
+        ]
+      },
+      "requests": [
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/bench.html?file=photo-45mp.jpg&source=photo&material=wood&runs=3"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/style.css"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/bench.js"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/engine.js"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/photos/photo-45mp.jpg"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/worker.js"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/pkg/emberline_web.js"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/pkg/emberline_web_bg.wasm"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/worker.js"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/pkg/emberline_web.js"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/pkg/emberline_web_bg.wasm"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/worker.js"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/pkg/emberline_web.js"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/pkg/emberline_web_bg.wasm"
+        }
+      ],
+      "requests_elsewhere": []
+    },
+    {
+      "file": "photo-45mp.png",
+      "source": "photo",
+      "material": "wood",
+      "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+      "hardware_concurrency": 32,
+      "cross_origin_isolated": true,
+      "runs": [
+        {
+          "init_ms": 15.040000021457672,
+          "threads": 1,
+          "open_ms": 265.455000013113,
+          "open_engine_peak_bytes": 313469781,
+          "draft_ms": 4.0250000059604645,
+          "export_ms": 856.0750000178814,
+          "job_engine_peak_bytes": 330017301,
+          "linear_bytes": 496304128,
+          "wall_ms": 1163.2899999916553
+        },
+        {
+          "init_ms": 13.294999986886978,
+          "threads": 1,
+          "open_ms": 264.3900000154972,
+          "open_engine_peak_bytes": 313469781,
+          "draft_ms": 4.064999997615814,
+          "export_ms": 854.214999973774,
+          "job_engine_peak_bytes": 330017301,
+          "linear_bytes": 496304128,
+          "wall_ms": 1150.2650000154972
+        },
+        {
+          "init_ms": 13.450000017881393,
+          "threads": 1,
+          "open_ms": 265.7450000047684,
+          "open_engine_peak_bytes": 313469781,
+          "draft_ms": 3.955000013113022,
+          "export_ms": 858.544999986887,
+          "job_engine_peak_bytes": 330017301,
+          "linear_bytes": 496304128,
+          "wall_ms": 1155.5
+        }
+      ],
+      "files": [
+        {
+          "name": "photo-45mp.png",
+          "bytes": 46799,
+          "sha256": "0538fc91b8ac1d25cc8e7a845fc3a8b497e67c57ac89d96d6ebae97f821c6f69"
+        },
+        {
+          "name": "photo-45mp - job sheet.pdf",
+          "bytes": 80698,
+          "sha256": "2f509353f246137c4b880377b2d33e8b74ed3d822f1525148eec5c838c976b3e"
+        }
+      ],
+      "picture_bytes": 44621229,
+      "size_px": {
+        "width": 8192,
+        "height": 5464
+      },
+      "browser": {
+        "kind": "chrome",
+        "name": "chromium",
+        "version": "158.0.8127.109"
+      },
+      "processes": {
+        "sum_of_peaks_bytes": 1134714880,
+        "largest_peak_bytes": 688037888,
+        "processes": [
+          {
+            "pid": 27196,
+            "name": "chrome.exe",
+            "peak_bytes": 148746240
+          },
+          {
+            "pid": 3868,
+            "name": "chrome.exe",
+            "peak_bytes": 13455360
+          },
+          {
+            "pid": 39276,
+            "name": "chrome.exe",
+            "peak_bytes": 98545664
+          },
+          {
+            "pid": 12124,
+            "name": "chrome.exe",
+            "peak_bytes": 52834304
+          },
+          {
+            "pid": 12944,
+            "name": "chrome.exe",
+            "peak_bytes": 21721088
+          },
+          {
+            "pid": 17412,
+            "name": "chrome.exe",
+            "peak_bytes": 74252288
+          },
+          {
+            "pid": 33376,
+            "name": "chrome.exe",
+            "peak_bytes": 688037888
+          },
+          {
+            "pid": 14488,
+            "name": "chrome.exe",
+            "peak_bytes": 37122048
+          }
+        ]
+      },
+      "requests": [
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/bench.html?file=photo-45mp.png&source=photo&material=wood&runs=3"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/style.css"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/bench.js"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/engine.js"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/photos/photo-45mp.png"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/worker.js"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/pkg/emberline_web.js"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/pkg/emberline_web_bg.wasm"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/worker.js"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/pkg/emberline_web.js"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/pkg/emberline_web_bg.wasm"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/worker.js"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/pkg/emberline_web.js"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/pkg/emberline_web_bg.wasm"
+        }
+      ],
+      "requests_elsewhere": []
+    },
+    {
+      "file": "photo-45mp.heic",
+      "source": "photo",
+      "material": "wood",
+      "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+      "hardware_concurrency": 32,
+      "cross_origin_isolated": true,
+      "runs": [
+        {
+          "init_ms": 14.645000010728836,
+          "threads": 1,
+          "open_ms": 974.2699999809265,
+          "open_engine_peak_bytes": 342161834,
+          "draft_ms": 4.014999985694885,
+          "export_ms": 840.5250000059605,
+          "job_engine_peak_bytes": 342161834,
+          "linear_bytes": 525860864,
+          "wall_ms": 1851.375
+        },
+        {
+          "init_ms": 13.034999996423721,
+          "threads": 1,
+          "open_ms": 988.3299999833107,
+          "open_engine_peak_bytes": 342161834,
+          "draft_ms": 3.969999998807907,
+          "export_ms": 837.4650000035763,
+          "job_engine_peak_bytes": 342161834,
+          "linear_bytes": 525860864,
+          "wall_ms": 1860.2100000083447
+        },
+        {
+          "init_ms": 13.034999996423721,
+          "threads": 1,
+          "open_ms": 984.3299999833107,
+          "open_engine_peak_bytes": 342161834,
+          "draft_ms": 3.8550000190734863,
+          "export_ms": 846.4900000095367,
+          "job_engine_peak_bytes": 342161834,
+          "linear_bytes": 525860864,
+          "wall_ms": 1864.7350000143051
+        }
+      ],
+      "files": [
+        {
+          "name": "photo-45mp.png",
+          "bytes": 46798,
+          "sha256": "7f5a9ae479a01bfb18206e9f6d6b880464e85d0848a2cec4888ada8c91148171"
+        },
+        {
+          "name": "photo-45mp - job sheet.pdf",
+          "bytes": 80438,
+          "sha256": "15832b24b75a3e605da06a820076532cb8892836df1fa398545a83607e2e33a5"
+        }
+      ],
+      "picture_bytes": 69305727,
+      "size_px": {
+        "width": 8192,
+        "height": 5464
+      },
+      "browser": {
+        "kind": "chrome",
+        "name": "chromium",
+        "version": "158.0.8127.109"
+      },
+      "processes": {
+        "sum_of_peaks_bytes": 1069899776,
+        "largest_peak_bytes": 627544064,
+        "processes": [
+          {
+            "pid": 29492,
+            "name": "chrome.exe",
+            "peak_bytes": 148074496
+          },
+          {
+            "pid": 5052,
+            "name": "chrome.exe",
+            "peak_bytes": 13471744
+          },
+          {
+            "pid": 34580,
+            "name": "chrome.exe",
+            "peak_bytes": 98439168
+          },
+          {
+            "pid": 39824,
+            "name": "chrome.exe",
+            "peak_bytes": 52920320
+          },
+          {
+            "pid": 11940,
+            "name": "chrome.exe",
+            "peak_bytes": 21823488
+          },
+          {
+            "pid": 41312,
+            "name": "chrome.exe",
+            "peak_bytes": 73342976
+          },
+          {
+            "pid": 29128,
+            "name": "chrome.exe",
+            "peak_bytes": 627544064
+          },
+          {
+            "pid": 40276,
+            "name": "chrome.exe",
+            "peak_bytes": 34283520
+          }
+        ]
+      },
+      "requests": [
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/bench.html?file=photo-45mp.heic&source=photo&material=wood&runs=3"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/style.css"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/bench.js"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/engine.js"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/photos/photo-45mp.heic"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/worker.js"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/pkg/emberline_web.js"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/pkg/emberline_web_bg.wasm"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/worker.js"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/pkg/emberline_web.js"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/pkg/emberline_web_bg.wasm"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/worker.js"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/pkg/emberline_web.js"
+        },
+        {
+          "method": "GET",
+          "url": "http://127.0.0.1:8137/page/pkg/emberline_web_bg.wasm"
+        }
+      ],
+      "requests_elsewhere": []
+    }
+  ]
+}
