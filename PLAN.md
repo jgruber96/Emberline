@@ -4,9 +4,10 @@ What is done, what is next, and how to test it. Keep this current (brief
 section 9). The specification is [`docs/brief.md`](docs/brief.md); the rules
 are in [`CLAUDE.md`](CLAUDE.md).
 
-**Status:** Phases 0, 0.5, 1 and 2 are built and merged, and so is the
-theme picker (issue #12). Welding overlapping outlines (issue #15) is on the
-branch `weld-overlaps`; its section follows the theme picker's.
+**Status:** Phases 0, 0.5, 1 and 2 are built and merged, and so are the
+theme picker (issue #12) and welding overlapping outlines (issue #15), whose
+sections follow Phase 2's. Next is Phase 3, at the laser
+([`docs/first-burn.md`](docs/first-burn.md)).
 
 ---
 
@@ -1305,7 +1306,7 @@ Carried forward from Phase 0:
 
 The owner asked on 2026-12-10 for a choice of theme, with a new neutral
 default in ember orange and Aurora kept. Decision 27 has the whole of it.
-Work is on the branch `theme-picker`.
+It was built on the branch `theme-picker` and is merged (PR #14).
 
 ### Done
 
@@ -1359,8 +1360,9 @@ and the mode; close and reopen the app, and both are as they were left.
 The owner found in Studio that a crossing of two outlines is engraved as a
 hole (`docs/xtool-facts.md`, "Overlapping outlines cut holes"). Every filled
 layer is now welded when its SVG is written. Decision 28 has the whole of
-it. Work is on the branch `weld-overlaps`; this is shared code
-(`ember-export`, `ember-fixtures`), done by one session alone.
+it. It was built on the branch `weld-overlaps` and is merged (PR #17);
+this is shared code (`ember-export`, `ember-fixtures`), done by one session
+alone.
 
 ### Done
 
@@ -1424,10 +1426,9 @@ holes.
 
 1. **Check in Studio** with the monogram above: the letters filled right
    through where they cross.
-2. **A follow-up in `ember-trace`.** Its curve fitter leaves small loops
-   that cross themselves at some sharp corners; they were the specks in
-   the drawing golden files. The weld now removes them at export, but the
-   fitter could avoid making them.
+2. ~~**A follow-up in `ember-trace`.**~~ Done: the curve fitter no longer
+   leaves loops at sharp corners (workstream 1, "No loops at sharp
+   corners").
 
 ## Phase 3 — the real-world loop (needs the laser)
 
