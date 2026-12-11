@@ -850,8 +850,6 @@ mod tests {
         assert_eq!(without_unsafe(own), without_unsafe(workspace));
     }
 
-    /// The allowance is for the calls to WebView2 and nothing else: two
-    /// `unsafe` blocks, in `webview.rs`, in its Windows listener.
     #[test]
     fn a_drop_on_the_window_is_heard_here_and_never_by_the_web_view() {
         // Tauri's own handling of a drop is what keeps a dropped file from
@@ -865,6 +863,8 @@ mod tests {
         assert!(opening.contains("dropped::listen(&window);"));
     }
 
+    /// The allowance is for the calls to WebView2 and nothing else: two
+    /// `unsafe` blocks, in `webview.rs`, in its Windows listener.
     #[test]
     fn unsafe_code_is_allowed_for_webview2_alone() {
         let source = crate_folder().join("src");

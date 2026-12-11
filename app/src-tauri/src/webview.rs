@@ -91,6 +91,9 @@ pub struct Restarts {
     /// Whether the window is being made again: its closing is then not the
     /// end of the app.
     renewing: AtomicBool,
+    /// Whether the app has given up: it says so once, however many more of
+    /// the web view's processes end while it does.
+    given_up: AtomicBool,
 }
 
 impl Restarts {
@@ -106,6 +109,10 @@ impl Restarts {
             .recent
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        // Under the lock, so that two at once cannot both give up.
+        if self.given_up.load(Ordering::SeqCst) {
+            return Recovery::Nothing;
+        }
         while recent
             .front()
             .is_some_and(|&then| now.saturating_duration_since(then) >= WITHIN)
@@ -113,6 +120,7 @@ impl Restarts {
             recent.pop_front();
         }
         if recent.len() >= LIMIT {
+            self.given_up.store(true, Ordering::SeqCst);
             return Recovery::GiveUp;
         }
         recent.push_back(now);
@@ -313,8 +321,13 @@ mod tests {
         }
         let fourth = start + Duration::from_secs(40);
         assert_eq!(restarts.decide(Failed::Browser, fourth), Recovery::GiveUp);
-        assert_eq!(restarts.decide(Failed::Page, fourth), Recovery::GiveUp);
         assert!(!restarts.take_renewal(), "giving up makes no new window");
+        // It gives up once: what ends while it says so is left alone, even
+        // a minute later, since the app is closing.
+        assert_eq!(restarts.decide(Failed::Page, fourth), Recovery::Nothing);
+        let later = fourth + WITHIN * 2;
+        assert_eq!(restarts.decide(Failed::Browser, later), Recovery::Nothing);
+        assert!(!restarts.take_renewal());
         assert_eq!(restarts.count(), 3);
     }
 

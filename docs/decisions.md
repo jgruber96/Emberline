@@ -1377,7 +1377,8 @@ the five guards of decision 17 was loosened.
   stopped working three times within a minute and could not be shown
   again, naming a tool that hooks into other programs as a likely cause,
   and the app closes. A web view that ends at every start would otherwise
-  flicker without end.
+  flicker without end. It gives up once: anything that ends while the box
+  is up, or after, is left alone, so there is never a second box.
 - **The three calls need `unsafe`.** Reading the event's kind, finding the
   web view behind the controller Tauri hands over, and adding the handler
   are COM calls, which the `windows` crate declares unsafe; there is no
