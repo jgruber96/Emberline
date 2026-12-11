@@ -33,11 +33,7 @@ fn failed(error: Error) -> JsError {
 fn with_session<T>(work: impl FnOnce(&Session) -> Result<T, Error>) -> Result<T, JsError> {
     SESSION.with(|session| match session.borrow().as_ref() {
         Some(session) => work(session).map_err(failed),
-        None => Err(failed(Error::invalid(
-            "picture",
-            "",
-            "no picture is open",
-        ))),
+        None => Err(failed(Error::invalid("picture", "", "no picture is open"))),
     })
 }
 

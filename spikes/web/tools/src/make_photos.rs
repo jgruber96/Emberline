@@ -35,7 +35,11 @@ fn tinted(width: u32, height: u32, seed: u64) -> ember_core::Result<Pixels> {
 }
 
 fn run() -> ember_core::Result<()> {
-    let folder = PathBuf::from(std::env::args().nth(1).unwrap_or_else(|| "photos".to_owned()));
+    let folder = PathBuf::from(
+        std::env::args()
+            .nth(1)
+            .unwrap_or_else(|| "photos".to_owned()),
+    );
     std::fs::create_dir_all(&folder).map_err(|e| ember_core::Error::io(&folder, e))?;
     for (name, width, height) in [("photo-12mp", 4032, 3024), ("photo-45mp", 8192, 5464)] {
         let pixels = tinted(width, height, 2026)?;

@@ -160,7 +160,12 @@ impl Session {
 
     /// One stage of a draft, the whole page drawn `width` pixels wide, as a
     /// PNG, with its notes (`job preview`).
-    pub fn preview(&self, draft: &Draft, stage: &str, width: u32) -> Result<(Vec<u8>, Vec<String>)> {
+    pub fn preview(
+        &self,
+        draft: &Draft,
+        stage: &str,
+        width: u32,
+    ) -> Result<(Vec<u8>, Vec<String>)> {
         let stage: Stage = choice("stage", stage)?;
         let inputs = self.inputs();
         let page = match stage {
@@ -195,7 +200,10 @@ impl Session {
             size_px: PixelSize::new(width, height),
         };
         let drawn = ember_job::render::preview(draft, &inputs, stage, &view, None, &|| false)?;
-        Ok((ember_export::png::write_picture(&drawn.picture)?, drawn.notes))
+        Ok((
+            ember_export::png::write_picture(&drawn.picture)?,
+            drawn.notes,
+        ))
     }
 
     /// Every file of a ready draft, made at full size (`job export`). The

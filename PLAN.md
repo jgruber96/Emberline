@@ -1616,6 +1616,19 @@ Cambria's collection); set a name in one and export it. Then run
 | `fonts_list` gives the bundled fonts first, then the installed ones with what a draft records of each, and the refused files | `emberline-app` `job::tests::the_bundled_fonts_come_first_then_the_installed_ones` |
 | The text workspace lists bundled and installed fonts apart, records an installed one by family and style and a bundled one by id, says an installed one may not be elsewhere, lists the files that cannot be used; a font missing here is shown as such with the engine's problem, until another is chosen | `app/tests/adjust.test.tsx`, "the text workspace" |
 
+## Web spike (research, branch `web-spike`)
+
+Could the engine run in a browser, as WebAssembly, beside the desktop app?
+A research spike, not a feature: [`docs/web-spike.md`](docs/web-spike.md)
+has the findings, the measurements and a recommendation (build it later).
+Everything it built is in `spikes/web/`, its own Cargo workspace, which no
+CI job runs and nothing ships; [`spikes/web/README.md`](spikes/web/README.md)
+says how to build and run it. No existing code was changed.
+
+- [ ] For the owner: whether to add a CI job that builds the engine for
+      `wasm32-unknown-unknown` and checks a golden job's bytes there, so
+      the engine stays able to run in a browser (the doc's recommendation).
+
 ## Phase 3 — the real-world loop (needs the laser)
 
 Calibration import in Studio, burn the cards, read them back, one real job
