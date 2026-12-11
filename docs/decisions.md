@@ -268,7 +268,8 @@ fixture reads ENGRAVING.
 - **No network.** See decision 17.
 - The dev server uses port 1430, so it can run beside Marklet's on 1420.
 - The identifier is `us.darkstardev.emberline`, after Marklet's.
-- The icon is a placeholder drawn from the Aurora glow colours.
+- The icon is a placeholder drawn from the Aurora glow colours. *Since
+  decision 27 each theme has its own; the app's is Ember's.*
 
 ## 14. Continuous integration
 
@@ -1224,5 +1225,14 @@ neutral theme as the default and Aurora kept as a choice. This reverses the
   coloured text on a tint of the same colour. The tint went from 16 % (22 %
   for badges) to 10 %, which the owner allowed, so that the colours
   themselves needed less darkening.
-- **The icon stays as it is**, drawn in Aurora's glow (decision 13). An icon
-  in Ember's orange is the owner's to ask for.
+- **Each theme has its icon.** The owner asked for an Ember icon on
+  2026-12-10 and chose it from three candidates: the same mark, three
+  lines and a dot on Ember's charcoal, with the lines in three of Ember's
+  oranges, deepest at the top, and the dot a hot pale core in an orange
+  ring (`app/src/assets/icon-ember.svg`). Aurora's is the old icon,
+  unchanged (`icon-aurora.svg`). The title bar shows the icon of the theme
+  in use. The app's own icon files (`app/src-tauri/icons`, made with
+  `npx tauri icon src/assets/icon-ember.svg`, without the Android and iOS
+  folders it also makes) are Ember's, the default's, because Windows shows
+  them before any theme is read. Each icon is drawn only in its own theme's
+  colours (`tokens.test.ts`).

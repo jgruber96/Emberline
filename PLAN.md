@@ -1278,6 +1278,9 @@ Work is on the branch `theme-picker`.
       Aurora's light values and four of Ember's first ones were deepened
       to pass, and the chips' tint went from 16 % to 10 % (both allowed by
       the owner); `docs/aurora-theme.md` lists Aurora's changes.
+- [x] **An Ember icon**, chosen by the owner from three candidates (C,
+      the glowing ember). The app's icon files are made from it; the title
+      bar shows the icon of the theme in use.
 - [x] CLAUDE.md, decisions 13 and 27, the brief and `docs/aurora-theme.md`
       say so.
 
@@ -1303,12 +1306,8 @@ and the mode; close and reopen the app, and both are as they were left.
 | Every token a stylesheet uses is defined by every theme | `tokens.test.ts` "defines every token the stylesheets use" |
 | The theme and the mode are set, remembered and read back apart; an old stored mode is kept; only the mode reaches the native window | `app/tests/theme.test.ts` |
 | Settings offers both choices, starts on Ember and System, and switches and remembers each without touching the other | `app/tests/app.test.tsx` "the look, in Settings" |
-| The real app starts in Ember, and shows each theme's colours in light and dark | `app/tests/smoke/launch.mjs`, "The look" |
-
-### Not done
-
-- The app's icon is still drawn in Aurora's glow (decision 27). An Ember
-  icon is the owner's to ask for.
+| Each theme's icon is drawn in that theme's colours only | `tokens.test.ts` "draws each theme's icon…" |
+| The real app starts in Ember, and shows each theme's colours and icon in light and dark | `app/tests/smoke/launch.mjs`, "The look" |
 
 ## Phase 3 — the real-world loop (needs the laser)
 

@@ -569,6 +569,8 @@ async function main() {
   ]) {
     await press("Theme", label);
     check(`${theme}: the choice is marked`, (await chosen("Theme")) === label);
+    const icons = await page.evaluate("[...document.querySelectorAll('.app-icon')].filter((each) => getComputedStyle(each).display !== 'none' && each.complete && each.naturalWidth > 0).map((each) => each.className)");
+    check(`${theme}: the title bar shows the theme's own icon, and only that`, icons.length === 1 && icons[0].split(" ").includes(theme), icons);
     for (const [mode, choice] of [
       ["light", "Light"],
       ["dark", "Dark"],

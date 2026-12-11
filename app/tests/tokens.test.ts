@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import iconSvg from "../src/assets/icon.svg?raw";
+import auroraIconSvg from "../src/assets/icon-aurora.svg?raw";
+import emberIconSvg from "../src/assets/icon-ember.svg?raw";
 import appCss from "../src/styles/app.css?raw";
 import themeCss from "../src/styles/theme.css?raw";
 
@@ -287,12 +288,18 @@ describe("colours outside the theme file", () => {
     }
   });
 
-  it("draws the icon in the theme's colours and no others", () => {
-    const inIcon = writtenColours(iconSvg);
-    expect(inIcon.length).toBeGreaterThan(0);
-    const inTheme = new Set(all.flatMap((each) => [...each.declarations.values()]));
-    for (const colour of inIcon) {
-      expect(inTheme.has(colour), `the icon uses ${colour}, which is not in theme.css`).toBe(true);
+  it("draws each theme's icon in that theme's colours and no others", () => {
+    const icons: [Theme, string, string[]][] = [
+      ["ember", emberIconSvg, [SELECTORS.root, SELECTORS.emberDarkByChoice]],
+      ["aurora", auroraIconSvg, [SELECTORS.auroraLight, SELECTORS.auroraDarkByChoice]],
+    ];
+    for (const [theme, svg, selectors] of icons) {
+      const inIcon = writtenColours(svg);
+      expect(inIcon.length, theme).toBeGreaterThan(0);
+      const inTheme = new Set(selectors.flatMap((selector) => [...rule(selector).values()]));
+      for (const colour of inIcon) {
+        expect(inTheme.has(colour), `the ${theme} icon uses ${colour}, which is not one of ${theme}'s colours`).toBe(true);
+      }
     }
   });
 
