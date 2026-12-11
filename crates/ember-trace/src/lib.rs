@@ -2,6 +2,7 @@
 
 pub mod centreline;
 pub mod contour;
+mod crossing;
 pub mod feature;
 pub mod field;
 pub mod fit;

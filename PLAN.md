@@ -381,6 +381,44 @@ one builds what it left, in the owner's order.
       centrelines and as outlines (measured: 0.25 s, 0.4 s, 0.5 s). No
       speed work was needed to meet it.
 
+#### No loops at sharp corners
+
+The fitter could leave a small loop at a sharp corner, or a hook where a
+curve ran past its corner and came back. Studio fills by the even-odd rule,
+so each loop was cut out of the artwork as a speck (the weld of issue #15
+hid them in the golden drawings as islands).
+
+- [x] A traced contour never crosses itself, and no outline or hole of a
+      filled layer crosses another (`fit`, `crossing`, `outline`). Every
+      fitted curve is checked to stay within the tolerance of the points,
+      not just the points within the tolerance of it; none may leave or
+      reach a corner turned back against its side. A path that still
+      crosses itself is mended a stretch at a time with straight lines
+      through its points. The golden drawing SVGs changed: there are no
+      overlaps left to weld, so they keep their fitted curves.
+- [x] A corner of an outline lies on the ink, or no further from it than
+      the tolerance and what a picture loses of a point that sharp
+      (`fit::corner_at`). A pen stroke that ended in a round tip a few
+      pixels wide used to end in a spike over a millimetre long, where the
+      lines of its nearly parallel sides crossed; the rounding and the
+      fading of a lost point were also counted twice. The golden drawing SVGs changed
+      again: the spikes at their stroke ends are gone.
+- [x] Review of the pull request, fixed: no outline wraps a neighbour's speck
+      and no hole is left outside its outline, as well as none crossing
+      (`outline::apart`); a contour that passes through another exactly at
+      a corner of its own is told from one that touches it
+      (`crossing::crossing_each_other`); the contours are compared through
+      a grid of cells, not sorted along `x` only, which grew with the
+      square of their number on a page standing on end; the flattening the
+      check looks with is a share of the tolerance, in any units; a
+      crossing gives up the corner nearest it and no other
+      (`fit::uncrossed`), after drawing the stretches through every point;
+      and outlines running the wrong way are left out before they can
+      push a neighbour about. A busy page of 5760 stars on a strip 1200 mm
+      long now traces in 1.5 s standing on end and lying down; before, it
+      took 5.1 s standing and 1.4 s lying. The golden files did not
+      change.
+
 #### Not built
 
 Everything of brief section 4.1 is built. The minimum-feature check and
@@ -397,7 +435,10 @@ only a few pixels across (a faint 0.35 mm pencil line measures up to 0.2 mm
 wider, and takes up to two and a half times its true lines and curves); a
 solid area that fills most of a tile comes out hollow. A straightened page
 has the shape its sides appear to have unless its true shape is given, and
-a page is found only where desk shows along all four sides. The
+a page is found only where desk shows along all four sides. A stretch
+too narrow for the tolerance to fit without crossing, such as a spike or a
+bar a pixel or two wide, is drawn as straight lines through its points
+rather than the fewest curves. The
 minimum-feature check measures in whole pixels and forgives half of one; it
 reports the tips of sharp points; a thickened edge is a pixel's edge. A
 multi-tone trace loses a band of a middle tone three pixels wide or less
@@ -409,6 +450,8 @@ or part by a few hundredths of a millimetre.
 ```
 cargo test -p ember-trace                    # unit tests and the round trip
 cargo test -p ember-trace --test roundtrip   # the round trip alone
+cargo test -p ember-trace --test simple      # no traced contour crosses itself
+cargo test -p ember-trace --test corners     # no corner beyond the ink
 cargo test -p emberline-cli --test trace     # the command, on the fixtures
 
 cargo run -p emberline-cli -- trace testdata/fixtures/shapes/badge.png \
@@ -460,6 +503,14 @@ xTool Studio: the badge should measure 51.2 mm across.
 | Specks go and pinholes are filled, by extent and not by area; a hairline is not a speck | `region::tests` |
 | Outlines are closed, holes run the other way, the edge falls where the values say, diagonal neighbours are joined one way everywhere | `contour::tests`, `field::tests` |
 | A square is four lines and four exact corners, a circle a few smooth curves, a rounded rectangle four of each | `fit::tests` |
+| Traced drawings (in even light, in shadow, at an angle, faint pencil), shapes and lettering with sharp corners, and needle-sharp stars, soft and hard-edged, at four tolerances: no contour crosses itself and `weld::has_overlaps` finds nothing in any filled layer | `ember-trace` `tests/simple.rs` |
+| Every corner of the drawings traced in even light, in shadow and at an angle, at four tolerances, lies within twice the tolerance and a pixel of the traced points, more only by what a point that sharp loses | `ember-trace` `tests/corners.rs` |
+| A curve that loops over its points, reaches its corner from beyond it or leaves it across its side is refused; a path that crosses itself is drawn through its points; a thin bar and a sharp spike, turned three ways, never cross themselves at five tolerances | `fit::tests` |
+| A figure of eight, a loop in one curve, a hook, a cusp at a corner and a fold are found; a square, a circle and a sharp spike are not | `crossing::tests` |
+| Contours that cross are told from those that touch: at a corner, along a side, from inside, and passing through exactly at corners of their own; a point is inside, outside or on; long edges among many short ones are all looked at, and boxes found overlapping are those a pairwise search finds | `crossing::tests` |
+| A speck a letter's fitted outline wrapped is let out, a hole left outside its outline is taken back in, contours as they should be are left alone, and an outline running the wrong way pushes nothing about | `outline::tests` |
+| A crossing gives up the corner nearest it and keeps the other three | `fit::tests`, `a_crossing_gives_up_the_corner_nearest_it_and_no_other` |
+| A busy strip of stars traces as fast standing on end as lying down, within twice; measured 1.5 s each way for 5760 stars | `tests/budget.rs`, `perf_a_busy_page_standing_on_end_is_traced_as_fast_as_lying_down` (release build), and a short strip in every run |
 | A stroke comes back down its middle, crossing strokes end at one point, a ring is one loop, a thick stroke grows no whiskers | `centreline::tests` |
 | A pen drawing in shadow traces with the automatic threshold once flattened, at the bar of the drawing in even light less half a point (97.5%); as it is, the shadow is traced | `tests/roundtrip.rs`, `a_drawing_in_shadow_traces_once_it_is_flattened` |
 | A faint pencil drawing in grain does too: overlap 94%, the same strokes, at most two and a half times its lines and curves, the pencil measured within 0.2 mm | `tests/roundtrip.rs`, `a_faint_pencil_drawing_traces_once_it_is_flattened` |
