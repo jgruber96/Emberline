@@ -138,6 +138,25 @@ pub struct MaskStroke {
     pub points: Vec<Point>,
 }
 
+/// The subject of a photo as the engine found it (`ember_photo::subject`),
+/// kept with the job so that it is not looked for again. [`crate::subject`]
+/// finds it and reads it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Subject {
+    /// The box the subject was looked for in, in fractions of the picture
+    /// as it was opened.
+    pub region: Rect,
+    /// Whether the box was the engine's guess, rather than drawn by hand.
+    pub guessed: bool,
+    /// How much of the picture is subject, from 0 to 1; 0 where none was
+    /// found.
+    pub share: f64,
+    /// The mask, laid over the whole picture: a PNG of 8-bit grey, 255
+    /// where a pixel is all subject and 0 where it is none, in base64.
+    pub mask_png: String,
+}
+
 /// How a photo comes out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -171,8 +190,14 @@ pub struct PhotoAdjust {
     pub quarter_turns: u8,
     /// A fine turn, clockwise, in degrees.
     pub straighten_deg: f64,
-    /// The subject marked by hand; empty for none.
+    /// The subject marked by hand; empty for none. With a found subject,
+    /// the strokes are painted over it, each keeping or dropping what is
+    /// under it. With none, a stroke that keeps drops everything else.
     pub mask: Vec<MaskStroke>,
+    /// The subject as it was found, if it was looked for. A draft written
+    /// before there was one to find has no such key, and reads as `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subject: Option<Subject>,
     /// In stops.
     pub exposure: f64,
     /// -1 to 1.
@@ -202,6 +227,7 @@ impl Default for PhotoAdjust {
             quarter_turns: 0,
             straighten_deg: 0.0,
             mask: Vec::new(),
+            subject: None,
             exposure: 0.0,
             contrast: 0.0,
             local_contrast: 0.0,

@@ -15,11 +15,11 @@ ember-geom = { workspace = true }
 ember-text = { workspace = true }
 ember-sim = { workspace = true }
 ember-export = { workspace = true }
+ember-import = { workspace = true }
 libm = { workspace = true }
 serde = { workspace = true }
 
 [dev-dependencies]
-ember-import = { workspace = true }
 ember-fixtures = { workspace = true }
 serde_json = { workspace = true }
 

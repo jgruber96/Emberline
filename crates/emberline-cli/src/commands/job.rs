@@ -204,7 +204,7 @@ pub fn run(args: &Args, context: &Context) -> Result<()> {
             let stage: Stage = parse_choice("stage", stage)?;
             let inputs = loaded.inputs();
             let page = match stage {
-                Stage::Source => {
+                Stage::Source | Stage::Subject => {
                     let opened = loaded.picture.as_ref().ok_or_else(|| {
                         Error::invalid("preview", "stage", "a text job has no picture")
                     })?;

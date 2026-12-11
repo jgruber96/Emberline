@@ -6,12 +6,13 @@ use ember_core::geometry::PixelSize;
 use ember_core::job::{Operation, SourceKind};
 use ember_core::machine::{MachineProfile, RotaryMode};
 use ember_core::material::Material;
-use ember_core::raster::Picture;
+use ember_core::raster::{BitImage, BurnPixels, Picture};
 use ember_fixtures::Pixels;
 use ember_job::art::Opened;
 use ember_job::check::{Inputs, Limits, check};
 use ember_job::draft::{
-    BatchOutput, Draft, Measured, ObjectChoice, Rect, TextLayout, TextMode, TraceMode,
+    BatchOutput, Draft, MaskStroke, Measured, ObjectChoice, Point, Rect, TextLayout, TextMode,
+    TraceMode,
 };
 use ember_job::export::{Content, make, plan};
 use ember_job::render::{Stage, View, inspect, preview};
@@ -435,4 +436,209 @@ fn a_job_in_an_installed_font_is_set_where_the_font_is_and_named_where_it_is_not
             .contains("install it, or choose another font")
     );
     assert!(make(&draft, &elsewhere, "xTool Studio", &never).is_err());
+}
+
+#[test]
+fn a_photos_subject_is_found_kept_with_the_job_and_engraved_alone() {
+    let profile = MachineProfile::default();
+    let scene = ember_fixtures::subject::portrait(640, 480, 1).unwrap();
+    let picture = Opened {
+        picture: Picture::Rgb8(scene.picture.clone()),
+        notes: Vec::new(),
+    };
+    let limits = Limits::default();
+    let inputs = Inputs {
+        profile: &profile,
+        picture: Some(&picture),
+        logbook: &[],
+        limits: &limits,
+        fonts: &ember_job::fonts::NoInstalledFonts,
+    };
+    let mut draft = Draft::new(SourceKind::Photo, "Portrait", Some("p1".to_owned()));
+    draft.material = Some(material("wood"));
+
+    // The picture whole: the wall behind the head is engraved with it.
+    let dots = |draft: &Draft| {
+        let made = make(draft, &inputs, "xTool Studio", &never).unwrap();
+        let Content::Burn(raster) = &made.files[0].1 else {
+            panic!("a photo is a raster");
+        };
+        let BurnPixels::Dithered(bits) = &raster.pixels else {
+            panic!("dots");
+        };
+        bits.clone()
+    };
+    let whole_picture = dots(&draft);
+    let (width, height) = (whole_picture.width(), whole_picture.height());
+    let wall = |bits: &BitImage| {
+        (0..height / 4)
+            .flat_map(|y| (0..width / 5).map(move |x| (x, y)))
+            .filter(|&at| bits[at])
+            .count()
+    };
+    let hair = |bits: &BitImage| {
+        let (x, y) = (width / 2, height * 22 / 100);
+        (y - 4..y + 4)
+            .flat_map(|y| (x - 4..x + 4).map(move |x| (x, y)))
+            .filter(|&at| bits[at])
+            .count()
+    };
+    assert!(wall(&whole_picture) > 100, "{}", wall(&whole_picture));
+    assert!(hair(&whole_picture) > 32, "{}", hair(&whole_picture));
+
+    // Its subject, found with no help, goes into the draft.
+    let photo = draft.photo.as_mut().unwrap();
+    photo.subject = Some(ember_job::subject::find(&picture.picture, None, &photo.mask).unwrap());
+    let subject = photo.subject.clone().unwrap();
+    assert!(subject.guessed && subject.share > 0.25, "{}", subject.share);
+    let report = check(&draft, &inputs);
+    assert!(report.ready, "{:?}", report.problems);
+
+    // Shown over the photo: the same page as the picture itself, clear
+    // where the picture is left out.
+    let view = View {
+        area: Rect {
+            x: 0.0,
+            y: 0.0,
+            width: 640.0,
+            height: 480.0,
+        },
+        size_px: PixelSize::new(160, 120),
+    };
+    let Picture::Rgba8(alone) = preview(&draft, &inputs, Stage::Subject, &view, None, &never)
+        .unwrap()
+        .picture
+    else {
+        panic!("a preview is RGBA");
+    };
+    let Picture::Rgba8(source) = preview(&draft, &inputs, Stage::Source, &view, None, &never)
+        .unwrap()
+        .picture
+    else {
+        panic!("a preview is RGBA");
+    };
+    assert_eq!(alone[(80, 60)], source[(80, 60)], "the face");
+    assert_eq!(alone[(80, 110)], source[(80, 110)], "the jacket");
+    assert_eq!(alone[(5, 5)][3], 0, "the wall");
+    assert_eq!(alone[(150, 30)][3], 0, "the wall");
+
+    // Engraved: nothing of the wall, and the subject as dark as before
+    // (dot for dot it differs: an error-diffusion dither carries what is
+    // left over from the wall into the head, and there is none now).
+    let subject_alone = dots(&draft);
+    assert_eq!(wall(&subject_alone), 0);
+    assert!(hair(&subject_alone).abs_diff(hair(&whole_picture)) <= 3);
+
+    // Saved with the job, and the same job when it is read again.
+    let json = ember_core::json::to_json(&draft).unwrap();
+    assert!(json.contains("\"mask_png\""));
+    let read: Draft = ember_core::json::from_json(&json).unwrap();
+    assert_eq!(read, draft);
+    assert_eq!(dots(&read), subject_alone);
+
+    // A stroke of the brush since then counts at once, in the preview and
+    // in the file: the top left corner of the wall is brushed back in.
+    let photo = draft.photo.as_mut().unwrap();
+    photo.mask.push(MaskStroke {
+        keep: true,
+        radius: 0.05,
+        points: vec![Point { x: 0.05, y: 0.05 }, Point { x: 0.1, y: 0.05 }],
+    });
+    let Picture::Rgba8(brushed) = preview(&draft, &inputs, Stage::Subject, &view, None, &never)
+        .unwrap()
+        .picture
+    else {
+        panic!("a preview is RGBA");
+    };
+    assert_eq!(brushed[(10, 6)], source[(10, 6)]);
+    assert_eq!(brushed[(150, 30)][3], 0);
+    assert!(wall(&dots(&draft)) > 20);
+
+    // A draft from before there was a subject to find has no such key,
+    // reads as it did, and is written back without one.
+    let mut before = draft.clone();
+    before.photo.as_mut().unwrap().subject = None;
+    let json = ember_core::json::to_json(&before).unwrap();
+    assert!(!json.contains("subject"));
+    assert_eq!(ember_core::json::from_json::<Draft>(&json).unwrap(), before);
+}
+
+#[test]
+fn a_subject_that_was_not_found_or_does_not_read_is_a_problem_and_nothing_is_exported() {
+    let profile = MachineProfile::default();
+    // Nothing stands out in a picture that is one grey all over.
+    let picture = Opened {
+        picture: Picture::Gray8(ember_core::raster::GrayImage::new(200, 150, 128).unwrap()),
+        notes: Vec::new(),
+    };
+    let limits = Limits::default();
+    let inputs = Inputs {
+        profile: &profile,
+        picture: Some(&picture),
+        logbook: &[],
+        limits: &limits,
+        fonts: &ember_job::fonts::NoInstalledFonts,
+    };
+    let mut draft = Draft::new(SourceKind::Photo, "Grey", Some("p1".to_owned()));
+    draft.material = Some(material("wood"));
+    assert!(check(&draft, &inputs).ready);
+
+    let found = ember_job::subject::find(&picture.picture, None, &[]).unwrap();
+    assert_eq!(found.share, 0.0);
+    draft.photo.as_mut().unwrap().subject = Some(found.clone());
+    let report = check(&draft, &inputs);
+    assert!(!report.ready);
+    let problem = report
+        .problems
+        .iter()
+        .find(|p| p.field == "photo.subject")
+        .unwrap();
+    assert!(
+        problem.message.contains("no subject was found"),
+        "{}",
+        problem.message
+    );
+    let error = make(&draft, &inputs, "xTool Studio", &never).unwrap_err();
+    assert_eq!(error.kind(), ErrorKind::Invalid);
+
+    // Brushed in by hand, there is something to engrave again.
+    draft.photo.as_mut().unwrap().mask.push(MaskStroke {
+        keep: true,
+        radius: 0.2,
+        points: vec![Point { x: 0.5, y: 0.5 }],
+    });
+    assert!(check(&draft, &inputs).ready);
+
+    // A mask that was damaged in the file says so, at its own field.
+    draft.photo.as_mut().unwrap().subject = Some(ember_job::draft::Subject {
+        mask_png: "AAAA".to_owned(),
+        ..found
+    });
+    let report = check(&draft, &inputs);
+    assert!(!report.ready);
+    assert!(
+        report
+            .problems
+            .iter()
+            .any(|p| p.field == "photo.subject.mask_png"),
+        "{:?}",
+        report.problems
+    );
+
+    // And only a photo has a subject to show.
+    let view = View {
+        area: Rect {
+            x: 0.0,
+            y: 0.0,
+            width: 200.0,
+            height: 150.0,
+        },
+        size_px: PixelSize::new(40, 30),
+    };
+    let clip = Draft::new(SourceKind::ClipArt, "Clip", Some("p1".to_owned()));
+    let error = preview(&clip, &inputs, Stage::Subject, &view, None, &never).unwrap_err();
+    assert!(
+        error.to_string().contains("only a photo has a subject"),
+        "{error}"
+    );
 }
