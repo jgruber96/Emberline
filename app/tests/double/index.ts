@@ -18,11 +18,11 @@
 
 import type { Channel } from "@tauri-apps/api/core";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import type { CardSetup, EngineErrorData, JobDraft, LogbookEntry, MachineProfile, MaterialInput, Operation, PictureSource, Point, Preferences, PreviewStage, Progress, SourceKind, View } from "../../src/lib/engine-types";
+import type { CardSetup, EngineErrorData, JobDraft, LogbookEntry, MachineProfile, MaskStroke, MaterialInput, Operation, PictureSource, Point, Preferences, PreviewStage, Progress, Rect, SourceKind, View } from "../../src/lib/engine-types";
 import { SAMPLE_FILES, SAMPLE_FOLDERS, fileName, sampleFile } from "./files";
 import { jobCheck, jobNew } from "./job";
 import { CHOICES, DO_NOT_LASER, materialCheck, profileProblems, profileReport } from "./reference";
-import { thumbnail } from "./render";
+import { subjectFind, thumbnail } from "./render";
 import { BUILTIN_PROFILE, cancelled, copy, forget, freshPreferences, openPictures, remember, state } from "./state";
 import { FONTS, REFUSED_FONTS } from "./text";
 import {
@@ -205,6 +205,10 @@ const table: Record<string, Handler> = {
   trace_find_page: ({ picture }: { picture: string }) => {
     const scene = openPictures.get(picture)?.scene;
     return scene?.kind === "art" && scene.page && scene.outside < 0.5 ? copy(scene.page) : null;
+  },
+  subject_find: async ({ picture, region, strokes, task }: { picture: string; region: Rect | null; strokes: MaskStroke[]; task?: string }, progress) => {
+    await work(task, progress, "Finding the subject", 2, 250);
+    return subjectFind(picture, region, strokes);
   },
   fonts_list: () => ({ fonts: FONTS.map(({ id, name, bundled, font, detail }) => ({ id, name, bundled, font, detail })), refused: REFUSED_FONTS }),
   names_import: ({ path }: { path: string }) => {

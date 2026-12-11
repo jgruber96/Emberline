@@ -8,3 +8,4 @@ pub mod export;
 pub mod fonts;
 pub mod render;
 pub mod report;
+pub mod subject;

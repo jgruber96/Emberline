@@ -34,6 +34,7 @@ import type {
   MachineProfile,
   Material,
   MaterialCheck,
+  MaskStroke,
   MaterialInput,
   Materials,
   Operation,
@@ -47,8 +48,10 @@ import type {
   ProfileReport,
   Progress,
   ReadBack,
+  Rect,
   FoundCard,
   SourceKind,
+  Subject,
   TraceReport,
   View,
 } from "./engine-types";
@@ -234,6 +237,14 @@ export const traceInspect = (draft: JobDraft, running: Running = {}): Promise<Tr
 
 /** The engine's first guess at where the page is in a photographed drawing. */
 export const traceFindPage = (picture: string): Promise<[Point, Point, Point, Point] | null> => call<[Point, Point, Point, Point] | null>("trace_find_page", { picture });
+
+/**
+ * Looks for the subject of a photo: inside `region`, a box in fractions of
+ * the picture, or with null in a box of the engine's own guessing; with the
+ * brush's strokes as what is known to be subject and what is known not to be.
+ * What comes back goes into the draft as `photo.subject`.
+ */
+export const subjectFind = (picture: string, region: Rect | null, strokes: MaskStroke[], running: Running = {}): Promise<Subject> => call<Subject>("subject_find", { picture, region, strokes }, running);
 
 /** The fonts that can be used: the bundled ones, then the installed ones; and the font files that cannot. */
 export const fontsList = (): Promise<FontList> => call<FontList>("fonts_list");

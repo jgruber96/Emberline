@@ -7,7 +7,7 @@
  */
 
 import * as engine from "../lib/engine";
-import { toEngineError, type EngineError, type ExportReport, type JobDraft, type JobReport, type PictureSource, type Progress, type SourceKind } from "../lib/engine";
+import { toEngineError, type EngineError, type ExportReport, type JobDraft, type JobReport, type PictureSource, type Progress, type Rect, type SourceKind } from "../lib/engine";
 import { createStore, useStore } from "../lib/store";
 import { timing } from "../lib/timing";
 
@@ -84,6 +84,45 @@ export function editDraft(edit: (draft: JobDraft) => void): void {
   checkSoon();
 }
 
+// ---- A photo's subject
+
+let finding: AbortController | null = null;
+
+/**
+ * Has the engine look for the subject of the photo, with the strokes of the
+ * brush as they stand: in `region`, a box in fractions of the picture, or
+ * with null in a box of its own guessing. What it finds goes into the draft.
+ * Answers false when the search was overtaken by a later one, or by another
+ * picture, and so came to nothing; it fails as the engine's command does.
+ */
+export async function findSubject(region: Rect | null): Promise<boolean> {
+  const { draft, picture } = jobStore.get();
+  if (!draft?.photo || !picture) return false;
+  finding?.abort();
+  const controller = new AbortController();
+  finding = controller;
+  try {
+    const found = await engine.subjectFind(picture.id, region, draft.photo.mask, { signal: controller.signal });
+    // A search that has been overtaken, or whose picture has been put away, found nothing anyone asked for.
+    if (finding !== controller || jobStore.get().picture?.id !== picture.id) return false;
+    editDraft((each) => {
+      if (each.photo) each.photo.subject = found;
+    });
+    return true;
+  } finally {
+    if (finding === controller) finding = null;
+  }
+}
+
+/** Forgets the found subject, and calls off a search for one that is still running, so that it does not come back. */
+export function forgetSubject(): void {
+  finding?.abort();
+  finding = null;
+  editDraft((each) => {
+    if (each.photo) each.photo.subject = null;
+  });
+}
+
 /** Looks at another name of a batch. */
 export const showItem = (item: number): void => change({ item });
 
@@ -94,6 +133,8 @@ let opening: AbortController | null = null;
 async function start(source: SourceKind, picture: string | null): Promise<void> {
   // The material and the object chosen so far go with the owner to the new source.
   const keep = jobStore.get().draft;
+  finding?.abort();
+  finding = null;
   try {
     const draft = await engine.jobNew(source, picture, keep);
     change({ draft, report: null, current: false, failure: null, item: 0, exported: null });
@@ -197,6 +238,8 @@ export const noteExport = (exported: ExportReport): void => change({ exported })
 export function newJob(): void {
   opening?.abort();
   opening = null;
+  finding?.abort();
+  finding = null;
   clearTimeout(timer);
   asked++;
   const picture = jobStore.get().picture;

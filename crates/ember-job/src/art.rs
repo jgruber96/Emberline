@@ -8,7 +8,7 @@
 use ember_core::error::{Error, Result};
 use ember_core::geometry::{PixelSize, Size};
 use ember_core::job::Operation;
-use ember_core::raster::{BurnRaster, LinearImage, Picture, Raster};
+use ember_core::raster::{BurnRaster, Picture};
 use ember_core::units::{LineInterval, Mm};
 use ember_core::vector::{Point as VPoint, VectorArt};
 use ember_core::warp::Warp;
@@ -33,8 +33,8 @@ use ember_trace::tones::{TonesOptions, trace_tones};
 use crate::fonts::InstalledFonts;
 
 use crate::draft::{
-    Draft, Invert, MaskStroke, PhotoAdjust, PhotoOutput, TextAdjust, TextAlign, TextLayout,
-    TextMode, ThresholdChoice, TraceAdjust, TraceMode,
+    Draft, Invert, PhotoAdjust, PhotoOutput, TextAdjust, TextAlign, TextLayout, TextMode,
+    ThresholdChoice, TraceAdjust, TraceMode,
 };
 
 /// A picture the draft names, as the caller opened it.
@@ -160,72 +160,11 @@ pub fn photo_settings(adjust: &PhotoAdjust, source: PixelSize) -> Settings {
     }
 }
 
-/// The side of the mask a photo is marked on: the brush need not be
-/// finer, and the pipeline stretches it over the picture.
-const MASK_PX: u32 = 512;
-
-/// The subject marked by the brush, as a mask: 1 kept, 0 dropped. With a
-/// stroke that keeps, everything else is dropped; with only strokes that
-/// drop, everything else is kept.
-fn mask(strokes: &[MaskStroke], size: PixelSize) -> Result<Option<LinearImage>> {
-    if strokes.is_empty() {
-        return Ok(None);
-    }
-    let longest = size.width.max(size.height).max(1);
-    let scale = f64::from(MASK_PX.min(longest)) / f64::from(longest);
-    let (w, h) = (
-        (f64::from(size.width) * scale).round().max(1.0),
-        (f64::from(size.height) * scale).round().max(1.0),
-    );
-    let start = if strokes.iter().any(|s| s.keep) {
-        0.0
-    } else {
-        1.0
-    };
-    let mut image: LinearImage = Raster::new(w as u32, h as u32, start)?;
-    for stroke in strokes {
-        let radius = (stroke.radius * w).max(0.5);
-        let value = if stroke.keep { 1.0 } else { 0.0 };
-        let points: Vec<(f64, f64)> = stroke.points.iter().map(|p| (p.x * w, p.y * h)).collect();
-        let segments: Vec<((f64, f64), (f64, f64))> = match points.as_slice() {
-            [] => Vec::new(),
-            [one] => vec![(*one, *one)],
-            many => many.windows(2).map(|pair| (pair[0], pair[1])).collect(),
-        };
-        for (a, b) in segments {
-            let (left, right) = (a.0.min(b.0) - radius, a.0.max(b.0) + radius);
-            let (top, bottom) = (a.1.min(b.1) - radius, a.1.max(b.1) + radius);
-            for y in (top.floor().max(0.0) as u32)..(bottom.ceil().min(h) as u32) {
-                for x in (left.floor().max(0.0) as u32)..(right.ceil().min(w) as u32) {
-                    let p = (f64::from(x) + 0.5, f64::from(y) + 0.5);
-                    if distance_to_segment(p, a, b) <= radius
-                        && let Some(pixel) = image.get_mut(x, y)
-                    {
-                        *pixel = value;
-                    }
-                }
-            }
-        }
-    }
-    Ok(Some(image))
-}
-
-fn distance_to_segment(p: (f64, f64), a: (f64, f64), b: (f64, f64)) -> f64 {
-    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
-    let length = dx * dx + dy * dy;
-    let t = if length == 0.0 {
-        0.0
-    } else {
-        (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / length).clamp(0.0, 1.0)
-    };
-    let (x, y) = (a.0 + t * dx - p.0, a.1 + t * dy - p.1);
-    (x * x + y * y).sqrt()
-}
-
-/// The photo as the pipeline takes it, with its mask.
+/// The photo as the pipeline takes it, with its mask: the subject that was
+/// found and what was brushed in and out by hand ([`crate::subject`]).
 pub fn photo_source(adjust: &PhotoAdjust, picture: &Picture) -> Result<Source> {
     let source = Source::new(picture);
-    Ok(match mask(&adjust.mask, picture.size())? {
+    Ok(match crate::subject::coverage(adjust, picture.size())? {
         Some(mask) => source.with_mask(&mask),
         None => source,
     })
@@ -730,7 +669,7 @@ pub fn preview_interval(size_mm: Size, longest_px: u32) -> Result<LineInterval> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::draft::{Point, Rect};
+    use crate::draft::Rect;
     use crate::fonts::NoInstalledFonts;
 
     #[test]
@@ -753,28 +692,6 @@ mod tests {
         assert!((crop.x - 100.0).abs() < 1e-6, "{crop:?}");
         assert!((crop.y - 0.0).abs() < 1e-6, "{crop:?}");
         assert!((crop.width - 100.0).abs() < 1e-6 && (crop.height - 200.0).abs() < 1e-6);
-    }
-
-    #[test]
-    fn a_mask_keeps_what_is_brushed_in_and_drops_what_is_brushed_out() {
-        let keep = MaskStroke {
-            keep: true,
-            radius: 0.1,
-            points: vec![Point { x: 0.5, y: 0.5 }],
-        };
-        let image = mask(std::slice::from_ref(&keep), PixelSize::new(100, 100))
-            .unwrap()
-            .unwrap();
-        assert_eq!(*image.get(50, 50).unwrap(), 1.0);
-        assert_eq!(*image.get(2, 2).unwrap(), 0.0);
-        let drop = MaskStroke {
-            keep: false,
-            ..keep
-        };
-        let image = mask(&[drop], PixelSize::new(100, 100)).unwrap().unwrap();
-        assert_eq!(*image.get(50, 50).unwrap(), 0.0);
-        assert_eq!(*image.get(2, 2).unwrap(), 1.0);
-        assert!(mask(&[], PixelSize::new(10, 10)).unwrap().is_none());
     }
 
     #[test]

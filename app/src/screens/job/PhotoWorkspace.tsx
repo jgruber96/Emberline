@@ -3,22 +3,28 @@
  * and how the picture becomes laser dots.
  *
  * Every adjustment is a value in the draft; the engine draws what it does.
- * The crop and the mask are drawn on the picture as it was opened, in
- * fractions of it, which is how the draft holds them.
+ * The crop, the subject's box and the brush are drawn on the picture as it
+ * was opened, in fractions of it, which is how the draft holds them.
+ *
+ * The subject is the engine's to find (`subject_find`). What it found is in
+ * the draft, and the engine draws it alone (the `subject` stage), which is
+ * laid here over the original with the rest shaded. A stroke of the brush
+ * made while there is a found subject has it looked for again, with the
+ * strokes as what is known of it.
  */
 
 import { useRef, useState } from "react";
-import { Banner, Button, Fact, IconButton, NumberField, Section, Segmented, Select, Slider, Switch, problemFor } from "../../components/controls";
+import { Banner, Button, Fact, IconButton, NumberField, Section, Segmented, Select, Slider, Switch, problemFor, sentence } from "../../components/controls";
 import { PicturePane, WHOLE_PAGE, type Frame, type PageView, type Tool } from "../../components/PicturePane";
 import * as engine from "../../lib/engine";
-import type { DitherMethod, JobDraft, MaskStroke, PhotoAdjust, Point, PreviewStage, Rect } from "../../lib/engine";
+import { toEngineError, type DitherMethod, type JobDraft, type MaskStroke, type PhotoAdjust, type Point, type PreviewStage, type Rect, type Running, type View } from "../../lib/engine";
 import { degrees, number } from "../../lib/format";
 import { useLoaded } from "../../state/app";
-import { editDraft, useJob } from "../../state/job";
+import { editDraft, findSubject, forgetSubject, useJob } from "../../state/job";
 import { LayerPanel } from "./LayerPanel";
 
 type Stage = Extract<PreviewStage, "source" | "prepared" | "output">;
-type Mode = "look" | "crop" | "keep" | "drop";
+type Mode = "look" | "crop" | "box" | "keep" | "drop";
 
 const STAGES: { value: Stage; label: string }[] = [
   { value: "source", label: "Original" },
@@ -30,10 +36,14 @@ const editPhoto = (edit: (photo: PhotoAdjust) => void) => editDraft((draft) => d
 
 const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
 
-/** The crop and the mask strokes, drawn over the original. */
-function Marks({ frame, photo, size, stroke, crop }: { frame: Frame; photo: PhotoAdjust; size: { width: number; height: number }; stroke: MaskStroke | null; crop: Rect | null }) {
+/** The crop, the subject's box and the strokes of the brush, drawn over the original. */
+function Marks({ frame, photo, size, stroke, crop, box }: { frame: Frame; photo: PhotoAdjust; size: { width: number; height: number }; stroke: MaskStroke | null; crop: Rect | null; box: Rect | null }) {
   const toPane = (point: Point) => frame.toPane({ x: point.x * size.width, y: point.y * size.height });
   const shown = crop ?? photo.crop;
+  // The box being drawn, or the one a subject was found in.
+  const around = box ?? (photo.subject && photo.subject.share > 0 ? photo.subject.region : null);
+  const boxCorner = around ? toPane(around) : null;
+  const boxFar = around ? toPane({ x: around.x + around.width, y: around.y + around.height }) : null;
   const path = (each: MaskStroke) => each.points.map((point, index) => `${index === 0 ? "M" : "L"}${toPane(point).x} ${toPane(point).y}`).join(" ");
   const corner = shown ? toPane(shown) : null;
   const far = shown ? toPane({ x: shown.x + shown.width, y: shown.y + shown.height }) : null;
@@ -42,6 +52,7 @@ function Marks({ frame, photo, size, stroke, crop }: { frame: Frame; photo: Phot
       {[...photo.mask, ...(stroke ? [stroke] : [])].map((each, index) => (
         <path key={index} className={`stroke ${each.keep ? "keep" : "drop"}`} d={path(each)} strokeWidth={Math.max(2, each.radius * 2 * size.width * frame.scale)} />
       ))}
+      {boxCorner && boxFar && <rect className="subject-box" x={boxCorner.x} y={boxCorner.y} width={boxFar.x - boxCorner.x} height={boxFar.y - boxCorner.y} />}
       {corner && far && (
         <>
           <path className="crop-shade" fillRule="evenodd" d={`M0 0H${frame.box.width}V${frame.box.height}H0Z M${corner.x} ${corner.y}H${far.x}V${far.y}H${corner.x}Z`} />
@@ -67,10 +78,16 @@ export function PhotoWorkspace() {
   // What is being drawn, until the pointer is lifted.
   const [stroke, setStroke] = useState<MaskStroke | null>(null);
   const [crop, setCrop] = useState<Rect | null>(null);
+  const [box, setBox] = useState<Rect | null>(null);
+  // Whether the subject is being looked for, and why the last search failed.
+  const [looking, setLooking] = useState(false);
+  const [findFailure, setFindFailure] = useState<string | null>(null);
+  const searches = useRef(0);
   const start = useRef<Point | null>(null);
   // The same, for the pointer's handlers, which can run several times before a render.
   const strokeRef = useRef<MaskStroke | null>(null);
   const cropRef = useRef<Rect | null>(null);
+  const boxRef = useRef<Rect | null>(null);
   const showStroke = (next: MaskStroke | null) => {
     strokeRef.current = next;
     setStroke(next);
@@ -79,6 +96,10 @@ export function PhotoWorkspace() {
     cropRef.current = next;
     setCrop(next);
   };
+  const showBox = (next: Rect | null) => {
+    boxRef.current = next;
+    setBox(next);
+  };
 
   const size = picture ? { width: picture.size_px.width, height: picture.size_px.height } : null;
   const page = stage === "source" ? size : (report?.design_size_mm ?? null);
@@ -86,50 +107,92 @@ export function PhotoWorkspace() {
   const method = choices.dither_methods.find((each) => each.id === photo.dither_method);
   const toFraction = (point: Point): Point => (size ? { x: clamp01(point.x / size.width), y: clamp01(point.y / size.height) } : point);
 
-  // The crop and the brush work on the original, so choosing one shows it.
+  const showOriginal = () => {
+    if (stage === "source") return;
+    setStage("source");
+    setView(WHOLE_PAGE);
+  };
+  // The crop, the box and the brush work on the original, so choosing one shows it.
   const chooseMode = (next: Mode) => {
     setMode(next);
-    if (next !== "look" && stage !== "source") {
-      setStage("source");
-      setView(WHOLE_PAGE);
+    if (next !== "look") showOriginal();
+  };
+
+  const subject = photo.subject ?? null;
+  /** Has the subject looked for: in `region`, or with null wherever the engine guesses it is. */
+  const find = async (region: Rect | null) => {
+    const mine = ++searches.current;
+    setLooking(true);
+    setFindFailure(null);
+    try {
+      await findSubject(region);
+    } catch (error) {
+      if (mine === searches.current) setFindFailure(sentence(toEngineError(error).message));
+    } finally {
+      if (mine === searches.current) setLooking(false);
     }
   };
+  /** Changes the strokes of the brush. A found subject is looked for again where it was, with the strokes as they now stand. */
+  const brush = (edit: (photo: PhotoAdjust) => void) => {
+    editPhoto(edit);
+    if (subject) void find(subject.guessed ? null : subject.region);
+  };
+
+  /** A rectangle dragged out over the original, in fractions of it: shown as it grows, and handed over when the pointer is lifted. */
+  const dragged = (current: () => Rect | null, show: (rect: Rect | null) => void, done: (rect: Rect) => void): Tool => ({
+    down: (point) => {
+      start.current = toFraction(point);
+      show({ ...start.current, width: 0, height: 0 });
+    },
+    move: (point) => {
+      const from = start.current;
+      if (!from) return;
+      const to = toFraction(point);
+      show({ x: Math.min(from.x, to.x), y: Math.min(from.y, to.y), width: Math.abs(to.x - from.x), height: Math.abs(to.y - from.y) });
+    },
+    up: () => {
+      const drawn = current();
+      start.current = null;
+      show(null);
+      // A click without a drag is no rectangle.
+      if (drawn && drawn.width > 0.01 && drawn.height > 0.01) done(drawn);
+    },
+  });
 
   const tool: Tool | null =
     stage !== "source" || mode === "look"
       ? null
       : mode === "crop"
-        ? {
-            down: (point) => {
-              start.current = toFraction(point);
-              showCrop({ ...start.current, width: 0, height: 0 });
-            },
-            move: (point) => {
-              const from = start.current;
-              if (!from) return;
-              const to = toFraction(point);
-              showCrop({ x: Math.min(from.x, to.x), y: Math.min(from.y, to.y), width: Math.abs(to.x - from.x), height: Math.abs(to.y - from.y) });
-            },
-            up: () => {
-              const drawn = cropRef.current;
-              start.current = null;
-              showCrop(null);
-              // A click without a drag is not a crop.
-              if (drawn && drawn.width > 0.01 && drawn.height > 0.01) editPhoto((each) => (each.crop = drawn));
-            },
-          }
-        : {
-            down: (point) => showStroke({ keep: mode === "keep", radius, points: [toFraction(point)] }),
-            move: (point) => {
-              const current = strokeRef.current;
-              if (current) showStroke({ ...current, points: [...current.points, toFraction(point)] });
-            },
-            up: () => {
-              const drawn = strokeRef.current;
-              showStroke(null);
-              if (drawn) editPhoto((each) => each.mask.push(drawn));
-            },
-          };
+        ? dragged(
+            () => cropRef.current,
+            showCrop,
+            (drawn) => editPhoto((each) => (each.crop = drawn)),
+          )
+        : mode === "box"
+          ? dragged(
+              () => boxRef.current,
+              showBox,
+              (drawn) => void find(drawn),
+            )
+          : {
+              down: (point) => showStroke({ keep: mode === "keep", radius, points: [toFraction(point)] }),
+              move: (point) => {
+                const current = strokeRef.current;
+                if (current) showStroke({ ...current, points: [...current.points, toFraction(point)] });
+              },
+              up: () => {
+                const drawn = strokeRef.current;
+                showStroke(null);
+                if (drawn) brush((each) => each.mask.push(drawn));
+              },
+            };
+
+  // What is engraved of the picture, where that is not all of it: the engine draws it alone, and the pane lays it over the original.
+  const alone =
+    stage === "source" && (subject || photo.mask.length > 0)
+      ? { request: JSON.stringify([draft.picture, subject, photo.mask]), draw: (view: View, running: Running) => engine.jobPreview(draft, "subject", view, null, running) }
+      : null;
+  const nothingFound = problem("subject");
 
   return (
     <div className="workspace">
@@ -142,7 +205,8 @@ export function PhotoWorkspace() {
         label={`The photo: ${STAGES.find((each) => each.value === stage)?.label.toLowerCase()}`}
         dotPitch={stage === "output" ? (layer?.line_interval?.mm ?? null) : null}
         tool={tool}
-        overlay={stage === "source" && size ? (frame) => <Marks frame={frame} photo={photo} size={size} stroke={stroke} crop={crop} /> : undefined}
+        over={alone}
+        overlay={stage === "source" && size ? (frame) => <Marks frame={frame} photo={photo} size={size} stroke={stroke} crop={crop} box={box} /> : undefined}
         empty="Choose a picture in the first step."
         tools={
           <Segmented
@@ -179,7 +243,31 @@ export function PhotoWorkspace() {
         </Section>
 
         <Section title="Subject">
-          <p className="muted small">Paint over what to keep, or what to leave out; everything else is kept as it is. Without strokes, the whole picture is engraved.</p>
+          <p className="muted small">Have the subject found, and only it is engraved. Where the picture is busy, draw a box round the subject first; then brush over what to keep and what to leave out. With no subject and no strokes, the whole picture is engraved.</p>
+          <div className="row wrap">
+            <Button
+              disabled={!picture || looking}
+              onClick={() => {
+                showOriginal();
+                void find(null);
+              }}
+            >
+              {looking ? "Looking…" : "Find the subject"}
+            </Button>
+            <Button className={mode === "box" ? "on" : undefined} aria-pressed={mode === "box"} disabled={!picture} onClick={() => chooseMode(mode === "box" ? "look" : "box")}>
+              {mode === "box" ? "Drag a box over the original" : "Draw a box round it"}
+            </Button>
+            <Button disabled={!subject && !looking} onClick={forgetSubject}>
+              Forget the subject
+            </Button>
+          </div>
+          {findFailure && <Banner tone="caution">{findFailure}</Banner>}
+          {subject && nothingFound && <Banner tone="caution">{sentence(nothingFound)}</Banner>}
+          {subject && subject.share > 0 && (
+            <p className="muted small" role="status">
+              The subject is {number(subject.share * 100, 0)} % of the picture, found in {subject.guessed ? "a box the engine chose" : "the box you drew"}.
+            </p>
+          )}
           <div className="row wrap">
             <Segmented
               label="Brush"
@@ -195,10 +283,10 @@ export function PhotoWorkspace() {
           <Slider label="Brush size" value={radius} min={0.005} max={0.15} step={0.005} show={(value) => `${number(value * 200, 0)} %`} onChange={setRadius} />
           <div className="row">
             <span className="grow muted small">{photo.mask.length === 0 ? "No strokes" : `${photo.mask.length} ${photo.mask.length === 1 ? "stroke" : "strokes"}`}</span>
-            <Button disabled={photo.mask.length === 0} onClick={() => editPhoto((each) => each.mask.pop())}>
+            <Button disabled={photo.mask.length === 0} onClick={() => brush((each) => each.mask.pop())}>
               Undo a stroke
             </Button>
-            <Button disabled={photo.mask.length === 0} onClick={() => editPhoto((each) => (each.mask = []))}>
+            <Button disabled={photo.mask.length === 0} onClick={() => brush((each) => (each.mask = []))}>
               Clear
             </Button>
           </div>

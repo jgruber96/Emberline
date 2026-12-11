@@ -4,7 +4,7 @@
  */
 import { act } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import type { JobDraft, View } from "../src/lib/engine";
+import type { JobDraft, MaskStroke, Rect, View } from "../src/lib/engine";
 import { standIn } from "./double";
 import { all, button, click, close, field, fill, page, says, settle, text, under } from "./helpers/app";
 import { adjusting, dialog } from "./helpers/job";
@@ -18,6 +18,11 @@ const lastDraft = (): JobDraft => standIn.calls().filter((call) => call.command 
 
 /** The last picture the interface asked for. */
 const lastPreview = () => standIn.calls().filter((call) => call.command === "job_preview").at(-1)?.args as { stage: string; view: View; item: number | null } | undefined;
+
+/** What the engine was last asked to find a subject with. */
+const lastSearch = () => standIn.calls().filter((call) => call.command === "subject_find").at(-1)?.args as { picture: string; region: Rect | null; strokes: MaskStroke[] } | undefined;
+
+const searches = () => standIn.calls().filter((call) => call.command === "subject_find").length;
 
 const stage = (name: string) => click(button(name, page().querySelector('[aria-label="What is shown"]') as HTMLElement));
 
@@ -149,6 +154,113 @@ describe("the photo workspace", () => {
     expect(all(".marks .stroke.keep")).toHaveLength(1);
     await click("Undo a stroke");
     expect(lastDraft().photo?.mask).toEqual([]);
+  });
+
+  it("has the engine find the subject, keeps it in the draft and shows it over the original", async () => {
+    await adjusting("Photo", "lighthouse-45mp.jpg");
+    expect(lastDraft().photo?.subject ?? null).toBeNull();
+    expect(button("Forget the subject").disabled).toBe(true);
+    await click("Find the subject");
+    // Left to the engine: no box, and no strokes yet.
+    expect(lastSearch()).toMatchObject({ picture: lastDraft().picture, region: null, strokes: [] });
+    const subject = lastDraft().photo?.subject;
+    expect(subject?.guessed).toBe(true);
+    expect(subject?.share).toBeGreaterThan(0);
+    expect(subject?.mask_png.length).toBeGreaterThan(20);
+    expect(says()).toContain("found in a box the engine chose");
+    // Shown on the original: the subject alone, as the engine draws it, over the picture shaded; and the box it was found in.
+    expect(text('[aria-label="What is shown"] [aria-pressed="true"], [aria-label="What is shown"] [aria-checked="true"]')).toBe("Original");
+    const drawn = standIn.calls().filter((call) => call.command === "job_preview");
+    expect(drawn.some((call) => call.args.stage === "subject" && (call.args.draft as JobDraft).photo?.subject)).toBe(true);
+    expect(all(".pane-picture")).toHaveLength(2);
+    expect(all(".pane-shade")).toHaveLength(1);
+    expect(all(".marks .subject-box")).toHaveLength(1);
+
+    await click("Forget the subject");
+    expect(lastDraft().photo?.subject).toBeNull();
+    expect(all(".pane-shade")).toHaveLength(0);
+    expect(all(".pane-picture")).toHaveLength(1);
+    expect(says()).not.toContain("The subject is");
+  });
+
+  it("looks for the subject inside a box drawn round it", async () => {
+    await adjusting("Photo", "lighthouse-45mp.jpg");
+    await click("Draw a box round it");
+    expect(lastPreview()?.stage).toBe("source");
+    // A click without a drag is no box, and nothing is looked for.
+    await drag({ x: 100, y: 100 }, { x: 101, y: 100 });
+    expect(searches()).toBe(0);
+    await drag({ x: 100, y: 100 }, { x: 420, y: 300 });
+    const region = lastSearch()?.region;
+    expect(region?.width).toBeGreaterThan(0.3);
+    expect(region?.height).toBeGreaterThan(0.3);
+    expect(lastDraft().photo?.subject).toMatchObject({ guessed: false, region });
+    expect(says()).toContain("found in the box you drew");
+    // Another box takes the place of the first.
+    await drag({ x: 200, y: 150 }, { x: 400, y: 280 });
+    expect(lastDraft().photo?.subject?.region.width).toBeLessThan(region?.width ?? 0);
+  });
+
+  it("has a found subject looked for again when the brush corrects it", async () => {
+    await adjusting("Photo", "lighthouse-45mp.jpg");
+    // Without a found subject the brush stands alone, and the engine is asked for nothing.
+    await click(button("Leave out", page().querySelector('[aria-label="Brush"]') as HTMLElement));
+    await drag({ x: 60, y: 60 }, { x: 120, y: 70 });
+    expect(lastDraft().photo?.mask).toHaveLength(1);
+    expect(searches()).toBe(0);
+    // What the brush leaves is shown as a found subject is.
+    expect(all(".pane-shade")).toHaveLength(1);
+
+    // The strokes already made go with the search.
+    await click("Draw a box round it");
+    await drag({ x: 100, y: 100 }, { x: 420, y: 300 });
+    const region = lastSearch()?.region;
+    expect(lastSearch()?.strokes).toHaveLength(1);
+    const before = lastDraft().photo?.subject?.share ?? 0;
+
+    // A stroke more, and the subject is looked for again in the same box, with both.
+    await click(button("Keep", page().querySelector('[aria-label="Brush"]') as HTMLElement));
+    await drag({ x: 40, y: 380 }, { x: 600, y: 380 });
+    expect(searches()).toBe(2);
+    expect(lastSearch()).toMatchObject({ region });
+    expect(lastSearch()?.strokes.map((stroke) => stroke.keep)).toEqual([false, true]);
+    expect(lastDraft().photo?.subject?.share).toBeGreaterThan(before);
+    expect(lastDraft().photo?.subject?.guessed).toBe(false);
+
+    // Taking a stroke back is a change to what is known as well.
+    await click("Undo a stroke");
+    expect(searches()).toBe(3);
+    expect(lastSearch()?.strokes).toHaveLength(1);
+    expect(lastDraft().photo?.subject?.share).toBeCloseTo(before, 6);
+    // A subject the engine guessed is looked for again by guessing, not in the box it guessed.
+    await click("Find the subject");
+    await click("Clear");
+    expect(lastSearch()).toMatchObject({ region: null, strokes: [] });
+  });
+
+  it("says so where no subject is found, and why a search failed", async () => {
+    // The stand-in reads no subject in a logo, as the engine's guess reads none in a picture it cannot make out.
+    await adjusting("Photo", "club-logo.png");
+    await click("Find the subject");
+    expect(lastDraft().photo?.subject).toMatchObject({ guessed: true, share: 0 });
+    expect(says()).toContain("No subject was found in the picture, so nothing of it would be engraved");
+    expect(says()).not.toContain("The subject is");
+    expect(all(".marks .subject-box")).toHaveLength(0);
+    // A box round it finds it.
+    await click("Draw a box round it");
+    await drag({ x: 100, y: 100 }, { x: 420, y: 300 });
+    expect(says()).not.toContain("No subject was found");
+    expect(says()).toContain("found in the box you drew");
+
+    // A search the engine refuses leaves what was found, and says why.
+    const found = lastDraft().photo?.subject;
+    standIn.failNext("subject_find", { kind: "invalid", message: "invalid subject: region: the box round the subject lies outside the picture", problems: [{ field: "region", message: "the box round the subject lies outside the picture" }] });
+    await drag({ x: 150, y: 150 }, { x: 400, y: 300 });
+    expect(says()).toContain("Invalid subject: region: the box round the subject lies outside the picture");
+    expect(lastDraft().photo?.subject).toEqual(found);
+    // The next search that works takes the words away.
+    await drag({ x: 150, y: 150 }, { x: 400, y: 300 });
+    expect(says()).not.toContain("lies outside the picture");
   });
 
   it("offers the dither methods under their headings, and a halftone's angle and frequency", async () => {

@@ -12,7 +12,7 @@ emberline-cli [--profile <FILE>] [--json] <COMMAND>
 |---|---|---|
 | `import <FILE>` | read a picture (PNG, JPEG or HEIC) and say what it is; `--output` writes it as a PNG, upright | works |
 | `trace <FILE> -o <SVG>` | raster to clean vector: filled shapes (`--mode outline`) or single strokes down the middle of pen lines (`--mode centreline`), at the size given with `--width-mm` or `--height-mm`; `--preview` writes the threshold as a PNG | works; `--flatten`, `--straighten`, `--mode tones` and the minimum-feature check too |
-| `photo convert`, `preview`, `methods`, `settings` | photo to laser dots on the machine grid, every dither method, grayscale output, inversion from the material | works |
+| `photo convert`, `preview`, `methods`, `settings` | photo to laser dots on the machine grid, every dither method, grayscale output, inversion from the material; `--isolate` engraves the subject alone, found in the box `--isolate-box` gives or in one that is guessed, and `--isolate-mask` writes what was found | works |
 | `geom flat`, `rotary`, `warp`, `fit`, `advise` | placement and margins, cylinder and taper maths, warping vector artwork, the fit check, the rotary mode advisor | works |
 | `text line`, `arc`, `circle`, `monogram`, `batch`, `fonts` | names and text as outlines, in a bundled font, a font installed on the computer or a font file | works |
 | `sim preview`, `compare`, `card`, `read`, `logbook` | the burn preview, the four calibration cards, reading a grey ramp back, the logbook (`record`, `show`, `list`, `apply`) | works |
@@ -26,6 +26,7 @@ emberline-cli [--profile <FILE>] [--json] <COMMAND>
 | `job example` | an example job document; `--output` writes it to a file | works |
 | `job check <FILE>` | check a job against the machine; show its pixel grid; warn if its material is on the do-not-laser list | works |
 | `job new`, `report`, `preview`, `export` | a whole job from a draft, as the app keeps it: start one, say everything that follows from it, draw any stage, write its files and job sheet in one step | works |
+| `job subject <DRAFT> -o <DRAFT>` | find the subject of a photo draft, in the box `--box` gives or in one that is guessed, and write the draft with it; `--clear` forgets it | works |
 
 ## Conventions
 

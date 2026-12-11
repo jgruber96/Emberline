@@ -32,6 +32,11 @@ pub enum Stage {
     /// The picture as it was opened, upright; its page is measured in the
     /// picture's pixels.
     Source,
+    /// A photo's subject alone: the picture as it was opened, clear where
+    /// it is left out of the engraving, by the subject that was found and
+    /// by the brush. Its page is measured in the picture's pixels, as the
+    /// `source` stage's is, so the one lies exactly over the other.
+    Subject,
     /// After the adjustments: the toned photo, or the drawing in black and
     /// white.
     Prepared,
@@ -175,6 +180,49 @@ pub(crate) fn sample_picture(
     sample(
         rgba.size(),
         |x, y| rgba.get(x, y).copied().unwrap_or([0; 4]),
+        page,
+        view,
+    )
+}
+
+/// A photo with what is left out of the engraving made clear: each pixel's
+/// alpha is multiplied by how much of it is covered, the mask stretched
+/// smoothly over the picture as the photo pipeline stretches it.
+fn subject_alone(
+    photo: &crate::draft::PhotoAdjust,
+    picture: &Picture,
+    view: &View,
+) -> Result<RgbaImage> {
+    let size = picture.size();
+    let page = (f64::from(size.width), f64::from(size.height));
+    let Some(mask) = crate::subject::coverage(photo, size)? else {
+        return sample_picture(picture, page, view);
+    };
+    let rgba = picture.to_rgba8();
+    let across = f64::from(mask.width()) / page.0;
+    let down = f64::from(mask.height()) / page.1;
+    // The mask between the centres of its pixels, by the four nearest.
+    let covered = |x: u32, y: u32| -> f64 {
+        let fx = ((f64::from(x) + 0.5) * across - 0.5).clamp(0.0, f64::from(mask.width() - 1));
+        let fy = ((f64::from(y) + 0.5) * down - 0.5).clamp(0.0, f64::from(mask.height() - 1));
+        let (x0, y0) = (fx as u32, fy as u32);
+        let (x1, y1) = (
+            (x0 + 1).min(mask.width() - 1),
+            (y0 + 1).min(mask.height() - 1),
+        );
+        let (tx, ty) = (fx - f64::from(x0), fy - f64::from(y0));
+        let at = |x: u32, y: u32| f64::from(mask[(x, y)]);
+        let top = at(x0, y0) * (1.0 - tx) + at(x1, y0) * tx;
+        let bottom = at(x0, y1) * (1.0 - tx) + at(x1, y1) * tx;
+        top * (1.0 - ty) + bottom * ty
+    };
+    sample(
+        rgba.size(),
+        |x, y| {
+            let mut pixel = rgba.get(x, y).copied().unwrap_or([0; 4]);
+            pixel[3] = (f64::from(pixel[3]) * covered(x, y)).round() as u8;
+            pixel
+        },
         page,
         view,
     )
@@ -429,6 +477,23 @@ pub fn preview(
             .ok_or_else(|| Error::invalid("preview", "picture", "a text job has no picture"))?;
         return Ok(Drawn {
             picture: picture(&opened.picture, view)?.picture,
+            notes,
+        });
+    }
+    if stage == Stage::Subject {
+        let photo = match (draft.source, &draft.photo) {
+            (SourceKind::Photo, Some(photo)) => photo,
+            _ => {
+                return Err(Error::invalid(
+                    "preview",
+                    "stage",
+                    "only a photo has a subject",
+                ));
+            }
+        };
+        let opened = inputs.picture.ok_or_else(|| missing("picture"))?;
+        return Ok(Drawn {
+            picture: Picture::Rgba8(subject_alone(photo, &opened.picture, view)?),
             notes,
         });
     }

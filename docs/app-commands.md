@@ -138,6 +138,7 @@ The questions this document left open, and how the code answers them:
 | [`job_preview`](#job_preview) | yes | `ember-photo`, `ember-trace`, `ember-text`, `ember-geom`, `ember-sim` |
 | [`trace_inspect`](#trace_inspect) | yes | `ember-trace` |
 | [`trace_find_page`](#trace_find_page) | | `ember-trace` |
+| [`subject_find`](#subject_find) | yes | `ember-photo` (`subject`) |
 | [`fonts_list`](#fonts_list), [`names_import`](#names_import) | | `ember-text` |
 | [`job_export_plan`](#job_export_plan) | | `ember-export` |
 | [`job_export`](#job_export) | yes | every engine crate, `ember-export` |
@@ -383,6 +384,7 @@ null. Returns `Preview`: the picture, and `notes`.
 | Stage | What it shows | Its page |
 |---|---|---|
 | `source` | the picture as it was opened, upright | the picture, in its own pixels |
+| `subject` | a photo's subject alone: the picture as it was opened, clear where it is left out | the picture, as for `source` |
 | `prepared` | after the adjustments: the toned photo, or the drawing in black and white | the design, in millimetres |
 | `output` | what goes to the laser: the dots (black is laser on), or the paths in their layers' colours | the design |
 | `burn` | the predicted burn on the material (brief 4.5) | the design |
@@ -393,6 +395,13 @@ design page, undistorted, which is how the piece will look; the warp for a
 tumbler belongs to the file that is exported, not to what is shown.
 
 Text has no `prepared` stage; asking for it fails as `unsupported`.
+
+Only a photo has a `subject` stage; for anything else it fails as
+`invalid`. It is drawn from `photo.subject` and `photo.mask` alone, so
+it is what the tone and the dots are then made from. The interface lays it
+over the `source` stage of the same view, with the source shaded, to show
+what was found; the engine chooses no colour for that. With no found
+subject and no strokes it is the whole picture.
 
 The side-by-side comparison of brief 4.5 is two calls with the same view and
 two drafts that differ in a dither method or an interval.
@@ -410,6 +419,33 @@ interface draws a mark round each; the engine thickens them when
 `picture`: an opened picture's id. Returns the four corners of the page in
 the picture, clockwise from top left, in fractions of its width and height;
 or null if no page is found.
+
+#### `subject_find`
+
+Long. `picture`: an opened picture's id. `region`: a box round the subject,
+as a `Rect` in fractions of the picture as it was opened, or null to have
+the engine guess one. `strokes`: the strokes of the brush, as
+`MaskStroke[]`, taken as what is known to be subject (a stroke that keeps)
+and known not to be (one that leaves out); empty for none. Returns
+`Subject`: the box it was looked for in, whether that box was a guess, how
+much of the picture is subject, and the mask itself as a PNG in base64.
+
+The interface puts the answer into the draft as `photo.subject`, where it
+is saved with the job; it never reads the mask. Setting `photo.subject`
+to null forgets it. While there is a found subject, the interface calls
+this again after each change to the strokes, with the same box (null if
+the box was a guess), so the brush corrects what was found and does not
+merely paint over it; strokes not yet answered for still count at once,
+because the engine lays every stroke over the found mask (`ember-job`,
+`subject`).
+
+Where nothing is found, the answer has a `share` of 0 and an empty mask.
+That is not a failure of the command: `job_check` then reports a problem
+at `photo.subject`, in words the interface shows as they are. A box with
+none of it on the picture, or with no size, fails as `invalid`; one that
+overhangs the picture is cut to it. The search
+cannot be stopped once begun (it takes about a quarter of a second for a
+12-megapixel photo); a task cancelled before it begins does not begin.
 
 #### `fonts_list`
 
