@@ -150,6 +150,7 @@ pub fn trace_field_centreline(mut field: Field, options: &CentrelineOptions) -> 
     let fit = FitOptions {
         tolerance: tolerance_px,
         corner_radius: CORNER_RADIUS_PX,
+        on_edge: false,
     };
     let place = |contour: Contour| onto_page(contour, pixel_mm, options.size_mm);
     let mut paths = Vec::with_capacity(strokes.len());

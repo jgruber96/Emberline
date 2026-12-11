@@ -58,15 +58,22 @@ pub struct FitOptions {
     /// the rounding, in the points' units. A blurred or anti-aliased picture
     /// rounds every corner by about its blur.
     pub corner_radius: f64,
+    /// Whether the points are the edge of the shape itself, as a traced
+    /// outline's are. A corner then lies beyond them only by what the
+    /// picture lost of its point. The points of a centreline are a middle
+    /// worked out from the ink, rounded at every turn by up to the pen's
+    /// width, and its corners lie where the lines of the sides cross.
+    pub on_edge: bool,
 }
 
 impl FitOptions {
     /// Options with the given tolerance and the usual corner rounding, of
-    /// one unit.
+    /// one unit. The points are an edge.
     pub fn new(tolerance: f64) -> Self {
         Self {
             tolerance,
             corner_radius: 1.0,
+            on_edge: true,
         }
     }
 
@@ -81,6 +88,7 @@ impl FitOptions {
         Self {
             tolerance: positive(self.tolerance, 0.5),
             corner_radius: positive(self.corner_radius, 1.0),
+            on_edge: self.on_edge,
         }
     }
 }
@@ -648,15 +656,63 @@ struct Joint {
     corner: bool,
 }
 
-/// How far the crossing of two sides' lines may be from where the sides
-/// meet in the points, for a turn of `angle`: a few tolerances, and what a
-/// corner of that angle loses of its point, to rounding and to the picture
-/// fading out where the shape is narrower than a pixel. Both grow as the
-/// corner gets sharper; the allowance stops growing at twelve.
-fn corner_allowance(angle: f64, options: &FitOptions) -> f64 {
+/// What a corner turning by `angle` loses of its point in a picture, as far
+/// as where the lines of its sides cross: to rounding, where the corner is
+/// rounded off at `FitOptions::corner_radius`, or to the picture fading out
+/// where the shape is narrower than a pixel. These are two accounts of one
+/// loss, and the picture loses what the larger says: a point rounded off at
+/// a pixel's radius is two pixels across where it ends, and has not faded.
+/// Both grow as the corner gets sharper, until it is a needle.
+fn lost_point(angle: f64, options: &FitOptions) -> f64 {
     let sharpness = 1.0 / libm::cos(angle / 2.0).max(0.05);
-    let lost = options.corner_radius * (sharpness - 1.0) + 0.5 * sharpness;
-    ((4.0 * options.tolerance).max(2.5) + lost).min(12.0)
+    let rounded = options.corner_radius * (sharpness - 1.0);
+    let faded = 0.5 * libm::tan(angle / 2.0).min(20.0);
+    rounded.max(faded)
+}
+
+/// How far the crossing of two sides' lines may be from where the sides
+/// meet in the points, for a turn of `angle`, for the joint to be a corner:
+/// a few tolerances, since the sides' directions are not known exactly, and
+/// what a corner of that angle loses of its point. The allowance stops
+/// growing at twelve.
+fn corner_allowance(angle: f64, options: &FitOptions) -> f64 {
+    ((4.0 * options.tolerance).max(2.5) + lost_point(angle, options)).min(12.0)
+}
+
+/// Where to put a corner turning by `angle`, between run `a` and run `b`,
+/// which follows it, whose sides' lines cross at `crossing`.
+///
+/// That is where the lines cross, unless the points are an edge
+/// (`FitOptions::on_edge`) and it lies further from the points between the
+/// two runs than the tolerance and what the corner can have lost of its
+/// point. Then the crossing is no lost point but a guess from sides that
+/// run nearly side by side, as at the round end of a pen stroke, where a
+/// stroke a few pixels wide would end in a spike a millimetre long. The
+/// corner is brought back towards the nearest point, to as far from it as
+/// it may be.
+fn corner_at(
+    points: &[Point],
+    a: &Run,
+    b: &Run,
+    crossing: Point,
+    angle: f64,
+    options: &FitOptions,
+) -> Point {
+    let mut nearest = points[a.last];
+    let mut index = a.last;
+    while index != b.first {
+        index = (index + 1) % points.len();
+        if points[index].distance(crossing) < nearest.distance(crossing) {
+            nearest = points[index];
+        }
+    }
+    let reach = options.tolerance + lost_point(angle, options);
+    let away = crossing.distance(nearest);
+    if !options.on_edge || away <= reach {
+        crossing
+    } else {
+        nearest + (crossing - nearest) * (reach / away)
+    }
 }
 
 /// The joint between run `a` and run `b`, which follows it.
@@ -692,21 +748,26 @@ fn joint(points: &[Point], a: &Run, b: &Run, options: &FitOptions) -> Joint {
         return smooth;
     }
 
+    let corner = || Joint {
+        at: corner_at(points, a, b, crossing, angle, options),
+        corner: true,
+    };
     // Two sides that are each long enough to be known straight, meeting at
     // a plain angle, make a corner. A curve gentle enough to have sides
     // that pass for straight turns less than this from one to the next.
     if a.bend == Bend::Straight && b.bend == Bend::Straight && angle >= PLAIN_CORNER {
-        return Joint {
-            at: crossing,
-            corner: true,
-        };
+        return corner();
     }
     // Otherwise the question is the one a person would ask: could a smooth
     // curve go round here? If one does, within the tolerance, there is no
     // corner.
-    Joint {
-        at: crossing,
-        corner: !smooth_curve_passes(points, a, b, options),
+    if smooth_curve_passes(points, a, b, options) {
+        Joint {
+            at: crossing,
+            corner: false,
+        }
+    } else {
+        corner()
     }
 }
 
@@ -1824,6 +1885,7 @@ mod tests {
     const SOFT: FitOptions = FitOptions {
         tolerance: 0.25,
         corner_radius: 1.0,
+        on_edge: true,
     };
 
     /// Points about one unit apart along the closed polygon through
@@ -2065,6 +2127,7 @@ mod tests {
             let options = FitOptions {
                 tolerance,
                 corner_radius: f64::NAN,
+                on_edge: true,
             };
             let contour = fit_closed(&square, &options).unwrap();
             assert_eq!(contour.segments.len(), 4, "tolerance {tolerance}");

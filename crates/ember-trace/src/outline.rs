@@ -212,6 +212,7 @@ pub(crate) fn fit_shapes(
     let fit = FitOptions {
         tolerance: tolerance_px,
         corner_radius: CORNER_RADIUS_PX,
+        on_edge: true,
     };
     // Every contour that can be fitted, in order: each shape's outline,
     // then its holes.

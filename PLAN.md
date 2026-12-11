@@ -396,6 +396,13 @@ hid them in the golden drawings as islands).
       crosses itself is mended a stretch at a time with straight lines
       through its points. The golden drawing SVGs changed: there are no
       overlaps left to weld, so they keep their fitted curves.
+- [x] A corner of an outline lies on the ink, or no further from it than
+      the tolerance and what a picture loses of a point that sharp
+      (`fit::corner_at`). A pen stroke that ended in a round tip a few
+      pixels wide used to end in a spike over a millimetre long, where the lines
+      of its nearly parallel sides crossed; the rounding and the fading of
+      a lost point were also counted twice. The golden drawing SVGs changed
+      again: the spikes at their stroke ends are gone.
 
 #### Not built
 
@@ -416,8 +423,7 @@ has the shape its sides appear to have unless its true shape is given, and
 a page is found only where desk shows along all four sides. A stretch
 too narrow for the tolerance to fit without crossing, such as a spike or a
 bar a pixel or two wide, is drawn as straight lines through its points
-rather than the fewest curves; a pen stroke ending in a narrow point can
-get its corner some way past the ink. The
+rather than the fewest curves. The
 minimum-feature check measures in whole pixels and forgives half of one; it
 reports the tips of sharp points; a thickened edge is a pixel's edge. A
 multi-tone trace loses a band of a middle tone three pixels wide or less
@@ -430,6 +436,7 @@ or part by a few hundredths of a millimetre.
 cargo test -p ember-trace                    # unit tests and the round trip
 cargo test -p ember-trace --test roundtrip   # the round trip alone
 cargo test -p ember-trace --test simple      # no traced contour crosses itself
+cargo test -p ember-trace --test corners     # no corner beyond the ink
 cargo test -p emberline-cli --test trace     # the command, on the fixtures
 
 cargo run -p emberline-cli -- trace testdata/fixtures/shapes/badge.png \
@@ -482,6 +489,7 @@ xTool Studio: the badge should measure 51.2 mm across.
 | Outlines are closed, holes run the other way, the edge falls where the values say, diagonal neighbours are joined one way everywhere | `contour::tests`, `field::tests` |
 | A square is four lines and four exact corners, a circle a few smooth curves, a rounded rectangle four of each | `fit::tests` |
 | Traced drawings (in even light, in shadow, at an angle, faint pencil), shapes and lettering with sharp corners, and needle-sharp stars, soft and hard-edged, at four tolerances: no contour crosses itself and `weld::has_overlaps` finds nothing in any filled layer | `ember-trace` `tests/simple.rs` |
+| Every corner of the drawings traced in even light, in shadow and at an angle, at four tolerances, lies within twice the tolerance and a pixel of the traced points, more only by what a point that sharp loses | `ember-trace` `tests/corners.rs` |
 | A curve that loops over its points, reaches its corner from beyond it or leaves it across its side is refused; a path that crosses itself is drawn through its points; a thin bar and a sharp spike, turned three ways, never cross themselves at five tolerances | `fit::tests` |
 | A figure of eight, a loop in one curve, a hook, a cusp at a corner and a fold are found; a square, a circle and a sharp spike are not | `crossing::tests` |
 | A stroke comes back down its middle, crossing strokes end at one point, a ring is one loop, a thick stroke grows no whiskers | `centreline::tests` |
