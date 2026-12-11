@@ -197,6 +197,86 @@ pub struct Shot {
 ///
 /// Without `corners` the page must be the same size as the photo.
 pub fn photograph(page: &Plane, shot: &Shot) -> Result<GrayImage> {
+    take(page, shot, &|_, _| shot.desk)
+}
+
+/// Photographs a page lying on a desk that is not one even tone: `desk` is
+/// its tone at every pixel of the photo, before the light falls on it, and
+/// must be the size of the photo. `shot.desk` is not used. Everything else
+/// is as [`photograph`] does it.
+pub fn photograph_over(page: &Plane, shot: &Shot, desk: &Plane) -> Result<GrayImage> {
+    if (desk.width(), desk.height()) != (shot.width, shot.height) {
+        return Err(Error::invalid(
+            "shot",
+            "desk",
+            format!(
+                "the desk must be the size of the photo, {} x {} px; it is {}",
+                shot.width,
+                shot.height,
+                desk.size()
+            ),
+        ));
+    }
+    take(page, shot, &|x, y| desk[(x, y)])
+}
+
+/// A cluttered desk to photograph a page on, `width` by `height` pixels:
+/// the grain of wood in two tones, and over it things left lying about,
+/// some light and some as dark as ink, square ones among them. The same
+/// `seed` draws the same desk.
+pub fn busy_desk(width: u32, height: u32, seed: u64) -> Result<Plane> {
+    let mut rng = Rng::new(seed);
+    let (w, h) = (f64::from(width), f64::from(height));
+    // The grain: bands across the desk that wander a little.
+    let period = rng.range(0.03, 0.06) * w.max(h);
+    let phase = rng.range(0.0, 1.0);
+    let mut desk = Plane::from_fn(width, height, |x, y| {
+        let (x, y) = (f64::from(x), f64::from(y));
+        let wander = 0.15 * period * crate::math::sin_cos(y / (0.37 * period)).0;
+        let along = (x + wander) / period + phase;
+        let band = along - along.floor();
+        if band < 0.35 { 0.42 } else { 0.55 }
+    })?;
+    // Things on it: rectangles and discs of every tone, from about a tenth
+    // of the desk's shorter side down to a fiftieth.
+    let shorter = w.min(h);
+    for _ in 0..40 {
+        let size = rng.range(0.02, 0.1) * shorter;
+        let (cx, cy) = (rng.range(0.0, w), rng.range(0.0, h));
+        let tone = if rng.uniform() < 0.5 {
+            rng.range(0.02, 0.15)
+        } else {
+            rng.range(0.6, 0.95)
+        };
+        let shape = rng.uniform();
+        let (half_w, half_h) = if shape < 0.4 {
+            // A square.
+            (size / 2.0, size / 2.0)
+        } else {
+            (size / 2.0, rng.range(0.3, 1.5) * size / 2.0)
+        };
+        let disc = shape > 0.8;
+        let from_y = (cy - half_h).max(0.0) as u32;
+        let to_y = ((cy + half_h).ceil().max(0.0) as u32).min(height);
+        let from_x = (cx - half_w).max(0.0) as u32;
+        let to_x = ((cx + half_w).ceil().max(0.0) as u32).min(width);
+        for y in from_y..to_y {
+            for x in from_x..to_x {
+                let (dx, dy) = (
+                    (f64::from(x) + 0.5 - cx) / half_w,
+                    (f64::from(y) + 0.5 - cy) / half_h,
+                );
+                if !disc || dx * dx + dy * dy <= 1.0 {
+                    desk[(x, y)] = tone;
+                }
+            }
+        }
+    }
+    Ok(desk)
+}
+
+/// Takes the photograph: `desk` is the desk's tone at a pixel of the photo.
+fn take(page: &Plane, shot: &Shot, desk: &dyn Fn(u32, u32) -> f64) -> Result<GrayImage> {
     let (width, height) = (shot.width, shot.height);
     let mut photo = match shot.corners {
         None => {
@@ -227,7 +307,7 @@ pub fn photograph(page: &Plane, shot: &Shot) -> Result<GrayImage> {
                     let on_page = to_page.apply(Point::new(f64::from(x) + ox, f64::from(y) + oy));
                     sum += match sample(page, on_page) {
                         Some(cover) => shot.paper * (1.0 - cover) + shot.ink * cover,
-                        None => shot.desk,
+                        None => desk(x, y),
                     };
                 }
                 sum / 4.0
@@ -534,5 +614,39 @@ mod tests {
         assert_eq!(sample(&plane, pt(-0.01, 0.5)), None);
         assert_eq!(sample(&plane, pt(2.01, 0.5)), None);
         assert_eq!(sample(&plane, pt(f64::NAN, 0.5)), None);
+    }
+
+    #[test]
+    fn a_busy_desk_is_the_same_for_the_same_seed_and_has_dark_and_light_things_on_it() {
+        let desk = busy_desk(400, 300, 7).unwrap();
+        assert_eq!(desk, busy_desk(400, 300, 7).unwrap());
+        assert_ne!(desk, busy_desk(400, 300, 8).unwrap());
+        let values = desk.as_slice();
+        // The grain is two tones between; the things are darker and lighter.
+        assert!(values.iter().any(|&value| value < 0.2));
+        assert!(values.iter().any(|&value| value > 0.6));
+        assert!(values.iter().any(|&value| (value - 0.42).abs() < 1e-9));
+        assert!(values.iter().any(|&value| (value - 0.55).abs() < 1e-9));
+    }
+
+    #[test]
+    fn a_page_photographed_over_a_desk_shows_the_desk_round_it() {
+        let shot = Shot {
+            corners: Some(QUAD),
+            ..plain_shot(320, 240)
+        };
+        let desk = Plane::from_fn(320, 240, |x, _| if x < 10 { 0.0 } else { 1.0 }).unwrap();
+        let photo = photograph_over(&page(100, 80), &shot, &desk).unwrap();
+        // Off the page: the desk as it lies there; on it, the paper.
+        assert_eq!(photo[(2, 120)], quantize(0.0));
+        assert_eq!(photo[(310, 230)], quantize(1.0));
+        assert_eq!(photo[(160, 40)], quantize(0.9));
+        // The same as a plain photograph where the desk is even.
+        let even = Plane::from_fn(320, 240, |_, _| 0.2).unwrap();
+        assert_eq!(
+            photograph_over(&page(100, 80), &shot, &even).unwrap(),
+            photograph(&page(100, 80), &shot).unwrap()
+        );
+        assert!(photograph_over(&page(100, 80), &shot, &busy_desk(32, 24, 1).unwrap()).is_err());
     }
 }

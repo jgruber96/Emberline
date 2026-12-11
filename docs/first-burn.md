@@ -172,13 +172,15 @@ written: bitmap mode "Passthrough" for a file in dots, "Grayscale" for one
 in power, and the lines per cm in the file's name (`ramp-dots-125.png` is
 125). Set the power and speed from step 3, and burn.
 
-**Read the ramp back.** Photograph the burned dithered ramp square on,
-evenly lit, without flash, with the whole card in the picture, corner
-squares included. The app reads a photo cropped to the card's outer
-corners (finding them itself is a stub in `PLAN.md`), so crop it first.
+**Read the ramp back.** Photograph the burned dithered ramp evenly lit,
+without flash, with the whole card in the picture, corner squares
+included. It need not be square on or cropped: the card is found by its
+corner squares (decision 31).
 
 - In the app: Calibration, the ramp card, "Read the burned ramp back".
-  "Choose the photo…", then "Read it". If the photo will not read, "By
+  "Choose the photo…": the card's corners are marked on it, the filled
+  handle on the larger square. Drag any that are off, then "Read the
+  card". If the photo will not read, "By
   eye" asks for two numbers instead: the first step that shows anything,
   and the last step that can still be told from the one after it,
   counting the blank patch as 0. Enter the power, speed and passes the
@@ -186,12 +188,13 @@ corners (finding them itself is a stub in `PLAN.md`), so crop it first.
 - On the command line:
 
   ```
-  cargo run -p emberline-cli -- sim read <photo> --ticket <folder>/ramp-dots-125.json -o reading.json
+  cargo run -p emberline-cli -- sim read <photo> --find-card --ticket <folder>/ramp-dots-125.json -o reading.json
   cargo run -p emberline-cli -- sim logbook record --logbook <logbook folder> --material <id> --operation dither-engrave --power <percent> --speed <mm/s> --reading reading.json --photo <photo>
   ```
 
-  `sim read` takes `--corners` when the photo is not cropped to the card,
-  and `--first` and `--last` to read it by eye. The ticket is the
+  `sim read` takes `--corners` in place of `--find-card` when the card
+  cannot be found, nothing for a photo cropped to the card, and `--first`
+  and `--last` to read it by eye. The ticket is the
   document `sim card ramp` wrote beside the card, with the same name;
   keep the two together.
 

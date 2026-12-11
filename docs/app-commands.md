@@ -142,6 +142,7 @@ The questions this document left open, and how the code answers them:
 | [`job_export_plan`](#job_export_plan) | | `ember-export` |
 | [`job_export`](#job_export) | yes | every engine crate, `ember-export` |
 | [`calibration_cards`](#calibration_cards), [`calibration_card_preview`](#calibration_card_preview), [`calibration_card_export`](#calibration_card_export) | | `ember-sim`, `ember-export` |
+| [`calibration_photo_view`](#calibration_photo_view), [`calibration_find_card`](#calibration_find_card) | | `ember-job` (`render`), `ember-trace` (`marks`) |
 | [`calibration_read_photo`](#calibration_read_photo), [`calibration_read_steps`](#calibration_read_steps) | | `ember-sim` |
 | [`import_checks`](#import_checks), [`import_files_export`](#import_files_export) | | `ember-export` (`calibration`) |
 | [`logbook_list`](#logbook_list), [`logbook_save`](#logbook_save), [`logbook_delete`](#logbook_delete), [`logbook_set_photo`](#logbook_set_photo) | | `ember-sim` |
@@ -461,13 +462,31 @@ per cm or null for the one that matches the module); `view`. Returns
 `setup`; `folder`; `replace`. Writes the card, a file for each operation it
 is made for. Returns `ExportReport`.
 
+#### `calibration_photo_view`
+
+`picture`: the id of an opened photo; `view`: the part of it to draw, its
+area in the photo's own pixels. Returns `Preview`: the photo as it is,
+for placing the card's corners on. Drawn to order like any preview.
+
+#### `calibration_find_card`
+
+`setup`; `operation`; `picture`: the id of an opened photo of the burned
+grey ramp. Returns `FoundCard | null`: the card's `corners` in the photo's
+pixels, top-left (the corner of the larger square) first, however the card
+is turned, and `measured`, whether its sides were measured to a fraction of
+a pixel; or null if the four corner squares cannot all be found, and then
+the person places the corners (decision 31). Fails as `invalid` for a card
+other than the grey ramp.
+
 #### `calibration_read_photo`
 
 `setup`; `operation`: which of the ramp's two files was burned; `picture`:
-the id of an opened photo of the burned card, cropped to its outer corners.
+the id of an opened photo of the burned card; `corners`: the card's four
+corners in the photo, in its pixels, as `calibration_find_card` gives them
+or as the person placed them, or null for a photo cropped to the card.
 Returns `ReadBack`: the mark read at each step, the tone curve, and the dot
-gain (decision 6). Fails as `invalid` if no ramp is found. Finding the card
-in an uncropped photo is not written yet (`PLAN.md`, stubs).
+gain (decision 6). Fails as `invalid` if no ramp is found within the
+corners, or if they are not four corners running clockwise.
 
 #### `calibration_read_steps`
 

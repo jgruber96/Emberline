@@ -46,6 +46,7 @@ import type {
   ProfileReport,
   Progress,
   ReadBack,
+  FoundCard,
   SourceKind,
   TraceReport,
   View,
@@ -253,8 +254,15 @@ export const calibrationCardPreview = (setup: CardSetup, view: View): Promise<Pr
 
 export const calibrationCardExport = (setup: CardSetup, folder: string, replace: boolean): Promise<ExportReport> => call<ExportReport>("calibration_card_export", { setup, folder, replace });
 
-/** Reads a burned grey ramp from a photo of it, cropped to the card's outer corners. */
-export const calibrationReadPhoto = (setup: CardSetup, operation: Operation, picture: string): Promise<ReadBack> => call<ReadBack>("calibration_read_photo", { setup, operation, picture });
+/** A part of an opened photo, as it is, to place a card's corners on. */
+export const calibrationPhotoView = (picture: string, view: View): Promise<Preview> => call<Preview>("calibration_photo_view", { picture, view });
+
+/** Where a burned grey ramp is in an opened photo of it, or null if it cannot be found. */
+export const calibrationFindCard = (setup: CardSetup, operation: Operation, picture: string): Promise<FoundCard | null> => call<FoundCard | null>("calibration_find_card", { setup, operation, picture });
+
+/** Reads a burned grey ramp from a photo of it, within its corners in the photo's pixels; with none, from a photo cropped to the card. */
+export const calibrationReadPhoto = (setup: CardSetup, operation: Operation, picture: string, corners: [Point, Point, Point, Point] | null): Promise<ReadBack> =>
+  call<ReadBack>("calibration_read_photo", { setup, operation, picture, corners });
 
 /** Reads a burned grey ramp by eye: the first step on which anything shows, and the last that can still be told from the one after it. */
 export const calibrationReadSteps = (setup: CardSetup, operation: Operation, first_visible: number, last_distinct: number): Promise<ReadBack> =>

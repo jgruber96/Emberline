@@ -239,6 +239,8 @@ pub fn run() {
             calibration::calibration_cards,
             calibration::calibration_card_preview,
             calibration::calibration_card_export,
+            calibration::calibration_photo_view,
+            calibration::calibration_find_card,
             calibration::calibration_read_photo,
             calibration::calibration_read_steps,
             calibration::import_checks,

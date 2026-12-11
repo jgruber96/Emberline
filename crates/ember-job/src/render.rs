@@ -426,14 +426,8 @@ pub fn preview(
         let opened = inputs
             .picture
             .ok_or_else(|| Error::invalid("preview", "picture", "a text job has no picture"))?;
-        let size = opened.picture.size();
-        let image = sample_picture(
-            &opened.picture,
-            (f64::from(size.width), f64::from(size.height)),
-            view,
-        )?;
         return Ok(Drawn {
-            picture: Picture::Rgba8(image),
+            picture: picture(&opened.picture, view)?.picture,
             notes,
         });
     }
@@ -674,6 +668,22 @@ pub(crate) fn paths_drawn(
     }
     clear_outside(&mut image, art.size_mm, view);
     Ok(image)
+}
+
+/// A picture as it is: the part of it `view` asks for, its area in the
+/// picture's own pixels. A photo of a calibration card is looked at so.
+pub fn picture(picture: &Picture, view: &View) -> Result<Drawn> {
+    check_view(view)?;
+    let size = picture.size();
+    let image = sample_picture(
+        picture,
+        (f64::from(size.width), f64::from(size.height)),
+        view,
+    )?;
+    Ok(Drawn {
+        picture: Picture::Rgba8(image),
+        notes: Vec::new(),
+    })
 }
 
 /// A small copy of a picture, its longer side `longest` pixels at most,

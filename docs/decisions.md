@@ -1464,3 +1464,65 @@ dropped.
 
 On macOS and Linux Tauri hears drops the same way; it has not been tried
 there.
+
+## 31. Finding the calibration card in a photo
+
+The owner asked on 2026-12-11 for the grey ramp's corners to be found in a
+photo of it, reusing the page finder where it fits, with the person able to
+correct them before the card is read. Until then a photo had to be cropped
+to the card's outer corners first.
+
+- **What is looked for.** The ramp has a solid square in each corner, the
+  top-left one larger (4 mm against 2.5 mm), and its corners are the outer
+  corners of those squares (`ember_sim::card::ramp`). The page finder's
+  way, the largest light area away from the border, does not fit: the
+  card is burned on a piece of material that may reach well past it, and
+  the material, not the card, is that area. The squares are what is
+  certainly the card's, so they are what is found
+  (`ember_trace::marks`). It knows nothing of ramps: a `MarkedCard` is a
+  size, the two square sizes and the places that are solid or bare, and
+  `ember_job::calibration` builds one from the ramp's ticket.
+- **How.** A pixel is a mark if it is darker (or, for a material that
+  burns light, lighter) than the mean round it by a share of that mean.
+  Uneven light scales both alike, so the share holds across a shadow.
+  The share is tried at three depths: a desk only a little darker than
+  the material, beside a card cut flush to its corners, is a mark at the
+  first and runs into the squares there, but not at the others. Each area
+  of marks is reduced to four corners by the page finder's own convex
+  hull and corner choice; the squares are matched four at a time, the
+  larger first and the others clockwise, and the projective map from the
+  card is fixed by their middles (Heckbert's square-to-quadrilateral map,
+  composed). A guess is kept only if each square is the size the map
+  makes it and the card's solid and bare places, read through the map,
+  look as they should; the best agreeing guess wins. Each side is then
+  measured along the outer edges of its two squares with the page
+  finder's own edge search and line fit, to a fraction of a pixel. Those
+  were split out of `page.rs` for it, not copied.
+- **Which way up.** The larger square says where the top-left is, however
+  the card lies in the photo, so a found card is handed to the read-back
+  the right way up. The read-back's own turning of an upside-down card
+  (`read_ramp`) is still there for corners given by hand.
+- **The person checks.** In the app the card is found when the photo is
+  chosen and its corners are shown on it, not read at once: the larger
+  handle sits on the larger square, any handle can be dragged, and the
+  card is read when the person asks. A card that is not found starts from
+  corners a little inside the photo's, with a sentence saying to place
+  them. The photo is kept open while that happens and let go of when
+  another is chosen or the screen is left. The trace workspace's corner
+  handles became the same component.
+- **What it does not do.** No card is reported unless all four squares
+  are found and the card's own marks agree: a corner square cut off,
+  covered or lost in glare gives none, and so does a card cut flush on a
+  desk as dark as its marks, where the outer edges of the squares cannot
+  be seen. Those cases are the person's. A guess whose sides cannot be
+  measured is still given, with `measured` false, from the squares'
+  middles, a pixel or two out.
+- **Testing.** The fixtures photograph the material through a
+  perspective map with uneven light, grain and blur (`ember-fixtures`
+  `paper`); `photograph_over` lays it on any desk, and `busy_desk` draws
+  one of wood grain and scattered dark and light shapes, from a seed. The
+  real ramp is burned into such a photo from its own raster in
+  `ember-job`'s tests, found, and read, and the reading compared with the
+  one the true corners give. A 12-megapixel photo is searched in 0.05 s
+  here, and in 0.19 s on a cloth covered in dark squares in the card's own
+  proportions, the hardest desk for the search, against a budget of 3 s.

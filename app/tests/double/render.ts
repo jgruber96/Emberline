@@ -107,6 +107,11 @@ function drawSource(picture: SamplePicture, view: View): Pixels {
   return out;
 }
 
+/** An opened picture as it is, the part `view` asks for. */
+export function pictureView(picture: SamplePicture, view: View): Preview {
+  return { picture: toPicture(drawSource(picture, view)), notes: [] };
+}
+
 /** A small copy of an opened picture. */
 export function thumbnail(picture: SamplePicture): Picture {
   const { width, height } = picture.size_px;

@@ -725,6 +725,14 @@ export interface CardSetup {
 }
 
 /** A burned grey ramp, read back. */
+/** Where a grey ramp was found in a photo of it. */
+export interface FoundCard {
+  /** In the photo's pixels: the top-left (the corner of the larger square), top-right, bottom-right and bottom-left, however the card is turned. */
+  corners: [Point, Point, Point, Point];
+  /** Whether its sides were measured to a fraction of a pixel. If not, the corners may be a pixel or two out. */
+  measured: boolean;
+}
+
 export interface ReadBack {
   operation: Operation;
   steps: { burn: number; mark: number }[];

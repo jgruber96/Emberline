@@ -2,10 +2,11 @@
  * The calibration screen: the cards, writing one, and reading a burned grey
  * ramp back into the logbook.
  */
+import { act } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import type { CardSetup } from "../src/lib/engine";
+import type { CardSetup, Point } from "../src/lib/engine";
 import { SAMPLE_FOLDERS, standIn } from "./double";
-import { all, button, click, close, field, fill, page, says, show, text, under } from "./helpers/app";
+import { all, button, click, close, field, fill, page, says, settle, show, text, under } from "./helpers/app";
 import { dialog, material } from "./helpers/job";
 
 afterEach(close);
@@ -65,6 +66,19 @@ describe("the cards", () => {
   });
 });
 
+/** Drags the pointer over the pane that holds `handle`, from one point of it to another. */
+async function drag(handle: Element, from: { x: number; y: number }, to: { x: number; y: number }): Promise<void> {
+  const frame = handle.closest(".pane-frame") as HTMLElement;
+  const send = (type: string, at: { x: number; y: number }) => frame.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0, clientX: at.x, clientY: at.y }));
+  await act(async () => {
+    send("pointerdown", from);
+    send("pointermove", { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 });
+    send("pointermove", to);
+    send("pointerup", to);
+  });
+  await settle();
+}
+
 describe("reading a ramp back", () => {
   it("reads two steps picked by eye into a curve, and keeps it in the logbook", async () => {
     await calibrating();
@@ -104,22 +118,70 @@ describe("reading a ramp back", () => {
     expect(all(".curve")).toHaveLength(0);
   });
 
-  it("reads a photo of the burned card, and lets go of the photo", async () => {
+  it("finds the card in a photo of it, shows its corners, and reads it within them", async () => {
     await calibrating();
     await click("Greyscale");
     await click("Choose the photo…");
     await click(button("burned-grey-ramp.jpg", dialog()));
+    // Found, not yet read: the person looks at the corners first.
+    expect(says()).toContain("Found the card. Check that each corner sits on a corner of the card");
+    expect(all(".curve")).toHaveLength(0);
+    expect(all(".marks .handle")).toHaveLength(4);
+    expect(all(".marks .handle.first")).toHaveLength(1);
+    const found = standIn.calls().filter((call) => call.command === "calibration_find_card").at(-1);
+    expect(found?.args.operation).toBe("grayscale_engrave");
+    // The photo is drawn as it is, in its own pixels.
+    const drawn = standIn.calls().filter((call) => call.command === "calibration_photo_view").at(-1)?.args as { view: { area: { width: number } } };
+    expect(drawn.view.area.width).toBe(3000);
+    await click("Read the card");
     expect(all(".curve")).toHaveLength(1);
     expect(says()).toContain("Read from the photo");
-    const opened = standIn.calls().filter((call) => call.command === "source_open").length;
-    expect(standIn.calls().filter((call) => call.command === "source_close")).toHaveLength(opened);
-    expect(standIn.calls().filter((call) => call.command === "calibration_read_photo").at(-1)?.args.operation).toBe("grayscale_engrave");
+    const read = standIn.calls().filter((call) => call.command === "calibration_read_photo").at(-1)?.args as { operation: string; corners: Point[] };
+    expect(read.operation).toBe("grayscale_engrave");
+    expect(read.corners[0]).toEqual({ x: 90, y: 120 });
   });
 
-  it("says when the photo shows no ramp", async () => {
+  it("lets a corner be dragged before the card is read", async () => {
+    await calibrating();
+    await click("Choose the photo…");
+    await click(button("burned-grey-ramp.jpg", dialog()));
+    const handle = page().querySelector(".marks .handle") as SVGCircleElement;
+    const at = { x: Number(handle.getAttribute("cx")), y: Number(handle.getAttribute("cy")) };
+    await drag(handle, at, { x: at.x + 30, y: at.y + 20 });
+    await click("Read the card");
+    const read = standIn.calls().filter((call) => call.command === "calibration_read_photo").at(-1)?.args as { corners: Point[] };
+    expect(read.corners[0].x).toBeGreaterThan(90);
+    expect(read.corners[0].y).toBeGreaterThan(120);
+    expect(read.corners[1]).toEqual({ x: 2910, y: 100 });
+    // Found again, the corners go back where the engine puts them.
+    await click("Find the card again");
+    await click("Read the card");
+    expect((standIn.calls().filter((call) => call.command === "calibration_read_photo").at(-1)?.args as { corners: Point[] }).corners[0]).toEqual({ x: 90, y: 120 });
+  });
+
+  it("keeps the photo open while its corners are placed, and lets go of it after", async () => {
+    await calibrating();
+    await click("Choose the photo…");
+    await click(button("burned-grey-ramp.jpg", dialog()));
+    const opened = () => standIn.calls().filter((call) => call.command === "source_open").length;
+    const closed = () => standIn.calls().filter((call) => call.command === "source_close").length;
+    expect(closed()).toBe(opened() - 1);
+    // Another photo: the first is let go of.
+    await click("Choose another photo…");
+    await click(button("burned-grey-ramp.jpg", dialog()));
+    expect(closed()).toBe(opened() - 1);
+    // Leaving the screen lets go of the last.
+    await show("#/logbook");
+    expect(closed()).toBe(opened());
+  });
+
+  it("asks for the corners by hand when the card is not in the photo, and says when nothing is read within them", async () => {
     await calibrating();
     await click("Choose the photo…");
     await click(button("lighthouse-45mp.jpg", dialog()));
+    expect(says()).toContain("The card could not be found in the photo. Drag the four corners onto the card's corners");
+    expect(all(".marks .handle")).toHaveLength(4);
+    await click("Read the card");
     expect(says()).toContain("No grey ramp was found in the picture: photograph the burned card square on, in even light");
     expect(all(".curve")).toHaveLength(0);
   });

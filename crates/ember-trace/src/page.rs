@@ -76,7 +76,7 @@ pub fn whole_picture(size: PixelSize) -> Corners {
 
 /// Twice the area of the triangle `a`, `b`, `c`: positive when the three
 /// run clockwise as drawn, with `y` down.
-fn turn_of(a: Point, b: Point, c: Point) -> f64 {
+pub(crate) fn turn_of(a: Point, b: Point, c: Point) -> f64 {
     (b - a).cross(c - b)
 }
 
@@ -151,6 +151,19 @@ impl Projection {
             (m[0] * point.x + m[1] * point.y + m[2]) / w,
             (m[3] * point.x + m[4] * point.y + m[5]) / w,
         )
+    }
+
+    /// This map and then `after`: one map that takes a point where this one
+    /// does, and on to where `after` takes that.
+    pub fn then(&self, after: &Projection) -> Projection {
+        let (a, b) = (&after.m, &self.m);
+        let mut m = [0.0; 9];
+        for row in 0..3 {
+            for column in 0..3 {
+                m[row * 3 + column] = (0..3).map(|k| a[row * 3 + k] * b[k * 3 + column]).sum();
+            }
+        }
+        Projection { m }
     }
 
     /// The map that undoes this one.
@@ -286,7 +299,7 @@ pub fn trimmed(source: &Source, margin_px: u32) -> Source {
 
 /// The value of `plane` at the point `at`, blended from the four pixels
 /// around it, or `None` if the point is off the picture.
-fn sample(plane: &Raster<f32>, at: Point) -> Option<f32> {
+pub(crate) fn sample(plane: &Raster<f32>, at: Point) -> Option<f32> {
     let (width, height) = (f64::from(plane.width()), f64::from(plane.height()));
     // Written as "is it on the picture" so that a point that is not a
     // number is off it.
@@ -422,7 +435,7 @@ pub fn find_page(source: &Source) -> Option<PageGuess> {
 }
 
 /// `lightness` with every `step` by `step` pixels made one: their mean.
-fn reduced(lightness: &Lightness, step: u32) -> Lightness {
+pub(crate) fn reduced(lightness: &Lightness, step: u32) -> Lightness {
     if step == 1 {
         return lightness.clone();
     }
@@ -466,7 +479,7 @@ fn tones(lightness: &Lightness, level: f32, page_is_light: bool) -> (f64, f64) {
 
 /// The convex hull of `points`, running clockwise as drawn, with no three
 /// of its points in a line (Andrew's monotone chain).
-fn convex_hull(mut points: Vec<Point>) -> Vec<Point> {
+pub(crate) fn convex_hull(mut points: Vec<Point>) -> Vec<Point> {
     points.sort_by(|a, b| a.x.total_cmp(&b.x).then(a.y.total_cmp(&b.y)));
     points.dedup();
     if points.len() < 3 {
@@ -495,7 +508,7 @@ fn convex_hull(mut points: Vec<Point>) -> Vec<Point> {
 }
 
 /// The area inside `corners`, which run clockwise.
-fn area_of(corners: &[Point]) -> f64 {
+pub(crate) fn area_of(corners: &[Point]) -> f64 {
     crate::contour::signed_area(corners)
 }
 
@@ -506,7 +519,7 @@ fn area_of(corners: &[Point]) -> f64 {
 /// The point furthest from the outline's middle is a corner, and the point
 /// furthest from that one is the corner opposite. The other two are the
 /// points furthest from the line between them, one on each side.
-fn four_corners(hull: &[Point]) -> Option<Corners> {
+pub(crate) fn four_corners(hull: &[Point]) -> Option<Corners> {
     if hull.len() < 4 {
         return None;
     }
@@ -592,31 +605,53 @@ fn side_of(
     // Every other pixel of the side's middle four fifths, where no corner
     // is near, and at most a few hundred of them.
     let count = ((0.8 * length / 2.0) as usize).clamp(8, 400);
+    let bases = (0..count).map(|index| {
+        let t = 0.1 + 0.8 * (index as f64 + 0.5) / count as f64;
+        from + along * (t * length)
+    });
+    let edge = crossings(|at| sample(lightness, at), bases, outward, reach, contrast);
+    if (edge.len() as f64) < LEAST_FOUND * count as f64 {
+        return None;
+    }
+    fitted_line(edge)
+}
+
+/// Where an edge between two tones crosses each of the lines through
+/// `bases` along `outward`, from the inside (where `outward` comes from)
+/// to the outside: the place within `reach` pixels of the base where the
+/// lightness passes half-way between the two ends of the line, found to a
+/// fraction of a pixel. A line whose ends differ by less than half of
+/// `contrast`, or that runs off the picture, finds nothing.
+pub(crate) fn crossings(
+    lightness: impl Fn(Point) -> Option<f32>,
+    bases: impl Iterator<Item = Point>,
+    outward: Point,
+    reach: f64,
+    contrast: f64,
+) -> Vec<Point> {
     let steps = reach.ceil() as i32;
     let mut profile = vec![0.0f32; 2 * steps as usize + 1];
-    let mut edge = Vec::with_capacity(count);
-    'samples: for index in 0..count {
-        let t = 0.1 + 0.8 * (index as f64 + 0.5) / count as f64;
-        let base = from + along * (t * length);
+    let mut edge = Vec::new();
+    'samples: for base in bases {
         for (slot, offset) in profile.iter_mut().zip(-steps..=steps) {
-            match sample(lightness, base + outward * f64::from(offset)) {
+            match lightness(base + outward * f64::from(offset)) {
                 Some(value) => *slot = value,
-                // The page runs off the photograph here.
+                // The line runs off the photograph here.
                 None => continue 'samples,
             }
         }
         let last = profile.len() - 1;
-        let page = f64::from(profile[0] + profile[1]) / 2.0;
-        let desk = f64::from(profile[last] + profile[last - 1]) / 2.0;
-        // Half the contrast of page and desk, at least: less is a shadow
-        // or a line of the drawing, not the page's edge.
-        if (page - desk).abs() < 0.5 * contrast {
+        let inside = f64::from(profile[0] + profile[1]) / 2.0;
+        let outside = f64::from(profile[last] + profile[last - 1]) / 2.0;
+        // Half the contrast of the two sides, at least: less is a shadow
+        // or a line of the drawing, not the edge looked for.
+        if (inside - outside).abs() < 0.5 * contrast {
             continue;
         }
-        let half_way = (page + desk) / 2.0;
-        let page_side = |value: f32| (f64::from(value) - half_way) * (page - desk) > 0.0;
-        let crossing =
-            (0..last).find(|&step| page_side(profile[step]) && !page_side(profile[step + 1]));
+        let half_way = (inside + outside) / 2.0;
+        let on_the_inside = |value: f32| (f64::from(value) - half_way) * (inside - outside) > 0.0;
+        let crossing = (0..last)
+            .find(|&step| on_the_inside(profile[step]) && !on_the_inside(profile[step + 1]));
         if let Some(step) = crossing {
             let (inside, outside) = (f64::from(profile[step]), f64::from(profile[step + 1]));
             let fraction = (inside - half_way) / (inside - outside);
@@ -624,11 +659,13 @@ fn side_of(
             edge.push(base + outward * offset);
         }
     }
-    if (edge.len() as f64) < LEAST_FOUND * count as f64 {
-        return None;
-    }
-    // A line through them, and again without the few that lie off it: a
-    // stroke of the drawing that reaches the page's edge, or a crease.
+    edge
+}
+
+/// The straight line through `edge`, fitted again without the few points
+/// that lie well off it: a stroke of the drawing that reaches the page's
+/// edge, or a crease.
+pub(crate) fn fitted_line(mut edge: Vec<Point>) -> Option<Line> {
     let line = best_line(&edge)?;
     let mut offsets: Vec<f64> = edge.iter().map(|&point| line.offset(point).abs()).collect();
     offsets.sort_by(f64::total_cmp);

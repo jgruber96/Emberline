@@ -271,7 +271,7 @@ else is.
 | Artwork between 0.9 and 1 thousandth of a millimetre outside its page is valid and can still be refused by the SVG writer, once rounded | `ember_export::svg::write` | nothing planned: such artwork is already off its page |
 | Pictures are always read at full size | `ember-import` has no reduced-size read; the app keeps the picture open and draws each preview to order from it (`ember_job::render`) | a reduced read, if opening the owner's largest photos proves slow |
 | The fonts installed on the computer are not offered; only those bundled with the engine are | `fonts_list` in `app/src-tauri/src/job.rs`; `ember-text` reads a font file it is handed | a dependency-free search of the system's font folders, when the owner wants it |
-| A photo of a burned grey ramp must be cropped to the card's outer corners before it is read back | `calibration_read_photo`; `ember_sim::calibration::read_ramp` is given no corners | finding the card's corners in a photo, as `ember-trace` finds a page's |
+| ~~A photo of a burned grey ramp must be cropped to the card's outer corners before it is read back~~ | done: the card is found by its corner squares, and the person can drag its corners before it is read (decision 31) | |
 | ~~A picture dropped on the window is not opened~~ | done: the Rust side hears the drop and the page opens it with `source_open` (decision 30) | |
 | Only PNG and JPEG are read; HEIC and the rest are refused by name | `ember-import` | the owner's decision ("For the owner", 4) |
 | ~~Line intervals are limited to whole lines per cm from 10 to 300~~ | no longer a stand-in: Studio itself takes whole numbers up to 300 (decision 20, tried 2026-12-10) | |
@@ -1472,6 +1472,26 @@ owner's choice of decoder and goes in a pull request of its own.
       backstop. The smoke test drops real files on the window from the
       system (`tests/smoke/drop.ps1`, which moves the mouse for a moment
       and puts it back).
+- [x] **3. The calibration card is found in a photo** (decision 31).
+      `ember_trace::marks` finds a card by its four corner squares, the
+      top-left one larger, reusing the page finder's hull, corners,
+      projection and edge measurement: marks are pixels darker (or
+      lighter) than the mean round them by a share of it, tried at three
+      depths; squares of marks are matched four at a time, the map from
+      the card fixed by their middles and checked against the card's own
+      solid and bare places; each side is then measured along the outer
+      edges of its two squares to a fraction of a pixel. However the card
+      is turned in the photo, its larger square's corner comes first, so
+      the read-back never has to turn it. `ember_job::calibration` finds
+      the grey ramp from its ticket and reads it within given corners;
+      `emberline-cli sim read --find-card` does both. In the app the photo
+      stays open, the card's corners are shown on it, the larger handle on
+      the larger square, and any can be dragged before it is read; a card
+      that is not found starts from corners a little inside the photo's.
+      The trace workspace's corner handles are now the same component.
+      The photographed fixtures: `paper::photograph_over` lays the
+      material on any desk, and `paper::busy_desk` draws one of wood
+      grain and scattered dark and light shapes.
 
 ### How to test it
 
@@ -1479,12 +1499,18 @@ owner's choice of decoder and goes in a pull request of its own.
 cargo test -p emberline-app webview     # what is done for each kind of process, and the limit
 cargo test -p emberline-app lints       # the lints, and where unsafe is allowed
 cargo test -p emberline-app drop        # what a drop opens and what it refuses
+cargo test -p ember-trace marks         # the card found, every way
+cargo test -p ember-job photographed    # the grey ramp found and read
+cargo test -p emberline-cli --test sim  # sim read --find-card
+cargo test --release -p ember-trace --test card -- --ignored   # 12 megapixels within 3 s, twice
 cd app && npm test && npm run smoke     # the notice, the drop; the real app, crashed twice on purpose and dropped on
 ```
 
 By hand: drag a PNG or a JPEG from Explorer onto the window on any screen
 (the job opens with it), then a HEIC, a text file, two files and a folder
-(each is refused in a sentence).
+(each is refused in a sentence). Write the grey ramp, burn it, photograph
+it on the desk at an angle and choose the photo under Calibration: the
+corners should sit on the card's, the filled handle on the larger square.
 
 ### Testing checklist
 
@@ -1501,6 +1527,11 @@ By hand: drag a PNG or a JPEG from Explorer onto the window on any screen
 | The page opens a dropped picture in a job that starts from one; takes the owner to the job from any screen; keeps the picture until a kind that starts from a picture is chosen; shows a refusal; says files can be dropped while they are held over it; does not listen in a plain browser | `app/tests/job.test.tsx`, "a picture dropped on the window" |
 | The page itself takes any file dragged over it and loads nothing, from its first moment | `app/tests/stay.test.ts`, "a file dropped on the page" |
 | In the real app, files dropped from the system: an HTML page is refused by name and nothing is loaded or asked for; the notice shows while it is held; a PNG is opened by the engine | `launch.mjs`, "No way out", the four checks after the window |
+| A marked card is found to a fraction of a pixel nearly square on, and within a pixel or so at an angle, steeply slanted, in light that falls off to a third, turned a quarter, a half, three quarters and an eighth, on three busy desks, cut flush on a darker desk and on a material that burns light; nothing is found on a busy desk alone, with a corner square off the photo, or for a card that cannot be looked for | `ember-trace` `marks::tests` |
+| A 12-megapixel phone photo of a card is searched within 3 s: on a busy desk (0.05 s here), and on a cloth of dark squares in the card's own proportions (0.19 s) | `ember-trace` `tests/card.rs`, `perf_a_card_in_a_phone_photo_is_found_within_its_budget`, `perf_a_card_on_a_cloth_of_squares_like_its_own_is_found_within_its_budget` |
+| The real grey ramp, burned and photographed at an angle, in uneven light, upside down, on end and on busy desks, is found within a pixel and reads as its true corners read it, never upside down; a photo without it finds nothing; only the grey ramp is looked for | `ember-job` `calibration::tests::photographed` |
+| `sim read --find-card` finds a card cut flush on a grey desk within a pixel, reads it as the given corners do, says where in words and under `--json`; no card is refused naming `--corners`; finding and giving corners together is refused | `emberline-cli` `tests/sim.rs`, `a_burned_ramp_read_back_yields_the_tone_curve_the_preview_predicts` |
+| The app finds the card when the photo is chosen and shows its corners, the first larger; reads within them only when asked; a dragged corner is read where it was left, and finding again puts it back; the photo stays open until another is chosen or the screen is left; no card found asks for the corners by hand | `app/tests/calibration.test.tsx`, "reading a ramp back" |
 
 ## Phase 3 — the real-world loop (needs the laser)
 

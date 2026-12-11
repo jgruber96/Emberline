@@ -123,14 +123,17 @@ interval, the way the app offers them and `emberline-cli sim card` makes
 them: `cards` lists the four (grey ramp, dither methods, line intervals,
 legibility) with their size; `preview` draws one as the laser fires it;
 `files` names and makes a card's files, one for each operation it is
-burned with, a grey ramp with the ticket that reads it back. `read_photo`
-and `read_steps` turn a burned ramp into the material's tone curve, from a
-photo cropped to the card or from two steps picked by eye.
+burned with, a grey ramp with the ticket that reads it back. `find_card`
+(and `find_ramp`, from a ticket) finds the ramp's corners in a photo by its
+corner squares; `read_photo` and `read_steps` turn a burned ramp into the
+material's tone curve, from a photo within its corners (or cropped to the
+card) or from two steps picked by eye.
 `import_files` and `import_checks` are the 100 mm square and the layer
 colours of the first-run import check, with what to look for in the control
 software, for the app and `emberline-cli export calibration` alike.
 
-`render::thumbnail` makes a small copy of a picture, for the app's lists.
+`render::thumbnail` makes a small copy of a picture, for the app's lists;
+`render::picture` draws part of one as it is, for placing a card's corners.
 
 ## Golden jobs
 

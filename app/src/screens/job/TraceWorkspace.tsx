@@ -5,16 +5,16 @@
  */
 
 import { useRef, useState } from "react";
+import { CORNER_NAMES, CornerMarks, useCornerDrag, type Corners } from "../../components/CornerHandles";
 import { Banner, Button, NumberField, Progress, Section, Segmented, Slider, Switch, problemFor, sentence } from "../../components/controls";
-import { PicturePane, WHOLE_PAGE, type Frame, type PageView, type Tool } from "../../components/PicturePane";
+import { PicturePane, WHOLE_PAGE, type Frame, type PageView } from "../../components/PicturePane";
 import * as engine from "../../lib/engine";
-import { toEngineError, type JobDraft, type Point, type PreviewStage, type Progress as ProgressValue, type TraceAdjust, type TraceReport } from "../../lib/engine";
+import { toEngineError, type JobDraft, type PreviewStage, type Progress as ProgressValue, type TraceAdjust, type TraceReport } from "../../lib/engine";
 import { count, mm, number } from "../../lib/format";
 import { editDraft, useJob } from "../../state/job";
 import { LayerPanel } from "./LayerPanel";
 
 type Stage = Extract<PreviewStage, "source" | "prepared" | "output">;
-type Corners = [Point, Point, Point, Point];
 
 const STAGES: { value: Stage; label: string }[] = [
   { value: "source", label: "Original" },
@@ -30,24 +30,7 @@ const WHOLE: Corners = [
   { x: 0.05, y: 0.95 },
 ];
 
-const CORNER_NAMES = ["top left", "top right", "bottom right", "bottom left"];
-
 const editTrace = (edit: (trace: TraceAdjust) => void) => editDraft((draft) => draft.trace && edit(draft.trace));
-
-const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
-
-/** The page's outline and its four handles, over the original. */
-function PageCorners({ frame, corners, size }: { frame: Frame; corners: Corners; size: { width: number; height: number } }) {
-  const points = corners.map((corner) => frame.toPane({ x: corner.x * size.width, y: corner.y * size.height }));
-  return (
-    <svg className="marks" width={frame.box.width} height={frame.box.height}>
-      <polygon className="page-edge" points={points.map((point) => `${point.x},${point.y}`).join(" ")} />
-      {points.map((point, index) => (
-        <circle key={index} className="handle" cx={point.x} cy={point.y} r={7} />
-      ))}
-    </svg>
-  );
-}
 
 /** What the laser cannot hold, marked on the design. */
 function Findings({ frame, report }: { frame: Frame; report: TraceReport }) {
@@ -73,20 +56,18 @@ export function TraceWorkspace() {
   const problem = (field: string) => problemFor(report?.problems, `trace.${field}`);
   const [stage, setStage] = useState<Stage>(draft.source === "drawing" && trace.corners ? "source" : "prepared");
   const [view, setView] = useState<PageView>(WHOLE_PAGE);
-  const [moving, setMovingState] = useState<{ index: number; corners: Corners } | null>(null);
-  // Read by the pointer's handlers, which can run several times before a render.
-  const movingRef = useRef<{ index: number; corners: Corners } | null>(null);
-  const setMoving = (next: { index: number; corners: Corners } | null) => {
-    movingRef.current = next;
-    setMovingState(next);
-  };
   const [pageNote, setPageNote] = useState<string | null>(null);
   const [inspection, setInspection] = useState<Inspection>({ state: "idle" });
   const inspecting = useRef<AbortController | null>(null);
 
   const size = picture ? { width: picture.size_px.width, height: picture.size_px.height } : null;
   const page = stage === "source" ? size : (report?.design_size_mm ?? null);
-  const corners = moving?.corners ?? trace.corners;
+  // The draft keeps the corners as shares of the picture; they are dragged in its pixels.
+  const { shown: corners, tool } = useCornerDrag(
+    stage === "source" && trace.corners && size ? (trace.corners.map((corner) => ({ x: corner.x * size.width, y: corner.y * size.height })) as Corners) : null,
+    size,
+    (placed) => size && editTrace((each) => (each.corners = placed.map((corner) => ({ x: corner.x / size.width, y: corner.y / size.height })) as Corners)),
+  );
   const drawn = JSON.stringify(draft);
   const inspected = inspection.state === "done" ? inspection.report : null;
   const stale = inspection.state === "done" && inspection.for !== drawn;
@@ -104,35 +85,6 @@ export function TraceWorkspace() {
       setPageNote(sentence(toEngineError(error).message));
     }
   };
-
-  const tool: Tool | null =
-    stage === "source" && corners && size
-      ? {
-          down: (point, frame) => {
-            // The handle nearest the pointer, if it is near enough to mean it.
-            const at = frame.toPane(point);
-            const distances = corners.map((corner) => {
-              const handle = frame.toPane({ x: corner.x * size.width, y: corner.y * size.height });
-              return Math.hypot(handle.x - at.x, handle.y - at.y);
-            });
-            const index = distances.indexOf(Math.min(...distances));
-            if (distances[index] > 24) return false;
-            setMoving({ index, corners: [...corners] as Corners });
-          },
-          move: (point) => {
-            const current = movingRef.current;
-            if (!current) return;
-            const next = [...current.corners] as Corners;
-            next[current.index] = { x: clamp01(point.x / size.width), y: clamp01(point.y / size.height) };
-            setMoving({ ...current, corners: next });
-          },
-          up: () => {
-            const placed = movingRef.current?.corners;
-            setMoving(null);
-            if (placed) editTrace((each) => (each.corners = placed));
-          },
-        }
-      : null;
 
   const inspect = async () => {
     inspecting.current?.abort();
@@ -161,7 +113,7 @@ export function TraceWorkspace() {
         label={`The ${draft.source === "drawing" ? "drawing" : "artwork"}: ${STAGES.find((each) => each.value === stage)?.label.toLowerCase()}`}
         tool={tool}
         overlay={(frame) =>
-          stage === "source" && corners && size ? <PageCorners frame={frame} corners={corners} size={size} /> : stage !== "source" && inspected && !stale ? <Findings frame={frame} report={inspected} /> : null
+          corners ? <CornerMarks frame={frame} corners={corners} /> : stage !== "source" && inspected && !stale ? <Findings frame={frame} report={inspected} /> : null
         }
         empty="Choose a picture in the first step."
         tools={
@@ -180,7 +132,7 @@ export function TraceWorkspace() {
       <div className="workspace-controls">
         {draft.source === "drawing" && (
           <Section title="The page">
-            <p className="muted small">A page photographed at an angle is straightened from its four corners. {corners ? "Drag a corner on the original to move it." : ""}</p>
+            <p className="muted small">A page photographed at an angle is straightened from its four corners. {trace.corners ? "Drag a corner on the original to move it." : ""}</p>
             <div className="row wrap">
               <Button icon="corners" onClick={() => void findPage()} disabled={!picture}>
                 Find the page

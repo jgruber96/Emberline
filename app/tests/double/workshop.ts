@@ -13,6 +13,7 @@ import type {
   EngineErrorData,
   ExportPlan,
   ExportReport,
+  FoundCard,
   ImportCheck,
   ImportFiles,
   JobDraft,
@@ -23,6 +24,7 @@ import type {
   MaterialInput,
   Materials,
   Operation,
+  Point,
   Preferences,
   Preview,
   Problem,
@@ -36,8 +38,8 @@ import { joinPath, sampleFile } from "./files";
 import { jobCheck, plain } from "./job";
 import { pixels, toPicture } from "./png";
 import { CHOICES, LINES_PER_CM, profileReport } from "./reference";
-import { jobPreview, minFeature, thumbnail } from "./render";
-import { RAMP_STEPS, clamp, hash, rampPhoto, sampleResponse } from "./scenes";
+import { jobPreview, minFeature, pictureView, thumbnail } from "./render";
+import { RAMP_CARD_CORNERS, RAMP_STEPS, clamp, hash, rampPhoto, sampleResponse } from "./scenes";
 import { BUILTIN_MATERIALS, copy, openPictures, remember, state, type StoredEntry } from "./state";
 import { layOut, type Lettering } from "./text";
 
@@ -485,10 +487,44 @@ function readBack(operation: Operation, marks: number[], notes: string[]): ReadB
   return { operation, steps, tone_curve: curve, dot_gain: response(curve, 0.5) - 0.5, notes };
 }
 
-export function calibrationReadPhoto(setup: CardSetup, operation: Operation, picture: string): ReadBack {
-  cardOf(setup);
+/** The opened photo of a grey ramp, for a reading. */
+function rampSetup(setup: CardSetup): void {
+  if (cardOf(setup).id !== "grey_ramp") throw invalid("card", [{ field: "card", message: "only the grey ramp is read back" }]);
+}
+
+function openedPhoto(picture: string) {
   const opened = openPictures.get(picture);
-  if (opened?.scene !== rampPhoto) throw invalid("picture", [{ field: "picture", message: "no grey ramp was found in the picture: photograph the burned card square on, in even light" }]);
+  if (!opened) throw invalid("picture", [{ field: "picture", message: `${picture} is not an open picture` }]);
+  return opened;
+}
+
+export function calibrationPhotoView(picture: string, view: View): Preview {
+  return pictureView(openedPhoto(picture), view);
+}
+
+export function calibrationFindCard(setup: CardSetup, _operation: Operation, picture: string): FoundCard | null {
+  rampSetup(setup);
+  const opened = openedPhoto(picture);
+  if (opened.scene !== rampPhoto) return null;
+  const { width, height } = opened.size_px;
+  return { corners: RAMP_CARD_CORNERS.map((corner) => ({ x: corner.x * width, y: corner.y * height })) as FoundCard["corners"], measured: true };
+}
+
+/** Whether four corners run clockwise with none pointing inwards, as the engine asks. */
+function convex(corners: Point[]): boolean {
+  return corners.every((corner, index) => {
+    const next = corners[(index + 1) % 4];
+    const after = corners[(index + 2) % 4];
+    return (next.x - corner.x) * (after.y - next.y) - (next.y - corner.y) * (after.x - next.x) > 0;
+  });
+}
+
+export function calibrationReadPhoto(setup: CardSetup, operation: Operation, picture: string, corners: Point[] | null): ReadBack {
+  rampSetup(setup);
+  const opened = openedPhoto(picture);
+  if (corners !== null && !(corners.length === 4 && corners.every((corner) => Number.isFinite(corner.x) && Number.isFinite(corner.y)) && convex(corners)))
+    throw invalid("photo", [{ field: "corners", message: "must be the four corners of the card in the order top-left, top-right, bottom-right, bottom-left, with no corner pointing inwards" }]);
+  if (opened.scene !== rampPhoto) throw invalid("picture", [{ field: "picture", message: "no grey ramp was found in the picture: photograph the burned card square on, in even light" }]);
   const full = sampleResponse(1);
   return readBack(
     operation,

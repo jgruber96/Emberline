@@ -18,7 +18,7 @@
 
 import type { Channel } from "@tauri-apps/api/core";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import type { CardSetup, EngineErrorData, JobDraft, LogbookEntry, MachineProfile, MaterialInput, Operation, PictureSource, Preferences, PreviewStage, Progress, SourceKind, View } from "../../src/lib/engine-types";
+import type { CardSetup, EngineErrorData, JobDraft, LogbookEntry, MachineProfile, MaterialInput, Operation, PictureSource, Point, Preferences, PreviewStage, Progress, SourceKind, View } from "../../src/lib/engine-types";
 import { SAMPLE_FILES, SAMPLE_FOLDERS, fileName, sampleFile } from "./files";
 import { jobCheck, jobNew } from "./job";
 import { CHOICES, DO_NOT_LASER, materialCheck, profileProblems, profileReport } from "./reference";
@@ -30,6 +30,8 @@ import {
   IMPORT_CHECKS,
   calibrationCardExport,
   calibrationCardPreview,
+  calibrationFindCard,
+  calibrationPhotoView,
   calibrationReadPhoto,
   calibrationReadSteps,
   importFilesExport,
@@ -219,7 +221,9 @@ const table: Record<string, Handler> = {
   calibration_cards: () => copy(CARDS),
   calibration_card_preview: ({ setup, view }: { setup: CardSetup; view: View }) => calibrationCardPreview(setup, view),
   calibration_card_export: ({ setup, folder, replace }: { setup: CardSetup; folder: string; replace: boolean }) => calibrationCardExport(setup, folder, replace),
-  calibration_read_photo: ({ setup, operation, picture }: { setup: CardSetup; operation: Operation; picture: string }) => calibrationReadPhoto(setup, operation, picture),
+  calibration_photo_view: ({ picture, view }: { picture: string; view: View }) => calibrationPhotoView(picture, view),
+  calibration_find_card: ({ setup, operation, picture }: { setup: CardSetup; operation: Operation; picture: string }) => calibrationFindCard(setup, operation, picture),
+  calibration_read_photo: ({ setup, operation, picture, corners }: { setup: CardSetup; operation: Operation; picture: string; corners: Point[] | null }) => calibrationReadPhoto(setup, operation, picture, corners ?? null),
   calibration_read_steps: ({ setup, operation, first_visible, last_distinct }: { setup: CardSetup; operation: Operation; first_visible: number; last_distinct: number }) => calibrationReadSteps(setup, operation, first_visible, last_distinct),
   import_checks: () => copy(IMPORT_CHECKS),
   import_files_export: ({ folder, replace }: { folder: string; replace: boolean }) => importFilesExport(folder, replace),
