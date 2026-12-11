@@ -405,6 +405,13 @@
   user-select: none;
 }
 
+/* What a second picture is laid over: the first, shaded, shows where the second is clear. */
+.pane-shade {
+  position: absolute;
+  background: var(--scrim);
+  pointer-events: none;
+}
+
 .pane-overlay {
   position: absolute;
   inset: 0;
@@ -482,6 +489,14 @@
   fill: var(--scrim);
 }
 
+/* The box a photo's subject was looked for in. */
+.marks .subject-box {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+}
+
 .marks .crop-edge,
 .marks .page-edge {
   fill: none;
@@ -555,6 +570,7 @@
 
 @media (forced-colors: active) {
   .marks .crop-edge,
+  .marks .subject-box,
   .marks .page-edge,
   .marks .handle,
   .marks .finding {

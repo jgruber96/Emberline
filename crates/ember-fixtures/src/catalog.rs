@@ -1,8 +1,9 @@
 //! The catalog: every fixture kept under `testdata/fixtures`, with its ground
 //! truth.
 //!
-//! A fixture's id is its path without the extension, `family/name`. The four
-//! families are the ones section 7 of the brief asks for:
+//! A fixture's id is its path without the extension, `family/name`. The
+//! first four families are the ones section 7 of the brief asks for; the
+//! fifth came with subject isolation (brief section 4.2):
 //!
 //! - `shapes` — clean filled artwork for outline tracing: corners, curves,
 //!   holes, thin features.
@@ -10,6 +11,8 @@
 //! - `text` — lettering drawn with a pen, for centreline tracing.
 //! - `paper` — a drawing "photographed" on paper, with shadow, noise and
 //!   slant.
+//! - `subject` — a photograph with a subject to tell from its background:
+//!   on a busy background, with fine strands of hair, and at low contrast.
 //!
 //! Images that show artwork are drawn at [`PIXELS_PER_MM`], so one pixel is a
 //! tenth of a millimetre, and [`Truth::art`] holds the exact artwork in
@@ -57,6 +60,11 @@ pub struct Truth {
     /// top-right, bottom-right, bottom-left), when the page was photographed
     /// at an angle.
     pub page_corners: Option<[Point; 4]>,
+    /// A box round the subject of a photograph, as a person would draw
+    /// one: left, top, width and height, in fractions of the picture. The
+    /// subject itself, pixel by pixel, is the [`crate::subject`] scene the
+    /// fixture was drawn from, which its description names.
+    pub subject_box: Option<[f64; 4]>,
 }
 
 /// One fixture: its image and what is known about it.
@@ -165,6 +173,21 @@ const ENTRIES: &[Entry] = &[
         id: "ramps/photo",
         description: "A synthetic photograph: soft masses, a sweep of tone, a hard edge and grain.",
         build: photo,
+    },
+    Entry {
+        id: "subject/figure",
+        description: "A standing figure in a striped shirt in front of crowded shelves, some of what is on them in the figure's own colours (subject::figure, seed 1).",
+        build: subject_figure,
+    },
+    Entry {
+        id: "subject/portrait",
+        description: "A head and shoulders that run off the bottom of the picture, with strands of hair standing out, in front of a background out of focus (subject::portrait, seed 1).",
+        build: subject_portrait,
+    },
+    Entry {
+        id: "subject/pale-dog",
+        description: "A tan dog on a carpet of nearly its own colour: little contrast between the subject and what is behind it (subject::pale_dog, seed 1).",
+        build: subject_pale_dog,
     },
     Entry {
         id: "text/block-caps",
@@ -539,6 +562,29 @@ fn photo() -> Built {
     ))
 }
 
+// ---- Subjects
+
+/// A photograph with a subject, and the box a person would draw round it.
+fn subject_fixture(scene: crate::subject::Scene) -> Built {
+    let truth = Truth {
+        subject_box: Some(scene.region),
+        ..Truth::default()
+    };
+    Ok((scene.picture.into(), truth))
+}
+
+fn subject_figure() -> Built {
+    subject_fixture(crate::subject::figure(384, 512, 1)?)
+}
+
+fn subject_portrait() -> Built {
+    subject_fixture(crate::subject::portrait(384, 512, 1)?)
+}
+
+fn subject_pale_dog() -> Built {
+    subject_fixture(crate::subject::pale_dog(512, 384, 1)?)
+}
+
 // ---- Text
 
 /// The page the text fixtures are set on.
@@ -737,7 +783,7 @@ mod tests {
                 .split_once('/')
                 .unwrap_or_else(|| panic!("{id} has no family"));
             assert!(
-                ["shapes", "ramps", "text", "paper"].contains(&family),
+                ["shapes", "ramps", "subject", "text", "paper"].contains(&family),
                 "{id}"
             );
             assert!(!name.is_empty(), "{id}");
@@ -754,7 +800,7 @@ mod tests {
 
     #[test]
     fn every_family_is_present() {
-        for family in ["shapes/", "ramps/", "text/", "paper/"] {
+        for family in ["shapes/", "ramps/", "subject/", "text/", "paper/"] {
             assert!(
                 ids().iter().any(|id| id.starts_with(family)),
                 "no {family} fixtures"
@@ -792,7 +838,18 @@ mod tests {
         for fixture in build_all().unwrap() {
             let family = fixture.id.split('/').next().unwrap();
             let Some(art) = &fixture.truth.art else {
-                assert_eq!(family, "ramps", "{} has no artwork", fixture.id);
+                assert!(
+                    ["ramps", "subject"].contains(&family),
+                    "{} has no artwork",
+                    fixture.id
+                );
+                // A photograph with a subject says where the subject is.
+                assert_eq!(
+                    fixture.truth.subject_box.is_some(),
+                    family == "subject",
+                    "{}",
+                    fixture.id
+                );
                 continue;
             };
             art.validate()

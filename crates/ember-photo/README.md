@@ -96,12 +96,70 @@ tone only in the middle of the scale).
   (`emberline.photo-settings`): `frame`, `tone`, `inversion`, `dither`.
 - Nothing here opens or writes a file, and nothing prints.
 
+## The subject alone
+
+`subject::isolate` separates the subject of a photo, a person, a pet or an
+object, from what is behind it, and returns a mask for `Source::with_mask`:
+what the mask leaves out is never burned. It is given the picture and,
+optionally, a box round the subject and marks of what to keep and what to
+remove; with no box it guesses one.
+
+```rust
+use ember_core::raster::{Picture, RgbImage};
+use ember_photo::Source;
+use ember_photo::subject::{Hints, Region, isolate};
+
+# fn main() -> ember_core::Result<()> {
+// A dark square in the middle of a light picture.
+let picture = Picture::Rgb8(RgbImage::from_fn(96, 96, |x, y| {
+    if (32..64).contains(&x) && (32..64).contains(&y) { [40, 30, 20] } else { [200, 210, 220] }
+})?);
+let hints = Hints {
+    region: Some(Region { x: 0.2, y: 0.2, width: 0.6, height: 0.6 }),
+    marks: None,
+};
+let found = isolate(&picture, &hints)?;
+assert_eq!(found.mask[(48, 48)], 255);
+assert_eq!(found.mask[(8, 8)], 0);
+let source = Source::new(&picture).with_mask(&found.coverage());
+# let _ = source;
+# Ok(())
+# }
+```
+
+No model was trained for it and nothing is downloaded: it is published
+methods written here from their papers, and it tells subject from background
+by colour and by where the picture changes, not by knowing what a person is.
+
+| Step | Module | From |
+|---|---|---|
+| A first guess, when no box is given | `subject::guess` | Wei, Wen, Zhu and Sun, "Geodesic Saliency Using Background Priors", 2012; Zhu, Liang, Wei and Sun, "Saliency Optimization from Robust Background Detection", 2014; Perazzi, Krähenbühl, Pritch and Hornung, "Saliency Filters", 2012; Cheng, Zhang, Mitra, Huang and Hu, "Global Contrast Based Salient Region Detection", 2011; Otsu, "A Threshold Selection Method from Gray-Level Histograms", 1979 |
+| The cut, by turns with learning each side's colours | `subject::cut`, `subject::mixture` | Rother, Kolmogorov and Blake, "GrabCut: Interactive Foreground Extraction using Iterated Graph Cuts", 2004; Orchard and Bouman, "Color Quantization of Images", 1991 |
+| The minimum cut | `subject::maxflow` | Boykov and Kolmogorov, "An Experimental Comparison of Min-Cut/Max-Flow Algorithms for Energy Minimization in Vision", 2004 |
+| The border cut again at the mask's size | `subject::cut` | Lombaert, Sun, Grady and Xu, "A Multilevel Banded Graph Cuts Method for Fast Image Segmentation", 2005 |
+| The soft edge, and fine strands | `subject::edge`, `subject::area` | He, Sun and Tang, "Guided Image Filtering", 2010; Crow, "Summed-Area Tables for Texture Mapping", 1984 |
+
+The cut is made on the picture reduced to 512 pixels on its longer side and
+the mask is at most 1024, so a 12-megapixel photo takes a quarter of a second
+on the development PC (`tests/subject_budget.rs` holds it to 10 s and
+160 MB). What to expect of it, measured on pictures with a known subject, is
+in the module's own notes: a subject against a plain background is found
+without help; in front of a crowded background, or one of its own colour, it
+needs the box, and sometimes strokes of the brush.
+
+Three such pictures are kept as fixtures to try it on,
+`testdata/fixtures/subject/portrait.png`, `figure.png` and `pale-dog.png`:
+left to itself the engine finds the first whole, part of the second, and
+nothing in the third. With a box round the subject it finds the second
+whole, with a book of the shirt's colour beside it, and the third in
+outline, the gaps between the dog's legs filled in; strokes of the brush
+are for those.
+
 ## Not in scope
 
 Decoding image files (`ember-import`), writing PNG (`ember-export`), working
 out the warp for an object (`ember-geom`), the burn preview and the
-calibration cards (`ember-sim`), automatic subject detection (a later phase),
-and anything with a user interface.
+calibration cards (`ember-sim`), and anything with a user interface.
 
 ## From the command line
 
@@ -109,6 +167,8 @@ and anything with a user interface.
 emberline-cli photo convert photo.jpg -o photo.png --width 100 --material wood
 emberline-cli photo convert photo.jpg -o photo.png --job job.json --settings look.json
 emberline-cli photo preview photo.jpg -o preview.png --width 100 --sharpen 1
+emberline-cli photo convert photo.jpg -o photo.png --width 100 --material wood --isolate
+emberline-cli photo convert photo.jpg -o photo.png --width 100 --material wood --isolate --isolate-box 420,180,900,1400 --isolate-mask subject.png
 emberline-cli photo methods
 emberline-cli photo settings -o look.json
 ```

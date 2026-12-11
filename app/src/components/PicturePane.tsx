@@ -99,6 +99,12 @@ interface PicturePaneProps {
   label: string;
   /** The page's units per laser line, where looking at it dot for dot means something. */
   dotPitch?: number | null;
+  /**
+   * A second picture of the same page, laid over the first with what is
+   * under it shaded: where it is clear, the first shows through, dimmed.
+   * Null or absent for none.
+   */
+  over?: { request: string | null; draw(view: View, running: Running): Promise<Preview> } | null;
   /** Drawn over the picture, in the pane's pixels. */
   overlay?(frame: Frame): ReactNode;
   /** A tool that takes the pointer, or none to let it move the page. */
@@ -109,7 +115,7 @@ interface PicturePaneProps {
   tools?: ReactNode;
 }
 
-export function PicturePane({ page, request, draw, view, onView, label, dotPitch, overlay, tool, empty, tools }: PicturePaneProps) {
+export function PicturePane({ page, request, draw, view, onView, label, dotPitch, over, overlay, tool, empty, tools }: PicturePaneProps) {
   const frameRef = useRef<HTMLDivElement>(null);
   const measured = useElementSize(frameRef);
   const box = measured && measured.width > 0 && measured.height > 0 ? measured : UNMEASURED;
@@ -124,6 +130,11 @@ export function PicturePane({ page, request, draw, view, onView, label, dotPitch
   const drawn = useDrawn(key, (running) => (wanted ? draw(wanted, running) : Promise.reject(new Error("nothing is in view"))));
   // The picture last drawn is shown where its own view lies, until the next one comes.
   const shownView: View | null = drawn.drawnFor ? (JSON.parse(drawn.drawnFor) as { view: View }).view : null;
+  const overKey = over && over.request !== null && wanted ? JSON.stringify({ request: over.request, view: wanted }) : null;
+  const overDrawn = useDrawn(overKey, (running) => (over && wanted ? over.draw(wanted, running) : Promise.reject(new Error("nothing is in view"))));
+  const overView: View | null = overKey !== null && overDrawn.drawnFor ? (JSON.parse(overDrawn.drawnFor) as { view: View }).view : null;
+  /** Where a part of the page lies in the pane. */
+  const placed = (area: Rect) => (frame ? { left: frame.toPane(area).x, top: frame.toPane(area).y, width: area.width * frame.scale, height: area.height * frame.scale } : undefined);
 
   const zoomTo = (zoom: number, about?: Point) => {
     if (!page || !frame) return;
@@ -219,13 +230,14 @@ export function PicturePane({ page, request, draw, view, onView, label, dotPitch
             src={pictureUrl(drawn.preview.picture)}
             alt=""
             draggable={false}
-            style={{
-              left: frame.toPane(shownView.area).x,
-              top: frame.toPane(shownView.area).y,
-              width: shownView.area.width * frame.scale,
-              height: shownView.area.height * frame.scale,
-            }}
+            style={placed(shownView.area)}
           />
+        )}
+        {frame && overDrawn.preview && overView && (
+          <>
+            <div className="pane-shade" style={placed(overView.area)} />
+            <img className="pane-picture pane-over" src={pictureUrl(overDrawn.preview.picture)} alt="" draggable={false} style={placed(overView.area)} />
+          </>
         )}
         {frame && overlay && (
           <div className="pane-overlay" aria-hidden>

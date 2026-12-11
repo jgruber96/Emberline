@@ -672,6 +672,233 @@ fn what_cannot_be_done_is_said_plainly_and_nothing_is_written() {
     assert_eq!(std::fs::read(&copy).unwrap(), before);
 }
 
+/// A scene with a known subject, written as a PNG in `scratch`.
+fn write_scene(scratch: &TempDir, name: &str, scene: &ember_fixtures::subject::Scene) -> String {
+    let bytes = png::write_picture(&Picture::Rgb8(scene.picture.clone())).unwrap();
+    scratch.write(name, &bytes)
+}
+
+/// Reads a grey PNG back.
+fn read_gray(path: &str) -> GrayImage {
+    let bytes = std::fs::read(path).unwrap_or_else(|error| panic!("{path}: {error}"));
+    match ember_import::decode(&bytes).unwrap().picture {
+        Picture::Gray8(image) => image,
+        other => panic!("{path} is {}", other.label()),
+    }
+}
+
+#[test]
+fn isolate_engraves_the_subject_alone_and_writes_what_it_found() {
+    let scratch = TempDir::new("photo-isolate");
+    let scene = ember_fixtures::subject::portrait(640, 480, 1).unwrap();
+    let photo = write_scene(&scratch, "portrait.png", &scene);
+    let [x, y, w, h] = scene.region;
+    let given = format!(
+        "{},{},{},{}",
+        (x * 640.0).round(),
+        (y * 480.0).round(),
+        (w * 640.0).round(),
+        (h * 480.0).round()
+    );
+    let convert = |name: &str, options: &[&str]| {
+        let out = scratch.file(name);
+        let mut args = vec!["photo", "convert", photo.as_str(), "-o", out.as_str()];
+        args.extend(["--width", "64", "--burns", "dark", "--lines-per-cm", "100"]);
+        args.extend(["--json"]);
+        args.extend(options);
+        let output = run(&args);
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        let BurnPixels::Dithered(dots) = raster(&out).pixels else {
+            panic!("a dithered raster was expected");
+        };
+        (dots, json(&output), stderr(&output))
+    };
+    // The wall behind the head, top left: engraved with the photo whole.
+    let wall = |dots: &ember_core::raster::BitImage| {
+        (0..100)
+            .flat_map(|y| (0..120).map(move |x| (x, y)))
+            .filter(|&at| dots[at])
+            .count()
+    };
+    let (whole, report, _) = convert("whole.png", &[]);
+    assert_eq!(whole.size(), PixelSize::new(640, 480));
+    assert!(wall(&whole) > 500, "{}", wall(&whole));
+    assert_eq!(report["subject"], serde_json::Value::Null);
+
+    // With a box: nothing of the wall, and the mask of what was found is
+    // written beside the raster and reported.
+    let mask_file = scratch.file("found.png");
+    let (alone, report, notes) = convert(
+        "alone.png",
+        &[
+            "--isolate",
+            "--isolate-box",
+            &given,
+            "--isolate-mask",
+            &mask_file,
+        ],
+    );
+    assert_eq!(wall(&alone), 0);
+    assert!(
+        burned(&BurnRaster::dithered(
+            alone.clone(),
+            LineInterval::offered(100).unwrap()
+        )) > 0.1
+    );
+    assert_eq!(report["subject"]["guessed"], false);
+    let share = report["subject"]["share"].as_f64().unwrap();
+    assert!(share > 0.25 && share < 0.5, "{share}");
+    assert_eq!(report["subject"]["box_px"][2], (w * 640.0).round());
+    assert_eq!(report["wrote"].as_array().unwrap().len(), 2);
+    assert_eq!(report["wrote"][1]["path"], mask_file.as_str());
+    assert!(!notes.contains("no box was given"), "{notes}");
+    let mask = read_gray(&mask_file);
+    assert_eq!((mask.width(), mask.height()), (640, 480));
+    let score = scene.score(&mask);
+    assert!(score.overlap > 0.97, "{score:?}");
+
+    // The mask it wrote is one --mask reads, and gives the same raster.
+    let (masked, _, _) = convert("masked.png", &["--mask", &mask_file]);
+    assert_eq!(masked, alone);
+
+    // With no box, the box is guessed, and the person is told so.
+    let (guessed, report, notes) = convert("guessed.png", &["--isolate"]);
+    assert_eq!(wall(&guessed), 0);
+    assert_eq!(report["subject"]["guessed"], true);
+    assert!(notes.contains("no box was given"), "{notes}");
+    assert!(notes.contains("--isolate-box"), "{notes}");
+
+    // As text, the report says what was found.
+    let out = scratch.file("text.png");
+    let output = run(&[
+        "photo",
+        "convert",
+        &photo,
+        "-o",
+        &out,
+        "--width",
+        "64",
+        "--burns",
+        "dark",
+        "--isolate",
+        "--isolate-box",
+        &given,
+    ]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(stdout(&output).contains("Subject"), "{}", stdout(&output));
+    assert!(
+        stdout(&output).contains("% of the photo, found in the box"),
+        "{}",
+        stdout(&output)
+    );
+
+    // A preview shows the subject alone too, and can write the mask.
+    let preview = scratch.file("preview.png");
+    let preview_mask = scratch.file("preview-mask.png");
+    let output = run(&[
+        "photo",
+        "preview",
+        &photo,
+        "-o",
+        &preview,
+        "--isolate",
+        "--isolate-box",
+        &given,
+        "--isolate-mask",
+        &preview_mask,
+        "--json",
+    ]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(json(&output)["wrote"].as_array().unwrap().len(), 2);
+    assert_eq!(read_gray(&preview_mask), mask);
+}
+
+#[test]
+fn isolate_says_what_it_cannot_do_and_writes_nothing() {
+    let scratch = TempDir::new("photo-isolate-refused");
+    let scene = ember_fixtures::subject::portrait(320, 240, 1).unwrap();
+    let photo = write_scene(&scratch, "portrait.png", &scene);
+    let flat = write_gray(&scratch, "flat.png", Raster::new(200, 100, 128u8).unwrap());
+    let out = scratch.file("out.png");
+    let found = scratch.file("found.png");
+    let refused = |file: &str, options: &[&str], status: i32, message: &str| {
+        let mut args = vec!["photo", "convert", file, "-o", out.as_str()];
+        args.extend(["--width", "40", "--burns", "dark"]);
+        args.extend(options);
+        let output = run(&args);
+        assert_eq!(
+            output.status.code(),
+            Some(status),
+            "{options:?}: {}",
+            stderr(&output)
+        );
+        assert!(
+            stderr(&output).contains(message),
+            "{options:?}: {}",
+            stderr(&output)
+        );
+        assert_eq!(stdout(&output), "", "{options:?}");
+        assert!(!std::path::Path::new(&out).exists(), "{options:?}");
+        assert!(!std::path::Path::new(&found).exists(), "{options:?}");
+    };
+    // Nothing stands out in a picture that is one grey all over.
+    refused(
+        &flat,
+        &["--isolate", "--isolate-mask", &found],
+        2,
+        "no subject was found",
+    );
+    refused(
+        &flat,
+        &["--isolate"],
+        2,
+        "--isolate-box left,top,width,height",
+    );
+    refused(
+        &flat,
+        &["--isolate", "--isolate-box", "50,20,100,60"],
+        2,
+        "no subject was found",
+    );
+    // A box that is not one, or not on the photo.
+    refused(
+        &photo,
+        &["--isolate", "--isolate-box", "10,10,50"],
+        2,
+        "four numbers",
+    );
+    refused(
+        &photo,
+        &["--isolate", "--isolate-box", "10,10,0,50"],
+        2,
+        "no width or no height",
+    );
+    refused(
+        &photo,
+        &["--isolate", "--isolate-box", "400,10,50,50"],
+        2,
+        "the box lies outside the photo",
+    );
+    // The box and the mask file are for --isolate, and --isolate finds the
+    // mask that --mask would give.
+    refused(&photo, &["--isolate-box", "10,10,50,50"], 2, "--isolate");
+    refused(&photo, &["--isolate-mask", &found], 2, "--isolate");
+    refused(
+        &photo,
+        &["--isolate", "--mask", &photo],
+        2,
+        "cannot be used with",
+    );
+    // The mask is never written over the photo or the raster.
+    refused(
+        &photo,
+        &["--isolate", "--isolate-mask", &photo],
+        2,
+        "portrait.png",
+    );
+    refused(&photo, &["--isolate", "--isolate-mask", &out], 2, "out.png");
+}
+
 #[test]
 fn photo_has_help_for_each_of_its_actions() {
     let output = run(&["photo", "--help"]);
@@ -695,6 +922,9 @@ fn photo_has_help_for_each_of_its_actions() {
         "--rotate",
         "--crop",
         "--mask",
+        "--isolate",
+        "--isolate-box",
+        "--isolate-mask",
         "--exposure",
         "--contrast",
         "--local-contrast",

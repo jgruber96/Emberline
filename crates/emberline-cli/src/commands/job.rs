@@ -5,7 +5,8 @@
 //! A draft (`emberline.draft`) is every choice the owner has made, as the
 //! app keeps it. `job new` starts one; `job report` says everything that
 //! follows from it; `job preview` draws any stage of it; `job export`
-//! writes its files. The draft names its picture by a path, which a
+//! writes its files. `job subject` finds the subject of a photo draft and
+//! writes the draft with it, as the app's "Find the subject" does. The draft names its picture by a path, which a
 //! relative one is taken from the draft's own folder, or `--picture` gives
 //! another. A draft set in a font installed on the computer names it by
 //! family and style; the fonts installed here are searched for it
@@ -96,7 +97,8 @@ enum Action {
         #[command(flatten)]
         draft: DraftArgs,
 
-        /// source, prepared, output or burn
+        /// source, subject (a photo with what is left out of the engraving
+        /// made clear), prepared, output or burn
         #[arg(long, value_name = "STAGE", default_value = "burn")]
         stage: String,
 
@@ -109,6 +111,30 @@ enum Action {
         item: Option<usize>,
 
         /// Where to write the picture
+        #[arg(short, long, value_name = "FILE")]
+        output: PathBuf,
+    },
+    /// Find the subject of a photo draft, and write the draft with it
+    ///
+    /// The subject, a person, a pet or an object, is told from what is
+    /// behind it, and from then on only the subject is engraved. It is kept
+    /// in the draft, mask and all. Strokes of the brush already in the
+    /// draft count as what is known to be subject and what is known not to
+    /// be. Without --box the subject is looked for wherever it stands out.
+    Subject {
+        #[command(flatten)]
+        draft: DraftArgs,
+
+        /// A box round the subject: left, top, width and height, in the
+        /// photo's own pixels
+        #[arg(long = "box", value_name = "X,Y,W,H", allow_hyphen_values = true)]
+        region: Option<String>,
+
+        /// Forget the subject instead: the whole photo is engraved again
+        #[arg(long, conflicts_with = "region")]
+        clear: bool,
+
+        /// Where to write the draft
         #[arg(short, long, value_name = "FILE")]
         output: PathBuf,
     },
@@ -204,7 +230,7 @@ pub fn run(args: &Args, context: &Context) -> Result<()> {
             let stage: Stage = parse_choice("stage", stage)?;
             let inputs = loaded.inputs();
             let page = match stage {
-                Stage::Source => {
+                Stage::Source | Stage::Subject => {
                     let opened = loaded.picture.as_ref().ok_or_else(|| {
                         Error::invalid("preview", "stage", "a text job has no picture")
                     })?;
@@ -245,6 +271,12 @@ pub fn run(args: &Args, context: &Context) -> Result<()> {
             let written = io::write_picture(output, &drawn.picture)?;
             io::report(&[written], context)
         }
+        Action::Subject {
+            draft,
+            region,
+            clear,
+            output,
+        } => find_subject(draft, region.as_deref(), *clear, output, context),
         Action::Export { draft, output } => {
             let loaded = Loaded::read(draft, context)?;
             let inputs = loaded.inputs();
@@ -318,6 +350,124 @@ struct Exported {
 }
 
 /// A choice given on the command line, read as its JSON name.
+/// What `job subject` reports.
+#[derive(Debug, Serialize)]
+struct SubjectReport {
+    /// The box the subject was looked for in: left, top, width and height,
+    /// in the photo's pixels. `None` where the subject was forgotten.
+    box_px: Option<[f64; 4]>,
+    /// Whether the box was guessed, rather than given.
+    guessed: bool,
+    /// How much of the photo is subject, from 0 to 1.
+    share: f64,
+    wrote: Vec<io::Written>,
+}
+
+fn find_subject(
+    args: &DraftArgs,
+    region: Option<&str>,
+    clear: bool,
+    output: &Path,
+    context: &Context,
+) -> Result<()> {
+    io::keep_apart(&args.draft, output)?;
+    let mut loaded = Loaded::read(args, context)?;
+    let not_a_photo = || Error::invalid("draft", "source", "only a photo has a subject to find");
+    if loaded.draft.source != SourceKind::Photo {
+        return Err(not_a_photo());
+    }
+    let opened = loaded.picture.as_ref().ok_or_else(not_a_photo)?;
+    let photo = loaded.draft.photo.as_mut().ok_or_else(not_a_photo)?;
+    let size = opened.picture.size();
+    let (width, height) = (f64::from(size.width), f64::from(size.height));
+    if clear {
+        photo.subject = None;
+    } else {
+        let region = match region {
+            None => None,
+            Some(text) => {
+                let numbers: Vec<f64> = text
+                    .split(',')
+                    .map(|part| part.trim().parse::<f64>())
+                    .collect::<std::result::Result<_, _>>()
+                    .unwrap_or_default();
+                let [x, y, w, h] = numbers[..] else {
+                    return Err(Error::invalid(
+                        "arguments",
+                        "box",
+                        format!("{text:?} is not four numbers: left,top,width,height"),
+                    ));
+                };
+                Some(Rect {
+                    x: x / width,
+                    y: y / height,
+                    width: w / width,
+                    height: h / height,
+                })
+            }
+        };
+        let subject =
+            ember_job::subject::find(&opened.picture, region, &photo.mask).map_err(|error| {
+                match error {
+                    Error::Invalid { .. } => Error::invalid(
+                        "arguments",
+                        "box",
+                        format!("it is not a box on the photo, which is {size}"),
+                    ),
+                    other => other,
+                }
+            })?;
+        photo.subject = Some(subject);
+    }
+    let subject = photo.subject.clone();
+    if subject.as_ref().is_some_and(|subject| subject.share == 0.0) {
+        context.note(
+            "no subject was found, and the draft says so: it is not ready to export until a              box is given with --box, or something is brushed in",
+        );
+    }
+    let written = io::write_document(output, &loaded.draft)?;
+    let report = SubjectReport {
+        box_px: subject.as_ref().map(|subject| {
+            [
+                subject.region.x * width,
+                subject.region.y * height,
+                subject.region.width * width,
+                subject.region.height * height,
+            ]
+            .map(f64::round)
+        }),
+        guessed: subject.as_ref().is_some_and(|subject| subject.guessed),
+        share: subject.as_ref().map_or(0.0, |subject| subject.share),
+        wrote: vec![written],
+    };
+    if context.json {
+        return print_json(&report);
+    }
+    let mut text = match (&subject, report.box_px) {
+        (Some(subject), Some([x, y, w, h])) => format!(
+            "{}: the subject is {:.0}% of the photo, found in the box {x},{y},{w},{h}{}
+",
+            loaded.draft.name,
+            subject.share * 100.0,
+            if subject.guessed {
+                ", which was guessed"
+            } else {
+                ""
+            }
+        ),
+        _ => format!(
+            "{}: no subject is kept; the whole photo is engraved
+",
+            loaded.draft.name
+        ),
+    };
+    for file in &report.wrote {
+        let _ = writeln!(text, "{}", file.line());
+    }
+    print_text(&text);
+    Ok(())
+}
+
 fn parse_choice<T: serde::de::DeserializeOwned>(what: &str, value: &str) -> Result<T> {
     serde_json::from_value(serde_json::Value::String(value.to_owned())).map_err(|_| {
         Error::invalid(

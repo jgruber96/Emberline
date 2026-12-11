@@ -1724,3 +1724,139 @@ the proposal the same day, answering its six questions:
 
 Nothing is built yet. The order of work is `xcs-proposal.md` section 10; it
 starts with the owner's sample files.
+
+## 35. A photo's subject is found by a graph cut, not by a learned model
+
+Brief section 4.2 asks for subject isolation, by hand at least, with
+automatic detection as a stretch that must run on the computer. On
+2026-12-11 the owner asked for it to be built: written here from published
+papers, with a graph cut seeded by a rough box as the expected approach, an
+automatic first guess and refined edges; and for work to stop and ask
+before any learned model or inference library was added.
+
+No model was added, and nothing was asked for. Nothing is downloaded, no
+dependency is new, and the app's size is unchanged.
+
+- **The method**, in `ember_photo::subject`, each part written in this
+  repository from its paper:
+
+  | Part | From |
+  |---|---|
+  | The cut: the colours of each side kept as a mixture of five Gaussians, the picture divided to fit them, and the two learnt again by turns, eight rounds at most | Rother, Kolmogorov and Blake, "GrabCut: Interactive Foreground Extraction using Iterated Graph Cuts", ACM Transactions on Graphics 23(3), 2004 |
+  | How a mixture is started, by splitting the group of colours that spreads most | Orchard and Bouman, "Color Quantization of Images", IEEE Transactions on Signal Processing 39(12), 1991 |
+  | The minimum cut itself | Boykov and Kolmogorov, "An Experimental Comparison of Min-Cut/Max-Flow Algorithms for Energy Minimization in Vision", IEEE PAMI 26(9), 2004 |
+  | The border cut again at the mask's size, in a band along the small cut | Lombaert, Sun, Grady and Xu, "A Multilevel Banded Graph Cuts Method for Fast Image Segmentation", ICCV 2005 |
+  | The soft edge, which keeps strands of hair in part | He, Sun and Tang, "Guided Image Filtering", ECCV 2010; with Crow, "Summed-Area Tables for Texture Mapping", SIGGRAPH 1984 |
+  | The first guess, when no box is given: the picture's border taken for background and colours that keep together for subject | Wei, Wen, Zhu and Sun, "Geodesic Saliency Using Background Priors", ECCV 2012; Zhu, Liang, Wei and Sun, "Saliency Optimization from Robust Background Detection", CVPR 2014; Perazzi, Krähenbühl, Pritch and Hornung, "Saliency Filters", CVPR 2012; Cheng, Zhang, Mitra, Huang and Hu, "Global Contrast Based Salient Region Detection", CVPR 2011; Otsu, "A Threshold Selection Method from Gray-Level Histograms", IEEE SMC 9(1), 1979 |
+
+  No code was taken from any implementation of them.
+- **Why not a learned model.** The box-seeded cut does what was asked: on
+  pictures with a known subject it keeps the whole subject inside a box in
+  every scene tried, and a stroke or a few put right what a crowded
+  background lets in. A model would do better in one place, the guess with
+  no box, and at a price the brief counts: a file of weights to ship (from a
+  few megabytes for the smallest published for this to well over a
+  hundred; remembered, not looked up afresh for this record), an inference
+  library as a dependency (the pure-Rust ones are large trees of crates;
+  the usual one is a C++ library built for each platform), weights and
+  training pictures whose licences must be read one by one, and results
+  that are the same on every platform only if the library's arithmetic
+  is. If the guess proves too weak on the owner's own photos, that is the
+  question to put, with the size, the licence and the dependencies made
+  exact for the model proposed.
+- **What it does and does not do**, measured on generated scenes
+  (`ember_fixtures::subject`): a figure in front of crowded shelves, a
+  portrait with strands of hair, and a tan dog on a carpet of nearly its
+  own colour.
+  - *With a box*, the subject is kept whole in all of them (over 99% of
+    the figure, over 97% overlap on the portrait and its strands, over 93%
+    on the dog). In front of the shelves, things beside the figure of
+    nearly its colours come with it: up to 4.5% of the background.
+  - *With strokes of the brush as well*, a stroke through what is wrong
+    puts it right: the crowded scenes took one stroke to six to pass 97.5%
+    overlap.
+  - *With no box*, the portrait is found whole. In the crowded scene the
+    guess finds part of the figure, or takes some of the shelves with it,
+    or finds nothing; of the dog it finds all or nothing. It never returns
+    the surroundings in place of the subject: a guess that lies along more
+    than three tenths of the picture's top and sides is thrown away, and
+    then nothing is found, which the job's check reports as a problem.
+  - It tells subject from background by colour and by where the picture
+    changes. It does not know what a person is.
+  - **It has not been tried on a real photograph.** None may be kept in
+    the repository (brief section 7), and the scenes are drawings. The
+    owner's own photos are the check that remains (`PLAN.md`, "For the
+    owner").
+- **Choices made here, not in the papers.**
+  - The cut is made on the picture reduced to 512 pixels on its longer
+    side and the mask is at most 1024 (`CUT_PX`, `MASK_PX`). Engraved
+    200 mm wide at 125 lines to the centimetre, a pixel of the mask is two
+    and a half laser lines, and the mask is stretched smoothly over the
+    picture. That is what makes a 12-megapixel photo take a quarter of a
+    second, and the cost not grow with the photo.
+  - The bottom of the picture is not taken for background, in the guess
+    or under a box: a subject leaves a photo at the bottom, as the
+    shoulders of a portrait do. The guess leaves the bottom edge out of
+    its border. Under a box that stops within a twentieth of the picture's
+    height of its bottom, the sliver below teaches the cut nothing; left
+    in, it taught that a portrait's jacket was background, and a box drawn
+    a fiftieth short found 13% of the picture where the subject is 40%.
+    The running app showed that, not the tests, which now hold it.
+  - Where the picture is already clear (alpha below a half) there is no
+    subject, and the colours the file holds there teach neither side.
+  - Pieces of subject under 3% of the largest are dropped and holes under
+    0.2% filled, so that a fleck of the subject's colour on a shelf is not
+    engraved and the gap under an arm is kept.
+  - A box round the whole picture says nothing and counts as none.
+  - A mark of the brush is never overruled, and one that keeps outside
+    the box makes the box larger.
+  - The arithmetic is of the kinds that round the same everywhere, with
+    `libm` for the rest, and the work is divided among threads the same
+    way whatever their number, so the mask is the same bytes on every
+    platform (decision 10); a test compares one thread with seven.
+- **The budget.** A 12-megapixel photo within **10 seconds** and **160 MB**
+  beyond the picture, in a release build
+  (`crates/ember-photo/tests/subject_budget.rs`). Measured on the
+  development PC: 0.23 s and 97 MB.
+- **In the job.** The mask is part of the job and saved with it: the draft
+  gains `photo.subject`, which holds the box it was looked for in, whether
+  the box was a guess, the subject's share of the picture, and the mask as
+  an 8-bit grey PNG in base64 (some tens of kilobytes). Kept, not found
+  again, so that a job opened later engraves what it engraved before even
+  if the method has changed since. The field is left out when there is no
+  subject, so drafts written before read as they did, the golden jobs are
+  unchanged, and the draft's format version stays. What is engraved is the
+  found mask with every stroke of the brush laid over it in order; with no
+  found subject the strokes stand alone, as they always did. A subject
+  looked for and not found is a problem at `photo.subject`, and nothing is
+  exported until a box, a stroke or forgetting it answers.
+- **Shown without the engine choosing a colour.** A new preview stage,
+  `subject`, is the photo as it was opened with everything left out made
+  clear, on the page of `source`. The app lays it over the source, which
+  it shades with the theme's own scrim. The engine draws no tint, and the
+  interface no mask.
+- **In the app** the photo workspace has "Find the subject", a box drawn
+  over the original, and the two brushes. While there is a found subject,
+  each change to the strokes has it looked for again in the same box, with
+  the strokes as what is known: the brush corrects the cut and does not
+  only paint over it. That is one new command, `subject_find`
+  (`docs/app-commands.md`).
+- **On the command line**: `photo convert|preview --isolate`, with
+  `--isolate-box X,Y,W,H` in the photo's pixels and `--isolate-mask FILE`
+  to see what was found; `job subject DRAFT [--box X,Y,W,H | --clear]`,
+  which keeps it in a draft; and `job preview --stage subject`.
+- **What changed in shared code, and why.** The owner allowed changes to
+  `ember-core`, `ember-import`, `ember-export` and the command line's
+  `src/io.rs` for this work. None was needed, and none of the four was
+  touched. What did change outside `ember-photo`:
+  - `ember-job`: the draft's new field, `subject.rs`, the `subject` stage
+    and the check. It now depends on `ember-import`, which it used only in
+    tests, to read the mask's PNG back; and holds a base64 reader and
+    writer of thirty lines, as the app's shell does, where a dependency
+    would need asking for.
+  - `ember-fixtures`, whose catalog is shared: a module `subject` that
+    draws the scenes with their true masks, a fifth family of committed
+    fixtures (`subject/figure`, `subject/portrait`, `subject/pale-dog`),
+    and `Truth::subject_box`. Existing fixtures are byte for byte as they
+    were.
+  - The app's picture pane takes a second picture laid over the first.

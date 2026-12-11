@@ -11,11 +11,11 @@
  * will be.
  */
 
-import type { DitherMethod, JobDraft, JobReport, Picture, Preview, PreviewStage, ToneCurve, View } from "../../src/lib/engine-types";
+import type { DitherMethod, EngineErrorData, JobDraft, JobReport, MaskStroke, PhotoAdjust, Picture, Preview, PreviewStage, Rect, Subject, ToneCurve, View } from "../../src/lib/engine-types";
 import layerColours from "./data/layer-colours.json";
 import type { SamplePicture } from "./files";
 import { jobCheck, lookOf } from "./job";
-import { pixels, toPicture, type Pixels } from "./png";
+import { base64, encodePng, pixels, toPicture, type Pixels } from "./png";
 import { clamp, hash, inverse, luminance, mix, project, smoothstep, squareToQuad, type ArtScene, type Projection, type Rgb } from "./scenes";
 import { openPictures, state } from "./state";
 import { layOut } from "./text";
@@ -216,6 +216,82 @@ function distanceTo(points: { x: number; y: number }[], x: number, y: number): n
   return least;
 }
 
+/**
+ * Whether the point (u, v) of a photo, in fractions of it, is engraved.
+ *
+ * The stand-in's found subject is an ellipse that fills the box it was
+ * looked for in, with the strokes of the brush laid over it in order; the
+ * engine's is a cut through the picture, which this says nothing about.
+ * Without a found subject the strokes stand alone.
+ */
+function kept(adjust: PhotoAdjust, u: number, v: number): boolean {
+  const under = (stroke: MaskStroke) => distanceTo(stroke.points, u, v) <= stroke.radius;
+  const subject = adjust.subject;
+  if (!subject) {
+    if (adjust.mask.some((stroke) => stroke.keep) && !adjust.mask.some((stroke) => stroke.keep && under(stroke))) return false;
+    return !adjust.mask.some((stroke) => !stroke.keep && under(stroke));
+  }
+  const { x, y, width, height } = subject.region;
+  let keep = subject.share > 0 && Math.hypot((u - x - width / 2) / (width / 2), (v - y - height / 2) / (height / 2)) <= 1;
+  for (const stroke of adjust.mask) if (under(stroke)) keep = stroke.keep;
+  return keep;
+}
+
+/** The box the stand-in guesses a photograph's subject is in. */
+const GUESSED: Rect = { x: 0.2, y: 0.15, width: 0.6, height: 0.7 };
+
+/**
+ * Looks for the subject of an open picture. In a box it is given, the
+ * stand-in finds an ellipse that fills it. Left to guess, it finds one in
+ * the middle of a photograph, and in a drawing or a logo nothing at all
+ * unless the brush says what to keep: which is how the engine's guess goes
+ * wrong on a picture it cannot read, and what the interface must say then.
+ */
+export function subjectFind(pictureId: string, region: Rect | null, strokes: MaskStroke[]): Subject {
+  const picture = openPictures.get(pictureId);
+  const refuse = (what: string, field: string, message: string): EngineErrorData => ({ kind: "invalid", message: `invalid ${what}: ${field}: ${message}`, problems: [{ field, message }] });
+  if (!picture) throw refuse("picture", "picture", `${pictureId} is not an open picture`);
+  if (region) {
+    if (![region.x, region.y, region.width, region.height].every(Number.isFinite)) throw refuse("subject", "region", "the box round the subject must be four finite numbers");
+    if (!(region.width > 0 && region.height > 0)) throw refuse("subject", "region", "the box round the subject must have a width and a height above zero");
+    if (region.x >= 1 || region.y >= 1 || region.x + region.width <= 0 || region.y + region.height <= 0) throw refuse("subject", "region", "the box round the subject lies outside the picture");
+  }
+  const found = region !== null || picture.scene.kind === "photo" || strokes.some((stroke) => stroke.keep);
+  const box = region ?? (picture.scene.kind === "photo" ? GUESSED : { x: 0, y: 0, width: 1, height: 1 });
+  const subject: Subject = { region: { ...box }, guessed: region === null, share: found ? (Math.PI / 4) * box.width * box.height : 0, mask_png: "" };
+  // The mask as the engine keeps it: a small picture of grey, 255 where a pixel is subject.
+  const mask = pixels(32, Math.max(1, Math.round((32 * picture.size_px.height) / picture.size_px.width)), 1);
+  const adjust = { mask: strokes, subject } as PhotoAdjust;
+  let covered = 0;
+  for (let j = 0; j < mask.height; j++) {
+    for (let i = 0; i < mask.width; i++) {
+      const on = kept(adjust, (i + 0.5) / mask.width, (j + 0.5) / mask.height);
+      mask.data[j * mask.width + i] = on ? 255 : 0;
+      if (on) covered++;
+    }
+  }
+  if (found) subject.share = covered / (mask.width * mask.height);
+  subject.mask_png = base64(encodePng(mask));
+  return subject;
+}
+
+/** A photo's subject alone: the picture as it was opened, clear where it is left out. */
+function drawSubject(adjust: PhotoAdjust, picture: SamplePicture, view: View): Pixels {
+  const source = drawSource(picture, view);
+  const frame = frameOf(view);
+  const out = pixels(source.width, source.height, 4);
+  const { width, height } = picture.size_px;
+  for (let j = 0, at = 0; j < frame.height; j++) {
+    const v = (frame.y0 + (j + 0.5) * frame.stepY) / height;
+    for (let i = 0; i < frame.width; i++, at++) {
+      const u = (frame.x0 + (i + 0.5) * frame.step) / width;
+      out.data.set(source.data.subarray(at * 3, at * 3 + 3), at * 4);
+      out.data[at * 4 + 3] = u >= 0 && u <= 1 && v >= 0 && v <= 1 && kept(adjust, u, v) ? 255 : 0;
+    }
+  }
+  return out;
+}
+
 function photoTones(draft: JobDraft, picture: SamplePicture, report: JobReport, frame: Frame): Tones {
   const adjust = draft.photo!;
   const design = report.design_size_mm!;
@@ -230,8 +306,6 @@ function photoTones(draft: JobDraft, picture: SamplePicture, report: JobReport, 
   const croppedAspect = ((picture.size_px.width / picture.size_px.height) * crop.width) / crop.height;
   const footprint = (frame.step / design.width) * (turns % 2 === 1 ? crop.height : crop.width);
   const gain = Math.pow(2, adjust.exposure);
-  const keeps = adjust.mask.filter((stroke) => stroke.keep);
-  const drops = adjust.mask.filter((stroke) => !stroke.keep);
 
   let at = 0;
   for (let j = 0; j < frame.height; j++) {
@@ -254,8 +328,7 @@ function photoTones(draft: JobDraft, picture: SamplePicture, report: JobReport, 
         tone[at] = 1;
         continue;
       }
-      if (keeps.length > 0 && !keeps.some((stroke) => distanceTo(stroke.points, u, v) <= stroke.radius)) blank[at] = 1;
-      if (drops.some((stroke) => distanceTo(stroke.points, u, v) <= stroke.radius)) blank[at] = 1;
+      if (!kept(adjust, u, v)) blank[at] = 1;
       const light = scene.kind === "photo" ? luminance(scene.rgb(u, v, footprint)) : artAt(scene, u, v, footprint, 0, 0).tone;
       tone[at] = light;
     }
@@ -485,6 +558,11 @@ export function jobPreview(draft: JobDraft, stage: PreviewStage, view: View, ite
     if (!picture) throw invalid("picture", "choose a picture");
     if (picture.size_px.width * picture.size_px.height > 20_000_000) notes.push("Shown at the size of the screen. The export is made from every pixel.");
     return { picture: toPicture(drawSource(picture, view)), notes };
+  }
+  if (stage === "subject") {
+    if (draft.source !== "photo" || !draft.photo) throw invalid("stage", "only a photo has a subject");
+    if (!picture) throw invalid("picture", "choose a picture");
+    return { picture: toPicture(drawSubject(draft.photo, picture, view)), notes };
   }
 
   // A batch is laid out name by name, so its size is that of the name shown.

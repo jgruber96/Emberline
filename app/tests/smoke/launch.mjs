@@ -669,7 +669,8 @@ async function main() {
   // picking them. The page is not touched, and every other command reaches
   // the engine as it always does.
   console.log("A job");
-  const picked = join(repoRoot, "testdata", "fixtures", "ramps", "photo.png");
+  // A photograph with a subject to find: a head and shoulders, which the engine finds with no help.
+  const picked = join(repoRoot, "testdata", "fixtures", "subject", "portrait.png");
   const jobsFolder = join(dataFolder, "Laser jobs");
   const answers = { picture_choose: picked, folder_choose: jobsFolder };
   const dialogsAnswered = [];
@@ -701,7 +702,7 @@ async function main() {
   await waitToPress(".kind-cards", "Photo");
   await waitToPress(".screen", "Choose a picture");
   const opened = await page.until("document.querySelector('.picture-facts') && document.querySelector('.picture-facts').textContent", "the engine to open the picture");
-  check("the engine opens the picture chosen", opened.includes("photo.png"), opened);
+  check("the engine opens the picture chosen", opened.includes("portrait.png"), opened);
   await waitToPress(".screen-foot", "Next: material and object");
   await waitToPress('[aria-label="Materials"]', "Wood");
   await waitToPress(".screen-foot", "Next: adjust");
@@ -715,6 +716,35 @@ async function main() {
   if (shotsDir) {
     await sleep(250);
     await page.screenshot(join(shotsDir, "job-adjust.png"));
+  }
+  // The photo's subject (brief 4.2). What is seen here and nowhere else:
+  // the engine's own cut of a picture, first where it guesses the subject
+  // is and then in a box drawn over the original with the mouse itself, as
+  // an owner draws it; and that the subject it draws alone, a picture that
+  // is clear in places, loads over the original in a real web view. The
+  // subject stays in the job for the steps that follow.
+  const subjectSaid = (pattern) => page.until(`(() => { const said = document.querySelector('.workspace-controls').textContent; return (${pattern}.exec(said) ?? /No subject was found[^.]*/.exec(said))?.[0]; })()`, "the engine to look for the subject");
+  await waitToPress(".workspace-controls", "Find the subject");
+  const guessed = await subjectSaid("/The subject is [0-9]+ % of the picture, found in a box the engine chose/");
+  check("the engine finds the subject of a portrait with no help", guessed.startsWith("The subject is"), guessed);
+  const alone = await page.until("(() => { const img = document.querySelector('.pane-over'); return img && img.complete && img.naturalWidth > 0 && document.querySelectorAll('.pane-shade').length === 1 && `${img.naturalWidth}×${img.naturalHeight}`; })()", "the subject to be drawn over the original");
+  check("the subject alone is drawn over the original, which is shaded", Boolean(alone), alone);
+  if (shotsDir) {
+    await sleep(250);
+    await page.screenshot(join(shotsDir, "job-subject.png"));
+  }
+  await waitToPress(".workspace-controls", "Draw a box round it");
+  // The box is drawn well inside the picture: one round all of it is no box at all.
+  const shown = await page.evaluate("(() => { const box = document.querySelector('.pane-picture').getBoundingClientRect(); return { x: box.left, y: box.top, width: box.width, height: box.height }; })()");
+  const mouse = (type, across, down) => page.send("Input.dispatchMouseEvent", { type, x: shown.x + shown.width * across, y: shown.y + shown.height * down, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 });
+  await mouse("mousePressed", 0.04, 0.08);
+  for (const part of [0.25, 0.5, 0.75, 1]) await mouse("mouseMoved", 0.04 + 0.92 * part, 0.08 + 0.9 * part);
+  await mouse("mouseReleased", 0.96, 0.98);
+  const boxed = await subjectSaid("/The subject is [0-9]+ % of the picture, found in the box you drew/");
+  check("the engine finds the subject in a box drawn over the photo with the mouse", boxed.startsWith("The subject is"), boxed);
+  if (shotsDir) {
+    await sleep(400);
+    await page.screenshot(join(shotsDir, "job-subject-box.png"));
   }
   await waitToPress(".screen-foot", "Next: preview");
   await page.until("document.querySelector('.screen-head h1')?.textContent === 'Preview the burn'", "the Preview step");

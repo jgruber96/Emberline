@@ -6,6 +6,7 @@ pub mod frame;
 pub mod pipeline;
 pub mod resample;
 pub mod source;
+pub mod subject;
 pub mod tone;
 
 mod blur;

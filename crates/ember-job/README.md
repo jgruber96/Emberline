@@ -95,18 +95,42 @@ until they are measured it says what is still to be measured.
 ## The artwork (`art`)
 
 How a draft's adjustments become each crate's options: a photo's crop,
-quarter turns and straightening become `ember-photo`'s frame, its brushed
-mask a coverage mask; a trace's page corners, flattening, threshold and
+quarter turns and straightening become `ember-photo`'s frame, its subject
+a coverage mask (`subject`, below); a trace's page corners, flattening, threshold and
 smoothing become `ember-trace`'s; text is set at a nominal size and scaled
 so that its ink is exactly the width or height asked for, in every layout.
+
+## A photo's subject (`subject`)
+
+`subject::find(picture, region, strokes)` looks for the subject of a photo
+with `ember_photo::subject`: in a box, or in one it guesses, with the
+strokes of the brush as what is known to be subject and what is known not
+to be. What it returns goes into the draft as `photo.subject` and is saved
+with it: the box, whether it was guessed, how much of the picture is
+subject, and the mask itself as a PNG of 8-bit grey in base64 (`mask_png`),
+so a job opened again engraves what it did before without looking again.
+
+`subject::coverage` is what the photo pipeline is given: the found mask
+with every stroke painted over it in order, each keeping or dropping what
+is under it, so a stroke made since counts at once. With no found subject
+the strokes stand alone as they did before: a stroke that keeps drops
+everything else. A draft written before there was a subject to find has no
+`subject` key and reads as it did.
+
+The check puts a problem on `photo.subject` where a subject was looked for
+and none found, and nothing has been brushed in, since nothing at all
+would be engraved; and on `photo.subject.mask_png` where the mask does not
+read.
 
 ## Previews (`render`)
 
 `preview(draft, inputs, stage, view, item, cancel)` draws a part of one
-stage at a size in pixels: `source`, the picture as opened; `prepared`, the
+stage at a size in pixels: `source`, the picture as opened; `subject`, a
+photo as opened but clear wherever it is left out of the engraving, on the
+same page as `source` so that one lies over the other; `prepared`, the
 toned photo or the drawing in black and white; `output`, the dots or the
 paths in their layers' colours; `burn`, the burn `ember-sim` predicts on the
-material. Every stage but the first is on the design page, undistorted
+material. Every stage after those two is on the design page, undistorted
 (decision 21). A photo is reduced first to what the view or the grid needs,
 so that a 45-megapixel picture stays workable; the file for the laser is
 always made from the full picture. `inspect` counts a trace's paths and

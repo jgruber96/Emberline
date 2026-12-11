@@ -57,7 +57,7 @@ describe("docs/app-commands.md", () => {
   it("marks as long exactly the commands that are called with a task and a way to report progress", () => {
     const longInCode = calls.filter((call) => call.long).map((call) => call.command).sort();
     const longInTable = rows.filter((row) => row.long).flatMap((row) => row.commands.map(([name]) => name)).sort();
-    expect(longInCode).toEqual(["job_export", "job_preview", "source_open", "trace_inspect"]);
+    expect(longInCode).toEqual(["job_export", "job_preview", "source_open", "subject_find", "trace_inspect"]);
     expect(longInTable).toEqual(longInCode);
     // And says so where each is described.
     for (const command of longInCode) {

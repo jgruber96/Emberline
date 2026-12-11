@@ -478,3 +478,146 @@ fn a_draft_set_in_an_installed_font_says_so_where_the_font_is_missing() {
         stderr(&output)
     );
 }
+
+#[test]
+fn a_photo_drafts_subject_is_found_kept_shown_and_forgotten() {
+    let scratch = TempDir::new("job-subject");
+    let scene = ember_fixtures::subject::portrait(640, 480, 1).unwrap();
+    let bytes =
+        ember_export::png::write_picture(&ember_core::raster::Picture::Rgb8(scene.picture.clone()))
+            .unwrap();
+    let picture = scratch.write("portrait.png", &bytes);
+    let draft = scratch.file("portrait.json");
+    let output = run(&[
+        "job",
+        "new",
+        "--source",
+        "photo",
+        "--name",
+        "Portrait",
+        "--picture",
+        &picture,
+        "--material",
+        "wood",
+        "-o",
+        &draft,
+    ]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(!std::fs::read_to_string(&draft).unwrap().contains("subject"));
+
+    // Found with no box, and written into a draft of its own.
+    let found = scratch.file("found.json");
+    let output = run(&["job", "subject", &draft, "-o", &found]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = stdout(&output);
+    assert!(text.starts_with("Portrait: the subject is "), "{text}");
+    assert!(text.contains("% of the photo, found in the box"), "{text}");
+    assert!(text.contains(", which was guessed"), "{text}");
+    assert!(text.contains("found.json: emberline.draft"), "{text}");
+    let kept: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&found).unwrap()).unwrap();
+    let subject = &kept["data"]["photo"]["subject"];
+    assert_eq!(subject["guessed"], true);
+    assert!(
+        subject["mask_png"]
+            .as_str()
+            .unwrap()
+            .starts_with("iVBORw0KGgo")
+    );
+
+    // With a box, in the photo's pixels.
+    let [x, y, w, h] = scene.region;
+    let given = format!("{},{},{},{}", x * 640.0, y * 480.0, w * 640.0, h * 480.0);
+    let boxed = scratch.file("boxed.json");
+    let output = run(&[
+        "--json", "job", "subject", &draft, "--box", &given, "-o", &boxed,
+    ]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let report: serde_json::Value = serde_json::from_str(&stdout(&output)).unwrap();
+    assert_eq!(report["guessed"], false);
+    assert_eq!(report["box_px"][0], (x * 640.0).round());
+    let share = report["share"].as_f64().unwrap();
+    assert!(share > 0.25 && share < 0.5, "{share}");
+
+    // The draft is ready, and its subject can be looked at over the photo:
+    // the `subject` stage is clear where the photo is left out.
+    let output = run(&["--json", "job", "report", &boxed]);
+    let report: serde_json::Value = serde_json::from_str(&stdout(&output)).unwrap();
+    assert_eq!(report["ready"], true, "{report}");
+    let shown = scratch.file("subject.png");
+    let output = run(&[
+        "job", "preview", &boxed, "--stage", "subject", "--width", "160", "-o", &shown,
+    ]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let ember_core::raster::Picture::Rgba8(shown) =
+        ember_import::decode(&std::fs::read(&shown).unwrap())
+            .unwrap()
+            .picture
+    else {
+        panic!("a preview is RGBA");
+    };
+    assert_eq!((shown.width(), shown.height()), (160, 120));
+    assert_eq!(shown[(5, 5)][3], 0, "the wall");
+    assert_eq!(shown[(80, 60)][3], 255, "the face");
+
+    // Forgotten again, the draft is as it began.
+    let cleared = scratch.file("cleared.json");
+    let output = run(&["job", "subject", &boxed, "--clear", "-o", &cleared]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        stdout(&output).contains("no subject is kept"),
+        "{}",
+        stdout(&output)
+    );
+    assert_eq!(
+        std::fs::read_to_string(&cleared).unwrap(),
+        std::fs::read_to_string(&draft).unwrap()
+    );
+
+    // What cannot be done is said, and nothing is written.
+    let nowhere = scratch.file("nowhere.json");
+    for (options, message) in [
+        (vec!["--box", "1,2,3"], "four numbers"),
+        (vec!["--box", "700,10,50,50"], "not a box on the photo"),
+        (vec!["--box", "1,2,3,4", "--clear"], "cannot be used with"),
+    ] {
+        let mut args = vec!["job", "subject", draft.as_str(), "-o", nowhere.as_str()];
+        args.extend(options.iter());
+        let output = run(&args);
+        assert_eq!(
+            output.status.code(),
+            Some(2),
+            "{options:?}: {}",
+            stderr(&output)
+        );
+        assert!(
+            stderr(&output).contains(message),
+            "{options:?}: {}",
+            stderr(&output)
+        );
+        assert!(!std::path::Path::new(&nowhere).exists());
+    }
+    // The draft it read is never the one it writes.
+    let output = run(&["job", "subject", &draft, "-o", &draft]);
+    assert_ne!(output.status.code(), Some(0));
+    // And only a photo has a subject.
+    let text_draft = scratch.file("text.json");
+    let output = run(&[
+        "job",
+        "new",
+        "--source",
+        "text",
+        "--name",
+        "Name",
+        "-o",
+        &text_draft,
+    ]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let output = run(&["job", "subject", &text_draft, "-o", &nowhere]);
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("only a photo has a subject"),
+        "{}",
+        stderr(&output)
+    );
+}

@@ -296,6 +296,22 @@ pub fn check_planned(draft: &Draft, inputs: &Inputs<'_>) -> (JobReport, Option<R
             "a sheet of names is for flat work: on a round object each name is a file of its own",
         );
     }
+    if let (SourceKind::Photo, Some(photo)) = (draft.source, &draft.photo)
+        && let Some(subject) = &photo.subject
+    {
+        match subject.mask() {
+            Err(error) => {
+                for problem in error.problems() {
+                    found.problem(&problem.field, problem.message.clone());
+                }
+            }
+            Ok(_) if crate::subject::is_empty(photo) => found.problem(
+                "photo.subject",
+                "no subject was found in the picture, so nothing of it would be engraved:                  draw a box round the subject, brush over it to keep it, or use the whole                  picture",
+            ),
+            Ok(_) => {}
+        }
+    }
     if let Some(opened) = opened {
         for note in &opened.notes {
             found.warn(WarningCode::ColorProfile, Some("picture"), note.clone());

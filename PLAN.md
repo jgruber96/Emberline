@@ -8,10 +8,11 @@ are in [`CLAUDE.md`](CLAUDE.md).
 theme picker (issue #12) and welding overlapping outlines (issue #15), whose
 sections follow Phase 2's. Five stubs the owner approved on 2026-12-11 are
 being built on the branch `owner-requests` ("The owner's requests of
-2026-12-11", below). Next is Phase 3, at the laser
-([`docs/first-burn.md`](docs/first-burn.md)). A Studio project file (`.xcs`)
-was approved on 2026-12-11 and waits for the owner's sample files ("A Studio
-project file", below).
+2026-12-11", below). Subject isolation for photos (brief 4.2) is built on
+the branch `subject-isolation` ("Subject isolation", below). Next is
+Phase 3, at the laser ([`docs/first-burn.md`](docs/first-burn.md)). A
+Studio project file (`.xcs`) was approved on 2026-12-11 and waits for the
+owner's sample files ("A Studio project file", below).
 
 ---
 
@@ -284,6 +285,10 @@ else is.
 | The app's network behaviour is measured on Windows only | no smoke test on macOS or Linux | the macOS build (Phase 4) |
 | ~~A web view whose own process has ended is not started again; the window stays empty~~ | done: the app makes its window again or loads its page again, and says so (decision 29) | |
 | A web view that ends four times within a minute is not tried again: the app says so in a message box and closes; that box has not been seen | `webview::give_up` (decision 29) | nothing planned: the rule is unit-tested, and the cause would be outside the app |
+| With no box, a photo's subject is found only where it stands out from a plain background. In front of a crowded background, or one of its own colour, the guess finds part of it, takes some background with it, or finds nothing | `ember_photo::subject` (decision 35); the app and the command line say when the box was a guess and when nothing was found | a box round the subject and the brush, which are what they are for; a learned model only if the owner asks for one |
+| Subject isolation is scored on drawn scenes only; it has not been tried on a real photograph | `ember_fixtures::subject`; no photograph may be kept in the repository | the owner's own photos, by hand ("Subject isolation", "For the owner") |
+| A search for a photo's subject cannot be stopped once begun, and reports no progress | `subject_find`; it takes about a quarter of a second for a 12-megapixel photo | nothing planned |
+| The box round a subject is drawn again to change it; it has no handles to drag | `PhotoWorkspace.tsx` | handles like the page corners', if drawing it again proves a nuisance |
 | The installer is not signed, so SmartScreen warns on its first run | `npm run installer` (decision 26) | a code-signing certificate, the owner's to obtain |
 | The installer's refusal when the WebView2 runtime is missing has not been seen | `app/src-tauri/windows/hooks.nsh` | a run on a PC without the runtime, if one turns up |
 
@@ -656,7 +661,7 @@ Everything deliberately unfinished in this workstream. Nothing else is.
 |---|---|---|
 | A photo for an object that is not flat cannot be made from the command line: `photo convert --job` exits 3 for a cylinder or a tapered tumbler. The pipeline takes any `Warp` and is tested with one; the warp for a tumbler is `ember-geom`'s | `crates/emberline-cli/src/commands/photo.rs`, `tests/photo.rs` | Phase 2, which joins the two |
 | No progress is reported and nothing can be cancelled part of the way | `ember_photo::process` | Phase 2, when the app runs it off the interface's thread; a 45-megapixel job takes under a second here |
-| Automatic subject detection | not built; a subject is isolated by a mask or by the picture's own alpha | Phase 4, as the brief has it |
+| ~~Automatic subject detection~~ | done: `ember_photo::subject` finds the subject in a box, or guesses one (decision 35; "Subject isolation", below) | |
 | How xTool Studio engraves a greyscale PNG that must not be dithered again is not known (`docs/xtool-facts.md`, "Open") | `burn::power` makes the raster; nothing here depends on the answer | Phase 3, with a greyscale card |
 | The defaults are reasoned, not proven on the laser: Jarvis-Judice-Ninke as the dither, a sharpening radius of 0.1 mm, a 3 mm radius for local contrast, 20 per cm at 45 degrees for a halftone | `Dither::default`, `tone::SHARPEN_RADIUS_MM`, `tone::LOCAL_CONTRAST_RADIUS_MM` | Phase 3, from the dither-method card and real jobs |
 | Colour becomes grey by luminance alone; there is no mixing of channels | `Source::new` | only if real jobs ask for it |
@@ -1643,6 +1648,105 @@ and .xs)".
    Each step adds its lines to a testing checklist here, with the owner's
    check of section 5.
 
+## Subject isolation (brief 4.2)
+
+Asked for by the owner on 2026-12-11, on the branch `subject-isolation`:
+the subject of a photo, a person, a pet or an object, separated from its
+background so that only it is engraved. It runs on the computer, with no
+network, nothing downloaded and no learned model; decision 35 has the
+method, the papers it is written from, and what changed where.
+
+### Done
+
+- [x] **The engine** (`ember_photo::subject`): a graph-cut segmentation
+      seeded by a box (GrabCut), a first guess where no box is given, the
+      border cut again at the mask's size, and a soft edge that keeps
+      strands of hair in part. Marks of what to keep and what to remove
+      are never overruled. Where nothing can be told apart, nothing is
+      found, and it says so.
+- [x] **Scenes with a known subject** (`ember_fixtures::subject`): a figure
+      in front of crowded shelves, a portrait with strands of hair, and a
+      tan dog on a carpet of nearly its own colour, each with its true
+      mask and a score of a found mask against it. Three are kept as
+      fixtures under `testdata/fixtures/subject/`.
+- [x] **Part of the job** (`ember_job::subject`): the found subject is
+      `photo.subject` in the draft, mask and all, and is saved with it.
+      The brush's strokes are laid over it. A subject looked for and not
+      found is a problem the check reports, and nothing is exported.
+- [x] **The command line**: `photo convert|preview --isolate`, with
+      `--isolate-box` and `--isolate-mask`; `job subject`, which finds a
+      draft's subject, in a box or by guessing, or forgets it; and
+      `job preview --stage subject`.
+- [x] **The app**: the photo workspace finds the subject, shows it over
+      the original with the rest shaded, takes a box drawn round it, and
+      has it looked for again after each stroke of the keep and leave-out
+      brushes. One new command, `subject_find`.
+
+### How to test it
+
+```text
+cargo test -p ember-photo subject
+cargo test -p ember-photo --release --test subject_budget -- --ignored
+cargo test -p ember-job subject
+cargo test -p emberline-cli --test photo isolate
+cargo test -p emberline-cli --test job subject
+cargo test -p emberline-app subject
+```
+
+and in `app/`, `npm test` and `npm run smoke`, which finds the subject
+of `subject/portrait.png` in the running app.
+
+By hand, on the three kept pictures (pass a box as left,top,width,height
+in the photo's pixels):
+
+```text
+emberline-cli photo preview testdata/fixtures/subject/portrait.png --isolate --isolate-mask mask.png -o out.png
+emberline-cli photo preview testdata/fixtures/subject/figure.png --isolate --isolate-box 90,35,215,450 --isolate-mask mask.png -o out.png
+emberline-cli photo preview testdata/fixtures/subject/pale-dog.png --isolate --isolate-box 125,85,300,255 --isolate-mask mask.png -o out.png
+```
+
+The first is found without help. The second, left to the guess, gives
+part of the figure; with the box, the whole figure and a book of the
+shirt's colour beside it. The third gives nothing without a box, and says
+so; with one, the dog in outline. In the app, the same pictures: Adjust,
+"Find the subject", "Draw a box round it", then the brushes.
+
+### Testing checklist
+
+| What | Tested by |
+|---|---|
+| A figure in front of crowded shelves is kept whole inside a box (over 99%), with under 4.5% of the background | `ember-photo` `subject::tests::a_figure_is_cut_from_a_busy_background_inside_a_box` |
+| Strokes of the brush put right what the box left wrong: one to six strokes to over 97.5% overlap | `subject::tests::strokes_of_the_brush_put_right_what_the_box_left_wrong` |
+| Strands of hair are kept, and the gaps between them are not (hair-like fine edges) | `subject::tests::strands_of_hair_are_kept_and_the_gaps_between_them_are_not` |
+| A subject nearly the colour of its background is found in a box (low contrast) | `subject::tests::a_subject_nearly_the_colour_of_its_background_is_found_in_a_box` |
+| With no box, a portrait is found whole, down to the bottom of the picture; on the two hard scenes the guess is a start or nothing, never the surroundings | `subject::tests::a_portrait_is_found_with_no_box_at_all`, `a_guess_on_a_hard_picture_is_a_start_or_nothing`, `a_picture_with_nothing_in_it_has_no_subject` |
+| A box drawn just short of the picture's bottom does not cost a portrait its jacket; only what is under such a box teaches nothing | `subject::tests::a_box_drawn_just_short_of_the_pictures_bottom_does_not_cost_the_subject_its_colours`, `only_what_is_under_a_box_that_stops_near_the_pictures_bottom_teaches_nothing` |
+| Marks are kept exactly, and a mark outside the box makes the box larger; a box that is none is refused; a found box handed back is the same box | `subject::tests::marks_are_kept_exactly_and_a_mark_outside_the_box_makes_the_box_larger`, `a_box_that_is_no_box_is_refused`, `a_box_that_was_found_is_the_same_box_when_handed_back` |
+| Every layout of picture is taken; what is already clear is background; the mask is the picture's shape, at most 1024 on its longer side | `subject::tests::every_layout_of_picture_is_taken_and_a_small_one_has_a_mask_its_own_size`, `what_is_already_clear_in_the_picture_is_background`, `the_mask_is_the_longest_side_allowed_and_the_pictures_shape` |
+| The mask is the same on any number of threads | `subject::tests::the_mask_is_the_same_on_any_number_of_threads` |
+| The parts: the minimum cut against every way to divide a small grid, the mixtures, the reduced picture, the summed areas, the soft edge, the guess, the cut | the tests in `subject/maxflow.rs`, `mixture.rs`, `small.rs`, `area.rs`, `edge.rs`, `guess.rs`, `cut.rs` |
+| A 12-megapixel photo's subject is found within 10 s and 160 MB (0.23 s and 97 MB here); a small one within its memory in every run | `ember-photo` `tests/subject_budget.rs`, `perf_the_subject_of_a_12_megapixel_photo_is_found_within_its_budget`, `finding_a_subject_holds_no_more_than_its_two_small_pictures_and_a_graph` |
+| The scenes are the same every time, their subjects inside their boxes, and a mask is scored against the truth | `ember-fixtures` `subject::tests` |
+| The kept fixtures of a subject say where it is | `ember-fixtures` `catalog::tests::artwork_fixtures_match_their_truth_in_size_and_are_valid`, `tests/committed.rs` |
+| A subject is found and kept as the draft keeps it; the found mask with the brush laid over it is what is engraved; the brush tells the search what is subject; nothing found is empty until something is brushed in; a mask that does not read says where | `ember-job` `subject::tests` |
+| A photo's subject is found, kept with the job, shown alone and engraved alone; one not found, or that does not read, is a problem and nothing is exported | `ember-job` `tests/whole.rs`, `a_photos_subject_is_found_kept_with_the_job_and_engraved_alone`, `a_subject_that_was_not_found_or_does_not_read_is_a_problem_and_nothing_is_exported` |
+| `photo --isolate` engraves the subject alone and writes what it found; says what it cannot do and writes nothing; the box is four numbers | `emberline-cli` `tests/photo.rs`, `isolate_engraves_the_subject_alone_and_writes_what_it_found`, `isolate_says_what_it_cannot_do_and_writes_nothing`; `commands::photo::tests` |
+| `job subject` finds a draft's subject, keeps it, shows it and forgets it | `emberline-cli` `tests/job.rs`, `a_photo_drafts_subject_is_found_kept_shown_and_forgotten` |
+| `subject_find` answers for an open picture, its answer is what the check and the `subject` stage take, a found box handed back finds the same, and a box off the picture or a picture not open is refused | `emberline-app` `job::tests::a_photos_subject_is_found_goes_into_the_draft_and_is_shown` |
+| The photo workspace has the engine find the subject, keeps it in the draft and shows it over the original; looks inside a box drawn round it; has it looked for again when the brush changes; says where none is found and why a search failed | `app/tests/adjust.test.tsx`, "the photo workspace" |
+| The commands document, the interface and the test double name the same commands, `subject_find` among the long ones | `app/tests/commands.test.ts`; `emberline-app` `every_documented_command_is_answered` |
+| In the real app, a portrait's subject is found with no help and in a box drawn with the mouse, and is drawn alone over the shaded original | `app/tests/smoke/launch.mjs`, "A job" |
+
+### For the owner
+
+1. **Try it on real photographs.** Everything above is measured on drawn
+   scenes. A real portrait against a wall should be found without help; a
+   person in a room, or a pet on a carpet of its own colour, will need the
+   box, and often the brush. If that is too much work on the photos you
+   mean to engrave, say so: the next step would be a learned model, which
+   decision 35 says the price of, and which needs your leave.
+2. **The fixture catalog is shared** and gained a family, `subject/`.
+
 ## Phase 3 — the real-world loop (needs the laser)
 
 Calibration import in Studio, burn the cards, read them back, one real job
@@ -1651,9 +1755,10 @@ per material family, and fix what the real world disagrees with.
 
 ## Phase 4 — later
 
-macOS build and signing, automatic subject isolation, more machine
-profiles. (Direct Studio project output was listed here; it is approved and
-has a section of its own above.)
+macOS build and signing, more machine profiles. (Automatic subject
+isolation, which the brief lists here, is built: "Subject isolation",
+above. Direct Studio project output was listed here; it is approved and has
+a section of its own above.)
 
 With the macOS build: a smoke test there, and the measurements of decision 17
 (does the web view send a navigation's request before asking the app, and

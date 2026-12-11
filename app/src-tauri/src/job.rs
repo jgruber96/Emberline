@@ -15,11 +15,12 @@ use ember_core::job::SourceKind;
 use ember_import::{ColorProfile, ImageFormat, Orientation};
 use ember_job::art::{self, Opened};
 use ember_job::check::{self, Inputs, Limits};
-use ember_job::draft::{Draft, Point};
+use ember_job::draft::{Draft, MaskStroke, Point, Rect, Subject};
 use ember_job::export::{self, Content};
 use ember_job::fonts::FontName;
 use ember_job::render::{self, Cancel, Stage, View};
 use ember_job::report::{JobReport, TraceReport};
+use ember_job::subject;
 use ember_text::installed::{Catalogue, Refused};
 
 use crate::files::{self, PictureValue, ToWrite, Wanted, Written};
@@ -280,6 +281,45 @@ pub fn trace_find_page(state: State<'_, AppState>, picture: String) -> Result<Op
     Ok(art::find_page(&open.opened.picture))
 }
 
+/// The subject of a photo: looked for inside `region`, a box in fractions
+/// of the picture, or in a box of the engine's own guessing; with the
+/// brush's strokes as what is known to be subject and what is known not to
+/// be. What it finds goes into the draft as `photo.subject`.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn subject_find(
+    app: AppHandle,
+    picture: String,
+    region: Option<Rect>,
+    strokes: Vec<MaskStroke>,
+    task: String,
+    progress: Channel<Progress>,
+) -> Result<Subject> {
+    tasks::run(
+        app,
+        task,
+        progress,
+        "Finding the subject",
+        move |state, _cancel| find_subject(state, &picture, region, &strokes),
+    )
+    .await
+}
+
+fn find_subject(
+    state: &AppState,
+    picture: &str,
+    region: Option<Rect>,
+    strokes: &[MaskStroke],
+) -> Result<Subject> {
+    let open = state.picture(picture).ok_or_else(|| {
+        Error::invalid(
+            "picture",
+            "picture",
+            format!("{picture} is not an open picture"),
+        )
+    })?;
+    subject::find(&open.opened.picture, region, strokes)
+}
+
 /// A font that can be chosen.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct FontChoice {
@@ -526,6 +566,88 @@ mod tests {
             state.kept().preferences.export_folder.as_deref(),
             Some(out.display().to_string().as_str())
         );
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn a_photos_subject_is_found_goes_into_the_draft_and_is_shown() {
+        let folder = scratch("subject");
+        let state = AppState::load(folder.join("data"), &folder.join("logbook"));
+        let fixture =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/fixtures/shapes/disc.png");
+        let path = folder.join("disc.png");
+        std::fs::copy(&fixture, &path).unwrap();
+        let (open, _) = open_picture(&path).unwrap();
+        let id = state.keep_picture(open);
+
+        let region = Rect {
+            x: 0.1,
+            y: 0.1,
+            width: 0.8,
+            height: 0.8,
+        };
+        let found = find_subject(&state, &id, Some(region), &[]).unwrap();
+        assert!(!found.guessed);
+        // The box comes back as the pixels it was looked for in: no smaller
+        // than it was drawn, and the same when it is looked for there again,
+        // as it is after each stroke of the brush.
+        assert!(found.region.x <= region.x && found.region.width >= region.width);
+        assert!((found.region.x - region.x).abs() < 0.01);
+        assert!(found.share > 0.05 && found.share < 0.8, "{}", found.share);
+        let again = find_subject(&state, &id, Some(found.region), &[]).unwrap();
+        assert_eq!(again, found);
+
+        // In the draft it is what the engine checks and draws, and what the
+        // interface is handed back.
+        let open = state.picture(&id).unwrap();
+        let mut draft = Draft::for_picture(
+            SourceKind::Photo,
+            "disc",
+            Some(id.clone()),
+            Some(&open.opened.picture),
+        );
+        draft.photo.as_mut().unwrap().subject = Some(found);
+        let context = Context::of(&state, &draft);
+        let report = check::check(&draft, &context.inputs());
+        assert!(
+            !report
+                .problems
+                .iter()
+                .any(|problem| problem.field.starts_with("photo.subject")),
+            "{:?}",
+            report.problems
+        );
+        let size = open.opened.picture.size();
+        let view = View {
+            area: Rect {
+                x: 0.0,
+                y: 0.0,
+                width: f64::from(size.width),
+                height: f64::from(size.height),
+            },
+            size_px: PixelSize::new(64, 64),
+        };
+        let drawn = render::preview(
+            &draft,
+            &context.inputs(),
+            Stage::Subject,
+            &view,
+            None,
+            &|| false,
+        )
+        .unwrap();
+        let shown = files::picture_value(&drawn.picture).unwrap();
+        assert_eq!(shown.size_px, PixelSize::new(64, 64));
+        let json = serde_json::to_value(&draft).unwrap();
+        assert!(json["photo"]["subject"]["mask_png"].is_string());
+
+        // A box with none of it on the picture, and a picture that is not
+        // open, are said.
+        let outside = Rect { x: 1.5, ..region };
+        let error = find_subject(&state, &id, Some(outside), &[]).unwrap_err();
+        assert_eq!(error.kind().as_str(), "invalid");
+        let error = find_subject(&state, "picture-none", None, &[]).unwrap_err();
+        assert!(error.to_string().contains("not an open picture"), "{error}");
         let _ = std::fs::remove_dir_all(&folder);
     }
 

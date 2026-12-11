@@ -15,7 +15,8 @@
 //!   ([`font_files::collection`]), a 45-megapixel synthetic photo
 //!   ([`ramps::synthetic_photo`]), the picture of a traced result to compare
 //!   with its input ([`render::rasterize`]), a JPEG file of any of those
-//!   ([`jpeg::encode`]), or a count of the memory a piece of code takes
+//!   ([`jpeg::encode`]), a photograph whose subject is known exactly
+//!   ([`subject`]), or a count of the memory a piece of code takes
 //!   ([`alloc::Counting`]).
 //!
 //! This crate is never a normal dependency of shipped code.
@@ -44,6 +45,7 @@ pub mod render;
 pub mod rng;
 pub mod shapes;
 pub mod store;
+pub mod subject;
 
 pub use catalog::{Fixture, PIXELS_PER_MM, Truth};
 pub use png_io::Pixels;
