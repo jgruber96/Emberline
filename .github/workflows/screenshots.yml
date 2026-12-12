@@ -1,0 +1,56 @@
+# Runs the real app on a Windows runner and keeps screenshots of it, for the
+# README and the project's pages. It reuses the smoke test, which drives the
+# app through a photo job (open, adjust, find the subject, preview, export),
+# the calibration card and the logbook, in each theme, light and dark, and
+# saves a picture of each step with --screenshots. The pictures it opens are
+# Emberline's own generated test images (testdata/fixtures).
+#
+# Run it by hand: Actions, "Screenshots", "Run workflow" (or
+# `gh workflow run screenshots.yml --ref main`). It also runs on a pull
+# request that changes this file.
+name: Screenshots
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/screenshots.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: screenshots-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  screenshots:
+    name: Screenshots of the real app
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: screenshots
+      - run: npm ci
+      - name: Run the app and take the screenshots
+        run: npm run smoke -- --screenshots ${{ github.workspace }}\screenshots
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: emberline-screenshots
+          path: screenshots/*.png
+          if-no-files-found: error
+          retention-days: 30
