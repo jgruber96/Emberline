@@ -111,11 +111,14 @@ logbook.
 
 <p align="center"><img alt="The calibration card for wood." src="docs/assets/screenshots/calibration.png" width="88%"></p>
 
-**Two themes, light and dark.** Ember is the default; Aurora is the other.
+**Your machine, your way.** Every machine figure lives in an editable
+profile, and the app comes in two themes, each light and dark: Ember is the
+default, Aurora the other. Here are the Settings in Ember dark and Aurora
+light.
 
 <p align="center">
-  <img alt="Emberline in the Ember theme, dark." src="docs/assets/screenshots/shell-ember-dark.png" width="44%">
-  <img alt="Emberline in the Aurora theme, light." src="docs/assets/screenshots/shell-aurora-light.png" width="44%">
+  <img alt="Settings, with the S1's machine profile, in the Ember theme, dark." src="docs/assets/screenshots/shell-ember-dark.png" width="44%">
+  <img alt="Settings, with the S1's machine profile, in the Aurora theme, light." src="docs/assets/screenshots/shell-aurora-light.png" width="44%">
 </p>
 
 <sub>The pictures in these screenshots are Emberline's own generated test
